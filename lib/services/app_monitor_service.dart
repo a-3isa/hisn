@@ -1,0 +1,356 @@
+// lib/services/app_monitor_service.dart
+// Service for monitoring app usage and triggering overlays (Android)
+
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:device_apps/device_apps.dart';
+
+import '../models/blocked_app.dart';
+import 'storage_service.dart';
+
+/// AppMonitorService handles monitoring of blocked apps on Android.
+///
+/// Uses platform channels to communicate with native Android code
+/// for usage stats access and overlay display.
+class AppMonitorService extends ChangeNotifier {
+  /// Singleton instance
+  static final AppMonitorService _instance = AppMonitorService._internal();
+  factory AppMonitorService() => _instance;
+  AppMonitorService._internal();
+
+  /// Platform channel for native communication
+  static const MethodChannel _channel = MethodChannel('com.hesn.app/monitor');
+
+  /// List of blocked apps
+  List<BlockedApp> _blockedApps = [];
+
+  /// Whether monitoring is currently active
+  bool _isMonitoring = false;
+
+  /// Callback for when a blocked app is detected
+  Function(String packageName)? onBlockedAppDetected;
+
+  /// Initialize the service with blocked apps
+  Future<void> initialize(List<BlockedApp> blockedApps) async {
+    _blockedApps = blockedApps;
+    print(
+      '[AppMonitorService] Initialized with ${blockedApps.length} blocked apps',
+    );
+
+    // Set up method call handler to receive calls from native service
+    // showInterruptionOverlay calls from the AccessibilityService at any time
+    _channel.setMethodCallHandler(_handleMethodCall);
+    print('[AppMonitorService] Method call handler set up');
+
+    await _syncToNative();
+  }
+
+  /// Update the blocked apps list
+  void updateBlockedApps(List<BlockedApp> apps) {
+    _blockedApps = apps;
+
+    // If currently monitoring, restart to apply changes
+    if (_isMonitoring) {
+      stopMonitoring();
+      startMonitoring();
+    }
+
+    print(
+      '[AppMonitorService] Updated blocked apps list (${apps.length} apps)',
+    );
+  }
+
+  /// Request usage stats permission (required for app monitoring)
+  ///
+  /// Returns true if permission is granted.
+  Future<bool> requestPermissions() async {
+    try {
+      final bool granted = await _channel.invokeMethod(
+        'requestUsageStatsPermission',
+      );
+      print('[AppMonitorService] Usage stats permission: $granted');
+      return granted;
+    } on PlatformException catch (e) {
+      print(
+        '[AppMonitorService] Error requesting usage stats permission: ${e.message}',
+      );
+      return false;
+    } on MissingPluginException {
+      // Platform channel not implemented (iOS or desktop)
+      print('[AppMonitorService] Platform channel not available');
+      return false;
+    }
+  }
+
+  /// Check if usage stats permission is granted
+  Future<bool> hasUsageStatsPermission() async {
+    try {
+      final bool hasPermission = await _channel.invokeMethod(
+        'hasUsageStatsPermission',
+      );
+      return hasPermission;
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error checking permission: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Check if overlay permission is granted
+  Future<bool> canDrawOverlays() async {
+    try {
+      final bool canDraw = await _channel.invokeMethod('canDrawOverlays');
+      return canDraw;
+    } on PlatformException catch (e) {
+      print(
+        '[AppMonitorService] Error checking overlay permission: ${e.message}',
+      );
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Request overlay permission
+  Future<void> requestOverlayPermission() async {
+    try {
+      await _channel.invokeMethod('requestOverlayPermission');
+    } on PlatformException catch (e) {
+      print(
+        '[AppMonitorService] Error requesting overlay permission: ${e.message}',
+      );
+    } on MissingPluginException {
+      print('[AppMonitorService] Platform channel not available');
+    }
+  }
+
+  /// Start monitoring for blocked apps
+  Future<void> startMonitoring() async {
+    if (_isMonitoring) {
+      print('[AppMonitorService] Already monitoring');
+      return;
+    }
+
+    if (_blockedApps.isEmpty) {
+      print('[AppMonitorService] No apps to monitor');
+      return;
+    }
+
+    try {
+      // Get package names of enabled blocked apps
+      final enabledPackages = _blockedApps
+          .where((app) => app.isEnabled)
+          .map((app) => app.packageName)
+          .toList();
+
+      if (enabledPackages.isEmpty) {
+        print('[AppMonitorService] No enabled apps to monitor');
+        return;
+      }
+
+      await _channel.invokeMethod('startMonitoring', {
+        'packages': enabledPackages,
+      });
+
+      _isMonitoring = true;
+      print(
+        '[AppMonitorService] Started monitoring ${enabledPackages.length} apps',
+      );
+
+      // Set up method call handler for callbacks from native
+      _channel.setMethodCallHandler(_handleMethodCall);
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error starting monitoring: ${e.message}');
+    } on MissingPluginException {
+      print('[AppMonitorService] Platform channel not available');
+    }
+  }
+
+  /// Stop monitoring for blocked apps
+  Future<void> stopMonitoring() async {
+    if (!_isMonitoring) {
+      print('[AppMonitorService] Not currently monitoring');
+      return;
+    }
+
+    try {
+      await _channel.invokeMethod('stopMonitoring');
+      _isMonitoring = false;
+      print('[AppMonitorService] Stopped monitoring');
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error stopping monitoring: ${e.message}');
+    } on MissingPluginException {
+      print('[AppMonitorService] Platform channel not available');
+    }
+  }
+
+  /// Callback for when interruption overlay is requested by native service
+  Function()? _onInterruptionRequested;
+
+  /// Whether there's a pending interruption request
+  bool _hasPendingInterruption = false;
+
+  /// Setter for the interruption callback that also processes any pending requests
+  set onInterruptionRequested(Function()? callback) {
+    _onInterruptionRequested = callback;
+    print('[AppMonitorService] Interruption callback set: ${callback != null}');
+
+    // Process pending interruption if callback was just set
+    if (callback != null && _hasPendingInterruption) {
+      print('[AppMonitorService] Processing pending interruption request');
+      _hasPendingInterruption = false;
+      // Use a small delay to ensure the UI is ready
+      Future.delayed(const Duration(milliseconds: 300), () {
+        callback();
+      });
+    }
+  }
+
+  /// Handle method calls from native code
+  Future<dynamic> _handleMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'onBlockedAppOpened':
+        final String packageName = call.arguments['packageName'];
+        print('[AppMonitorService] Blocked app detected: $packageName');
+        onBlockedAppDetected?.call(packageName);
+        break;
+      case 'showInterruptionOverlay':
+        print('[AppMonitorService] Show interruption overlay requested');
+        if (_onInterruptionRequested != null) {
+          _onInterruptionRequested!();
+        } else {
+          print('[AppMonitorService] Callback not set, queuing interruption');
+          _hasPendingInterruption = true;
+        }
+        break;
+      default:
+        print('[AppMonitorService] Unknown method: ${call.method}');
+    }
+  }
+
+  /// Toggle app blockage status and sync to native service
+  Future<void> toggleAppBlock(BlockedApp app) async {
+    final index = _blockedApps.indexWhere(
+      (a) => a.packageName == app.packageName,
+    );
+    if (index >= 0) {
+      // Remove
+      _blockedApps.removeAt(index);
+      // Save the entire list
+      await StorageService.saveBlockedApps(_blockedApps);
+    } else {
+      // Add (check limit)
+      if (_blockedApps.length < 3) {
+        _blockedApps.add(app);
+        // Save the entire list
+        await StorageService.saveBlockedApps(_blockedApps);
+      }
+    }
+
+    // Sync list for native service
+    await _syncToNative();
+
+    notifyListeners();
+  }
+
+  /// Sync blocked packages list to SharedPreferences for native service
+  Future<void> _syncToNative() async {
+    final packageNames = _blockedApps.map((a) => a.packageName).toList();
+    // The native service reads "flutter.blocked_apps_list" from standard SharedPreferences
+    // We can use the existing StorageService or SharedPreferences directly.
+    // Ideally StorageService should handle this.
+    await StorageService.saveBlockedAppsListForNative(packageNames);
+  }
+
+  /// Check if a specific package is in the blocked list
+  bool isAppBlocked(String packageName) {
+    return _blockedApps.any(
+      (app) => app.packageName == packageName && app.isEnabled,
+    );
+  }
+
+  /// Get blocked app details by package name
+  BlockedApp? getBlockedApp(String packageName) {
+    try {
+      return _blockedApps.firstWhere((app) => app.packageName == packageName);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Show the overlay with content
+  ///
+  /// This triggers the native overlay to appear with the given content.
+  Future<void> showOverlay({
+    required String arabic,
+    required String english,
+    required String reference,
+    int displayDuration = 5,
+  }) async {
+    try {
+      await _channel.invokeMethod('showOverlay', {
+        'arabic': arabic,
+        'english': english,
+        'reference': reference,
+        'duration': displayDuration,
+      });
+      print('[AppMonitorService] Overlay shown');
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error showing overlay: ${e.message}');
+    } on MissingPluginException {
+      print('[AppMonitorService] Platform channel not available');
+    }
+  }
+
+  /// Hide the overlay
+  Future<void> hideOverlay() async {
+    try {
+      await _channel.invokeMethod('hideOverlay');
+      print('[AppMonitorService] Overlay hidden');
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error hiding overlay: ${e.message}');
+    } on MissingPluginException {
+      print('[AppMonitorService] Platform channel not available');
+    }
+  }
+
+  /// Get the current foreground app package name
+  Future<String?> getCurrentForegroundApp() async {
+    try {
+      final String? packageName = await _channel.invokeMethod(
+        'getForegroundApp',
+      );
+      return packageName;
+    } on PlatformException catch (e) {
+      print('[AppMonitorService] Error getting foreground app: ${e.message}');
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Get list of installed apps
+  Future<List<Application>> getInstalledApps() async {
+    try {
+      final apps = await DeviceApps.getInstalledApplications(
+        includeAppIcons: true,
+        includeSystemApps: false,
+        onlyAppsWithLaunchIntent: true,
+      );
+      return apps;
+    } catch (e) {
+      print('[AppMonitorService] Error getting installed apps: $e');
+      return [];
+    }
+  }
+
+  /// Check if currently monitoring
+  bool get isMonitoring => _isMonitoring;
+
+  /// Get the list of blocked apps
+  List<BlockedApp> get blockedApps => List.unmodifiable(_blockedApps);
+
+  /// Get count of enabled blocked apps
+  int get enabledAppsCount => _blockedApps.where((app) => app.isEnabled).length;
+}

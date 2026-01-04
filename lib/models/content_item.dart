@@ -1,0 +1,199 @@
+// lib/models/content_item.dart
+// ContentItem model for Islamic content (Quran, Hadith, Wisdom)
+
+import 'package:hive/hive.dart';
+
+part 'content_item.g.dart';
+
+/// Enum representing the type of Islamic content
+enum ContentType { quran, hadith, wisdom }
+
+/// Enum representing the tone/mood of the content
+enum ContentTone { motivational, reflective, warning, grateful, peaceful }
+
+/// Enum representing the length category of content
+enum ContentLength {
+  short, // < 50 words
+  medium, // 50-100 words
+  long, // > 100 words
+}
+
+/// ContentItem represents a piece of Islamic content to display during interruptions.
+///
+/// This model is Hive-annotated for local database storage and supports
+/// JSON serialization for API communication and content loading.
+@HiveType(typeId: 0)
+class ContentItem extends HiveObject {
+  /// Unique identifier for the content
+  @HiveField(0)
+  final String id;
+
+  /// Type of content (quran, hadith, wisdom)
+  @HiveField(1)
+  final String type;
+
+  /// Category for smart selection (e.g., 'morning_motivation', 'midday_focus')
+  @HiveField(2)
+  final String category;
+
+  /// Arabic text of the content (nullable for non-Arabic wisdom)
+  @HiveField(3)
+  final String? arabic;
+
+  /// Transliteration of the Arabic text
+  @HiveField(4)
+  final String? transliteration;
+
+  /// English translation/meaning
+  @HiveField(5)
+  final String english;
+
+  /// Reference for the content (e.g., "Surah Al-Baqarah 2:286")
+  @HiveField(6)
+  final String reference;
+
+  /// Source of the content (e.g., book name, collection)
+  @HiveField(7)
+  final String? source;
+
+  /// Length category (short, medium, long)
+  @HiveField(8)
+  final String length;
+
+  /// Tone of the content (motivational, reflective, etc.)
+  @HiveField(9)
+  final String tone;
+
+  /// Creates a new ContentItem
+  ContentItem({
+    required this.id,
+    required this.type,
+    required this.category,
+    this.arabic,
+    this.transliteration,
+    required this.english,
+    required this.reference,
+    this.source,
+    required this.length,
+    required this.tone,
+  });
+
+  /// Creates a ContentItem from JSON map
+  factory ContentItem.fromJson(Map<String, dynamic> json) {
+    return ContentItem(
+      id: json['id'] as String,
+      type: json['type'] as String,
+      category: json['category'] as String,
+      arabic: json['arabic'] as String?,
+      transliteration: json['transliteration'] as String?,
+      english: json['english'] as String,
+      reference: json['reference'] as String,
+      source: json['source'] as String?,
+      length: json['length'] as String? ?? 'medium',
+      tone: json['tone'] as String? ?? 'reflective',
+    );
+  }
+
+  /// Converts ContentItem to JSON map
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'type': type,
+      'category': category,
+      'arabic': arabic,
+      'transliteration': transliteration,
+      'english': english,
+      'reference': reference,
+      'source': source,
+      'length': length,
+      'tone': tone,
+    };
+  }
+
+  /// Creates a copy of this ContentItem with the given fields replaced
+  ContentItem copyWith({
+    String? id,
+    String? type,
+    String? category,
+    String? arabic,
+    String? transliteration,
+    String? english,
+    String? reference,
+    String? source,
+    String? length,
+    String? tone,
+  }) {
+    return ContentItem(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      category: category ?? this.category,
+      arabic: arabic ?? this.arabic,
+      transliteration: transliteration ?? this.transliteration,
+      english: english ?? this.english,
+      reference: reference ?? this.reference,
+      source: source ?? this.source,
+      length: length ?? this.length,
+      tone: tone ?? this.tone,
+    );
+  }
+
+  /// Get the ContentType enum from string type
+  ContentType get contentType {
+    switch (type.toLowerCase()) {
+      case 'quran':
+        return ContentType.quran;
+      case 'hadith':
+        return ContentType.hadith;
+      case 'wisdom':
+        return ContentType.wisdom;
+      default:
+        return ContentType.wisdom;
+    }
+  }
+
+  /// Get the ContentTone enum from string tone
+  ContentTone get contentTone {
+    switch (tone.toLowerCase()) {
+      case 'motivational':
+        return ContentTone.motivational;
+      case 'reflective':
+        return ContentTone.reflective;
+      case 'warning':
+        return ContentTone.warning;
+      case 'grateful':
+        return ContentTone.grateful;
+      case 'peaceful':
+        return ContentTone.peaceful;
+      default:
+        return ContentTone.reflective;
+    }
+  }
+
+  /// Get the ContentLength enum from string length
+  ContentLength get contentLength {
+    switch (length.toLowerCase()) {
+      case 'short':
+        return ContentLength.short;
+      case 'medium':
+        return ContentLength.medium;
+      case 'long':
+        return ContentLength.long;
+      default:
+        return ContentLength.medium;
+    }
+  }
+
+  @override
+  String toString() {
+    return 'ContentItem(id: $id, type: $type, category: $category)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ContentItem && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
+}

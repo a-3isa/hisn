@@ -1,0 +1,408 @@
+// lib/screens/onboarding_screen.dart
+// 3-screen onboarding flow for first-time users
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../utils/constants.dart';
+import '../utils/themes.dart';
+import '../services/storage_service.dart';
+import '../services/app_monitor_service.dart';
+import 'home_screen.dart';
+
+/// OnboardingScreen shows a 3-page introduction to the app.
+/// Only shown once on first launch.
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  final PageController _pageController = PageController();
+  int _currentPage = 0;
+
+  final List<OnboardingPage> _pages = [
+    OnboardingPage(
+      icon: Icons.menu_book_rounded,
+      headline: 'Transform Every Scroll Into Growth',
+      body:
+          'Every time you open distracting apps, see beautiful Quran verses, Hadith, and wisdom instead.',
+      arabicText: 'حوّل كل لحظة إلى نمو روحي',
+    ),
+    OnboardingPage(
+      icon: Icons.fork_right_rounded,
+      headline: 'You Choose Your Path',
+      body:
+          'Close the app and be productive, or continue. No judgment, just mindful awareness.',
+      arabicText: 'أنت تختار طريقك',
+    ),
+    OnboardingPage(
+      icon: Icons.trending_up_rounded,
+      headline: 'Watch Yourself Grow',
+      body:
+          'Track your progress, build better habits, strengthen your discipline.',
+      arabicText: 'شاهد نموك',
+    ),
+    OnboardingPage(
+      icon: Icons.security_rounded,
+      headline: 'Enable Protection',
+      body:
+          'Grant permissions to let Hesn protect you when you open distracting apps.',
+      arabicText: 'فعّل الحماية',
+      isPermissionPage: true,
+    ),
+  ];
+
+  void _nextPage() {
+    if (_currentPage < _pages.length - 1) {
+      _pageController.nextPage(
+        duration: AppConstants.animationNormal,
+        curve: Curves.easeInOut,
+      );
+    } else {
+      _completeOnboarding();
+    }
+  }
+
+  void _previousPage() {
+    if (_currentPage > 0) {
+      _pageController.previousPage(
+        duration: AppConstants.animationNormal,
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    await StorageService.setOnboardingComplete(true);
+    if (mounted) {
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+    }
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundDark,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Skip button
+            Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: TextButton(
+                  onPressed: _completeOnboarding,
+                  child: Text(
+                    'Skip',
+                    style: TextStyle(
+                      color: AppConstants.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Page content
+            Expanded(
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: _pages.length,
+                onPageChanged: (index) {
+                  setState(() => _currentPage = index);
+                },
+                itemBuilder: (context, index) {
+                  return _buildPage(_pages[index]);
+                },
+              ),
+            ),
+
+            // Page indicators
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  _pages.length,
+                  (index) => _buildDot(index),
+                ),
+              ),
+            ),
+
+            // Navigation buttons
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+              child: Row(
+                children: [
+                  // Back button (show only on page 1+)
+                  if (_currentPage > 0)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _previousPage,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: BorderSide(
+                            color: AppConstants.primaryGreen.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Back'),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+
+                  if (_currentPage > 0) const SizedBox(width: 16),
+
+                  // Next/Get Started button
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: _nextPage,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        backgroundColor: AppConstants.primaryGreen,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        _currentPage == _pages.length - 1
+                            ? 'Get Started'
+                            : 'Next',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPage(OnboardingPage page) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // Icon with glow effect
+          Container(
+            width: 140,
+            height: 140,
+            decoration: BoxDecoration(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(35),
+              border: Border.all(
+                color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                  blurRadius: 40,
+                  spreadRadius: 10,
+                ),
+              ],
+            ),
+            child: Icon(page.icon, size: 64, color: AppConstants.primaryGreen),
+          ),
+
+          const SizedBox(height: 48),
+
+          // Arabic text
+          Text(
+            page.arabicText,
+            style: AppThemes.arabicMedium.copyWith(
+              color: AppConstants.secondaryGold,
+            ),
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+          ),
+
+          const SizedBox(height: 16),
+
+          // Headline
+          Text(
+            page.headline,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: AppConstants.textPrimary,
+              height: 1.2,
+            ),
+            textAlign: TextAlign.center,
+          ),
+
+          const SizedBox(height: 16),
+
+          // Body text
+          Text(
+            page.body,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 16,
+              color: AppConstants.textSecondary,
+              height: 1.6,
+            ),
+            textAlign: TextAlign.center,
+          ),
+
+          // Permission buttons (only on permission page)
+          if (page.isPermissionPage) ...[
+            const SizedBox(height: 24),
+            _buildPermissionButton(
+              icon: Icons.layers_rounded,
+              label: '1. Allow Overlay',
+              subtitle: 'Show lock screen over apps',
+              onTap: () => AppMonitorService().requestOverlayPermission(),
+            ),
+            const SizedBox(height: 10),
+            _buildPermissionButton(
+              icon: Icons.bar_chart_rounded,
+              label: '2. Usage Access',
+              subtitle: 'Detect when apps open',
+              onTap: () => _requestUsageStatsPermission(),
+            ),
+            const SizedBox(height: 10),
+            _buildPermissionButton(
+              icon: Icons.notifications_active_rounded,
+              label: '3. Notifications',
+              subtitle: 'Keep protection active',
+              onTap: () async {
+                final status = await Permission.notification.request();
+                print('Notification permission status: $status');
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _requestUsageStatsPermission() async {
+    const channel = MethodChannel('com.hesn.app/monitor');
+    try {
+      await channel.invokeMethod('requestUsageStatsPermission');
+    } catch (e) {
+      print('Error requesting usage stats permission: $e');
+    }
+  }
+
+  Widget _buildPermissionButton({
+    required IconData icon,
+    required String label,
+    String? subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppConstants.overlayLight,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppConstants.primaryGreen, size: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: AppConstants.textPrimary,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 12,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios,
+                color: AppConstants.textSecondary,
+                size: 14,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDot(int index) {
+    final isActive = index == _currentPage;
+    return AnimatedContainer(
+      duration: AppConstants.animationFast,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      width: isActive ? 32 : 8,
+      height: 8,
+      decoration: BoxDecoration(
+        color: isActive
+            ? AppConstants.primaryGreen
+            : AppConstants.primaryGreen.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(4),
+      ),
+    );
+  }
+}
+
+/// Data class for onboarding page content
+class OnboardingPage {
+  final IconData icon;
+  final String headline;
+  final String body;
+  final String arabicText;
+  final bool isPermissionPage;
+
+  const OnboardingPage({
+    required this.icon,
+    required this.headline,
+    required this.body,
+    required this.arabicText,
+    this.isPermissionPage = false,
+  });
+}

@@ -1,0 +1,632 @@
+[
+    {
+        "id": "h1",
+        "arabic": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ",
+        "english": "Actions are judged by intentions, and every person will be rewarded according to their intention.",
+        "reference": "Sahih Bukhari 1",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "focused"
+    },
+    {
+        "id": "h2",
+        "arabic": "مَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الآخِرِ فَلْيَقُلْ خَيْرًا أَوْ لِيَصْمُتْ",
+        "english": "Whoever believes in Allah and the Last Day, let him speak good or remain silent.",
+        "reference": "Sahih Bukhari 6018",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "h3",
+        "arabic": "لَيْسَ الشَّدِيدُ بِالصُّرَعَةِ، إِنَّمَا الشَّدِيدُ الَّذِي يَمْلِكُ نَفْسَهُ عِنْدَ الْغَضَبِ",
+        "english": "The strong person is not the one who can wrestle, but the strong person is the one who controls himself when angry.",
+        "reference": "Sahih Bukhari 6114",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "motivational"
+    },
+    {
+        "id": "h4",
+        "arabic": "اغْتَنِمْ خَمْسًا قَبْلَ خَمْسٍ",
+        "english": "Take advantage of five before five: your youth before your old age, your health before your illness, your wealth before your poverty, your free time before your work, and your life before your death.",
+        "reference": "Mustadrak al-Hakim",
+        "source": "Al-Hakim",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "h5",
+        "arabic": "مَنْ لَا يَشْكُرُ النَّاسَ لَا يَشْكُرُ اللَّهَ",
+        "english": "He who does not thank people does not thank Allah.",
+        "reference": "Sunan Abu Dawud 4811",
+        "source": "Abu Dawud",
+        "category": "evening_gratitude",
+        "tone": "grateful"
+    },
+    {
+        "id": "h6",
+        "arabic": "إِنَّ اللَّهَ يُحِبُّ إِذَا عَمِلَ أَحَدُكُمْ عَمَلًا أَنْ يُتْقِنَهُ",
+        "english": "Verily, Allah loves that when any of you does something, you do it with excellence.",
+        "reference": "Al-Bayhaqi",
+        "source": "Al-Bayhaqi",
+        "category": "midday_focus",
+        "tone": "motivational"
+    },
+    {
+        "id": "h7",
+        "arabic": "خَيْرُ النَّاسِ أَنْفَعُهُمْ لِلنَّاسِ",
+        "english": "The best of people are those most beneficial to people.",
+        "reference": "Al-Mu'jam al-Awsat",
+        "source": "Al-Tabarani",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h8",
+        "arabic": "الْمُؤْمِنُ الْقَوِيُّ خَيْرٌ وَأَحَبُّ إِلَى اللَّهِ مِنَ الْمُؤْمِنِ الضَّعِيفِ",
+        "english": "The strong believer is better and more beloved to Allah than the weak believer, while there is good in both.",
+        "reference": "Sahih Muslim 2664",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h9",
+        "arabic": "احْرِصْ عَلَى مَا يَنْفَعُكَ",
+        "english": "Be keen on what benefits you, seek help from Allah, and do not give up.",
+        "reference": "Sahih Muslim 2664",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h10",
+        "arabic": "الدُّنْيَا سِجْنُ الْمُؤْمِنِ وَجَنَّةُ الْكَافِرِ",
+        "english": "The world is a prison for the believer and paradise for the disbeliever.",
+        "reference": "Sahih Muslim 2956",
+        "source": "Sahih Muslim",
+        "category": "afternoon_perseverance",
+        "tone": "reflective"
+    },
+    {
+        "id": "h11",
+        "arabic": "مَا مَلَأَ آدَمِيٌّ وِعَاءً شَرًّا مِنْ بَطْنٍ",
+        "english": "No human being fills a container worse than his stomach. A few morsels are sufficient for the son of Adam.",
+        "reference": "Sunan al-Tirmidhi 2380",
+        "source": "Al-Tirmidhi",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "h12",
+        "arabic": "لَا تَغْضَبْ",
+        "english": "Do not become angry. (Repeated three times by the Prophet ﷺ when asked for advice)",
+        "reference": "Sahih Bukhari 6116",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h13",
+        "arabic": "مَنْ بَطَّأَ بِهِ عَمَلُهُ لَمْ يُسْرِعْ بِهِ نَسَبُهُ",
+        "english": "Whoever is slowed down by his actions will not be hastened forward by his lineage.",
+        "reference": "Sahih Muslim 2699",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h14",
+        "arabic": "الْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ",
+        "english": "A kind word is charity.",
+        "reference": "Sahih Bukhari 2989",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h15",
+        "arabic": "تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ",
+        "english": "Your smile to your brother is charity.",
+        "reference": "Sunan al-Tirmidhi 1956",
+        "source": "Al-Tirmidhi",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h16",
+        "arabic": "مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ طَرِيقًا إِلَى الْجَنَّةِ",
+        "english": "Whoever takes a path in pursuit of knowledge, Allah will make easy for him a path to Paradise.",
+        "reference": "Sahih Muslim 2699",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h17",
+        "arabic": "الطُّهُورُ شَطْرُ الْإِيمَانِ",
+        "english": "Purification is half of faith.",
+        "reference": "Sahih Muslim 223",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h18",
+        "arabic": "مَا نَقَصَتْ صَدَقَةٌ مِنْ مَالٍ",
+        "english": "Charity does not decrease wealth.",
+        "reference": "Sahih Muslim 2588",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h19",
+        "arabic": "لَا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لِأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ",
+        "english": "None of you truly believes until he loves for his brother what he loves for himself.",
+        "reference": "Sahih Bukhari 13",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "reflective"
+    },
+    {
+        "id": "h20",
+        "arabic": "مَنْ حَسَّنَ إِسْلَامِ الْمَرْءِ تَرْكُهُ مَا لَا يَعْنِيهِ",
+        "english": "Part of the perfection of one's Islam is leaving that which does not concern him.",
+        "reference": "Sunan al-Tirmidhi 2317",
+        "source": "Al-Tirmidhi",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "h21",
+        "arabic": "إِنَّ اللَّهَ لَا يَنْظُرُ إِلَى صُوَرِكُمْ وَأَمْوَالِكُمْ وَلَكِنْ يَنْظُرُ إِلَى قُلُوبِكُمْ وَأَعْمَالِكُمْ",
+        "english": "Verily, Allah does not look at your appearance or your wealth, but He looks at your hearts and your deeds.",
+        "reference": "Sahih Muslim 2564",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "reflective"
+    },
+    {
+        "id": "h22",
+        "arabic": "الْمُسْلِمُ مَنْ سَلِمَ الْمُسْلِمُونَ مِنْ لِسَانِهِ وَيَدِهِ",
+        "english": "The Muslim is one from whose tongue and hand other Muslims are safe.",
+        "reference": "Sahih Bukhari 10",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "h23",
+        "arabic": "الصَّبْرُ ضِيَاءٌ",
+        "english": "Patience is illumination.",
+        "reference": "Sahih Muslim 223",
+        "source": "Sahih Muslim",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h24",
+        "arabic": "وَمَنْ يَتَصَبَّرْ يُصَبِّرْهُ اللَّهُ",
+        "english": "Whoever makes an effort to be patient, Allah will make him patient.",
+        "reference": "Sahih Bukhari 1469",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h25",
+        "arabic": "عَجَبًا لِأَمْرِ الْمُؤْمِنِ إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ",
+        "english": "How wonderful is the affair of the believer, for all his affairs are good.",
+        "reference": "Sahih Muslim 2999",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "grateful"
+    },
+    {
+        "id": "h26",
+        "arabic": "مَنْ يُرِدِ اللَّهُ بِهِ خَيْرًا يُفَقِّهْهُ فِي الدِّينِ",
+        "english": "When Allah wants good for someone, He gives him understanding of the religion.",
+        "reference": "Sahih Bukhari 71",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h27",
+        "arabic": "الدُّعَاءُ هُوَ الْعِبَادَةُ",
+        "english": "Supplication is worship.",
+        "reference": "Sunan Abu Dawud 1479",
+        "source": "Abu Dawud",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h28",
+        "arabic": "إِنَّ فِي الْجَسَدِ مُضْغَةً إِذَا صَلَحَتْ صَلَحَ الْجَسَدُ كُلُّهُ",
+        "english": "In the body there is a piece of flesh; if it is sound, the whole body is sound, and if it is corrupt, the whole body is corrupt. It is the heart.",
+        "reference": "Sahih Bukhari 52",
+        "source": "Sahih Bukhari",
+        "category": "night_peace",
+        "tone": "reflective"
+    },
+    {
+        "id": "h29",
+        "arabic": "مَا قَلَّ وَكَفَى خَيْرٌ مِمَّا كَثُرَ وَأَلْهَى",
+        "english": "What is little but sufficient is better than what is abundant but distracting.",
+        "reference": "Shu'ab al-Iman",
+        "source": "Al-Bayhaqi",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "h30",
+        "arabic": "رُبَّ أَشْعَثَ أَغْبَرَ مَدْفُوعٍ بِالْأَبْوَابِ لَوْ أَقْسَمَ عَلَى اللَّهِ لَأَبَرَّهُ",
+        "english": "Many a disheveled, dusty person, turned away from doors, if he were to swear by Allah, Allah would fulfill his oath.",
+        "reference": "Sahih Muslim 2622",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "reflective"
+    },
+    {
+        "id": "h31",
+        "arabic": "اتَّقِ اللَّهَ حَيْثُمَا كُنْتَ",
+        "english": "Fear Allah wherever you are, follow a bad deed with a good deed and it will erase it, and treat people with good character.",
+        "reference": "Sunan al-Tirmidhi 1987",
+        "source": "Al-Tirmidhi",
+        "category": "afternoon_perseverance",
+        "tone": "motivational"
+    },
+    {
+        "id": "h32",
+        "arabic": "إِذَا أَوَى أَحَدُكُمْ إِلَى فِرَاشِهِ فَلْيَنْفُضْ فِرَاشَهُ",
+        "english": "When one of you goes to bed, let him dust off his bed, for he does not know what came after him.",
+        "reference": "Sahih Bukhari 6320",
+        "source": "Sahih Bukhari",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h33",
+        "arabic": "لَا تَحْقِرَنَّ مِنَ الْمَعْرُوفِ شَيْئًا",
+        "english": "Do not belittle any good deed, even meeting your brother with a cheerful face.",
+        "reference": "Sahih Muslim 2626",
+        "source": "Sahih Muslim",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h34",
+        "arabic": "أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ",
+        "english": "The most beloved deeds to Allah are those done consistently, even if they are small.",
+        "reference": "Sahih Bukhari 6464",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h35",
+        "arabic": "مَنْ صَلَّى الْفَجْرَ فَهُوَ فِي ذِمَّةِ اللَّهِ",
+        "english": "Whoever prays Fajr is under the protection of Allah.",
+        "reference": "Sahih Muslim 657",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h36",
+        "arabic": "كُنْ فِي الدُّنْيَا كَأَنَّكَ غَرِيبٌ أَوْ عَابِرُ سَبِيلٍ",
+        "english": "Be in this world as if you were a stranger or a traveler.",
+        "reference": "Sahih Bukhari 6416",
+        "source": "Sahih Bukhari",
+        "category": "evening_gratitude",
+        "tone": "reflective"
+    },
+    {
+        "id": "h37",
+        "arabic": "إِذَا أَمْسَيْتَ فَلَا تَنْتَظِرِ الصَّبَاحَ وَإِذَا أَصْبَحْتَ فَلَا تَنْتَظِرِ الْمَسَاءَ",
+        "english": "When evening comes, do not wait for the morning, and when morning comes, do not wait for the evening.",
+        "reference": "Sahih Bukhari 6416",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "h38",
+        "arabic": "مَنِ اسْتَطَاعَ مِنْكُمْ أَنْ يَنْفَعَ أَخَاهُ فَلْيَفْعَلْ",
+        "english": "Whoever among you is able to benefit his brother, let him do so.",
+        "reference": "Sahih Muslim 2199",
+        "source": "Sahih Muslim",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h39",
+        "arabic": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ",
+        "english": "The best of you are those who learn the Quran and teach it.",
+        "reference": "Sahih Bukhari 5027",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h40",
+        "arabic": "أَفْضَلُ الذِّكْرِ لَا إِلَهَ إِلَّا اللَّهُ",
+        "english": "The best of remembrance is 'There is no god but Allah.'",
+        "reference": "Sunan al-Tirmidhi 3383",
+        "source": "Al-Tirmidhi",
+        "category": "midday_focus",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h41",
+        "arabic": "مَا مِنْ أَيَّامٍ الْعَمَلُ الصَّالِحُ فِيهِنَّ أَحَبُّ إِلَى اللَّهِ مِنْ هَذِهِ الْأَيَّامِ الْعَشْرِ",
+        "english": "There are no days during which righteous deeds are more beloved to Allah than these ten days (of Dhul Hijjah).",
+        "reference": "Sahih Bukhari 969",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h42",
+        "arabic": "إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى الَّذِينَ يَصِلُونَ الصُّفُوفَ",
+        "english": "Allah and His angels send blessings upon those who complete the rows.",
+        "reference": "Sunan Abu Dawud 664",
+        "source": "Abu Dawud",
+        "category": "midday_focus",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h43",
+        "arabic": "الْعَيْنَانِ تَزْنِيَانِ وَزِنَاهُمَا النَّظَرُ",
+        "english": "The eyes commit adultery, and their adultery is looking.",
+        "reference": "Sahih Bukhari 6243",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "warning"
+    },
+    {
+        "id": "h44",
+        "arabic": "احْفَظِ اللَّهَ يَحْفَظْكَ",
+        "english": "Guard Allah, and He will guard you. Guard Allah, and you will find Him in front of you.",
+        "reference": "Sunan al-Tirmidhi 2516",
+        "source": "Al-Tirmidhi",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h45",
+        "arabic": "وَاعْلَمْ أَنَّ الْأُمَّةَ لَوِ اجْتَمَعَتْ عَلَى أَنْ يَنْفَعُوكَ بِشَيْءٍ لَمْ يَنْفَعُوكَ إِلَّا بِشَيْءٍ قَدْ كَتَبَهُ اللَّهُ لَكَ",
+        "english": "Know that if the whole nation gathered to benefit you, they would only benefit you with something Allah had already written for you.",
+        "reference": "Sunan al-Tirmidhi 2516",
+        "source": "Al-Tirmidhi",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h46",
+        "arabic": "مَنْ كَظَمَ غَيْظًا وَهُوَ قَادِرٌ عَلَى أَنْ يُنْفِذَهُ دَعَاهُ اللَّهُ",
+        "english": "Whoever suppresses his anger while able to act on it, Allah will call him before creation on the Day of Resurrection.",
+        "reference": "Sunan Abu Dawud 4777",
+        "source": "Abu Dawud",
+        "category": "afternoon_perseverance",
+        "tone": "motivational"
+    },
+    {
+        "id": "h47",
+        "arabic": "رَحِمَ اللَّهُ امْرَأً سَمْحًا إِذَا بَاعَ وَإِذَا اشْتَرَى",
+        "english": "May Allah have mercy on a man who is easy-going when he sells, when he buys, and when he asks for repayment.",
+        "reference": "Sahih Bukhari 2076",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h48",
+        "arabic": "مَنْ أَصْبَحَ مِنْكُمْ آمِنًا فِي سِرْبِهِ",
+        "english": "Whoever among you wakes up secure in his dwelling, healthy in his body, with his daily provision, it is as if he owns the entire world.",
+        "reference": "Sunan al-Tirmidhi 2346",
+        "source": "Al-Tirmidhi",
+        "category": "morning_motivation",
+        "tone": "grateful"
+    },
+    {
+        "id": "h49",
+        "arabic": "ازْهَدْ فِي الدُّنْيَا يُحِبَّكَ اللَّهُ",
+        "english": "Be detached from the world and Allah will love you. Be detached from what people have and people will love you.",
+        "reference": "Sunan Ibn Majah 4102",
+        "source": "Ibn Majah",
+        "category": "evening_gratitude",
+        "tone": "reflective"
+    },
+    {
+        "id": "h50",
+        "arabic": "انْظُرُوا إِلَى مَنْ هُوَ أَسْفَلَ مِنْكُمْ",
+        "english": "Look at those who are below you, not at those who are above you, so you do not belittle Allah's blessings upon you.",
+        "reference": "Sahih Muslim 2963",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "grateful"
+    },
+    {
+        "id": "h51",
+        "arabic": "مَا أَعْطَى أَحَدٌ عَطَاءً خَيْرًا وَأَوْسَعَ مِنَ الصَّبْرِ",
+        "english": "No one is given a gift better and more comprehensive than patience.",
+        "reference": "Sahih Bukhari 1469",
+        "source": "Sahih Bukhari",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h52",
+        "arabic": "مَنْ تَوَاضَعَ لِلَّهِ رَفَعَهُ اللَّهُ",
+        "english": "Whoever humbles himself for Allah, Allah will elevate him.",
+        "reference": "Sahih Muslim 2588",
+        "source": "Sahih Muslim",
+        "category": "evening_gratitude",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h53",
+        "arabic": "الْحَيَاءُ لَا يَأْتِي إِلَّا بِخَيْرٍ",
+        "english": "Modesty brings nothing but good.",
+        "reference": "Sahih Bukhari 6117",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h54",
+        "arabic": "الْحَيَاءُ مِنَ الْإِيمَانِ",
+        "english": "Modesty is a branch of faith.",
+        "reference": "Sahih Bukhari 9",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "h55",
+        "arabic": "مَا مَلَأَ ابْنُ آدَمَ وِعَاءً شَرًّا مِنْ بَطْنِهِ",
+        "english": "The son of Adam does not fill any vessel worse than his stomach.",
+        "reference": "Sunan al-Tirmidhi 2380",
+        "source": "Al-Tirmidhi",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "h56",
+        "arabic": "أَكْثِرُوا مِنْ ذِكْرِ هَاذِمِ اللَّذَّاتِ",
+        "english": "Remember frequently the destroyer of pleasures: death.",
+        "reference": "Sunan al-Tirmidhi 2307",
+        "source": "Al-Tirmidhi",
+        "category": "night_peace",
+        "tone": "reflective"
+    },
+    {
+        "id": "h57",
+        "arabic": "إِذَا سَمِعْتُمُ الْمُؤَذِّنَ فَقُولُوا مِثْلَ مَا يَقُولُ",
+        "english": "When you hear the muezzin, repeat what he says.",
+        "reference": "Sahih Muslim 384",
+        "source": "Sahih Muslim",
+        "category": "midday_focus",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h58",
+        "arabic": "مَنْ قَرَأَ آيَةَ الْكُرْسِيِّ فِي دُبُرِ كُلِّ صَلَاةٍ",
+        "english": "Whoever recites Ayat Al-Kursi after every prescribed prayer, nothing prevents him from entering Paradise except death.",
+        "reference": "Al-Nasai",
+        "source": "Al-Nasai",
+        "category": "night_peace",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h59",
+        "arabic": "رَكْعَتَا الْفَجْرِ خَيْرٌ مِنَ الدُّنْيَا وَمَا فِيهَا",
+        "english": "The two rak'ahs of Fajr are better than the world and all it contains.",
+        "reference": "Sahih Muslim 725",
+        "source": "Sahih Muslim",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h60",
+        "arabic": "أَقْرَبُ مَا يَكُونُ الْعَبْدُ مِنْ رَبِّهِ وَهُوَ سَاجِدٌ",
+        "english": "The closest a servant is to his Lord is when he is prostrating, so make plenty of supplication.",
+        "reference": "Sahih Muslim 482",
+        "source": "Sahih Muslim",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h61",
+        "arabic": "سَيِّدُ الِاسْتِغْفَارِ أَنْ تَقُولَ اللَّهُمَّ أَنْتَ رَبِّي",
+        "english": "The master supplication for forgiveness is to say: 'O Allah, You are my Lord, there is no god but You.'",
+        "reference": "Sahih Bukhari 6306",
+        "source": "Sahih Bukhari",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h62",
+        "arabic": "مَنْ قَالَ سُبْحَانَ اللَّهِ وَبِحَمْدِهِ فِي يَوْمٍ مِئَةَ مَرَّةٍ",
+        "english": "Whoever says 'Glory be to Allah and praise Him' one hundred times a day will have his sins forgiven even if they were like the foam of the sea.",
+        "reference": "Sahih Bukhari 6405",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h63",
+        "arabic": "كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ ثَقِيلَتَانِ فِي الْمِيزَانِ",
+        "english": "Two words are light on the tongue but heavy on the scale and beloved to the Most Merciful: Glory be to Allah and His praise, Glory be to Allah the Almighty.",
+        "reference": "Sahih Bukhari 6406",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h64",
+        "arabic": "أَوْلِيَاءُ اللَّهِ لَا يَخَافُونَ وَلَا يَحْزَنُونَ",
+        "english": "The allies of Allah have no fear upon them, nor do they grieve.",
+        "reference": "Sahih Bukhari 6502",
+        "source": "Sahih Bukhari",
+        "category": "evening_gratitude",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h65",
+        "arabic": "مَا أَصَابَ مِنْ مُصِيبَةٍ إِلَّا بِإِذْنِ اللَّهِ",
+        "english": "No disaster strikes except by permission of Allah. And whoever believes in Allah - He will guide his heart.",
+        "reference": "Based on Quran 64:11",
+        "source": "Quran & Sunnah",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h66",
+        "arabic": "صَلَاةُ اللَّيْلِ مَثْنَى مَثْنَى",
+        "english": "The night prayer is two by two.",
+        "reference": "Sahih Bukhari 990",
+        "source": "Sahih Bukhari",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "h67",
+        "arabic": "يَنْزِلُ رَبُّنَا تَبَارَكَ وَتَعَالَى كُلَّ لَيْلَةٍ إِلَى السَّمَاءِ الدُّنْيَا",
+        "english": "Our Lord descends every night to the lowest heaven when the last third of the night remains, saying: Who is calling upon Me that I may answer him?",
+        "reference": "Sahih Bukhari 1145",
+        "source": "Sahih Bukhari",
+        "category": "night_peace",
+        "tone": "encouraging"
+    },
+    {
+        "id": "h68",
+        "arabic": "ثَلَاثٌ مَنْ كُنَّ فِيهِ وَجَدَ حَلَاوَةَ الْإِيمَانِ",
+        "english": "Three qualities, whoever has them will taste the sweetness of faith: that Allah and His Messenger are more beloved to him than anything else, that he loves a person only for Allah's sake, and that he hates to return to disbelief as much as he hates to be thrown into the Fire.",
+        "reference": "Sahih Bukhari 16",
+        "source": "Sahih Bukhari",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "h69",
+        "arabic": "مَا نَهَيْتُكُمْ عَنْهُ فَاجْتَنِبُوهُ",
+        "english": "What I have forbidden you from, avoid it. What I have commanded you, do as much of it as you can.",
+        "reference": "Sahih Bukhari 7288",
+        "source": "Sahih Bukhari",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "h70",
+        "arabic": "إِنَّ اللَّهَ إِذَا أَحَبَّ عَبْدًا دَعَا جِبْرِيلَ",
+        "english": "When Allah loves a servant, He calls Jibreel and says: 'I love so-and-so, so love him.' Then Jibreel loves him, and he calls out to the inhabitants of the heavens: 'Allah loves so-and-so, so love him.' And the inhabitants of the heavens love him, then acceptance is placed for him on earth.",
+        "reference": "Sahih Bukhari 3209",
+        "source": "Sahih Bukhari",
+        "category": "evening_gratitude",
+        "tone": "encouraging"
+    }
+]

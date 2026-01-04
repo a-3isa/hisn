@@ -1,0 +1,487 @@
+[
+    {
+        "id": "w1",
+        "english": "You have power over your mind - not outside events. Realize this, and you will find strength.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w2",
+        "english": "The happiness of your life depends upon the quality of your thoughts.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "morning_motivation",
+        "tone": "reflective"
+    },
+    {
+        "id": "w3",
+        "english": "Waste no more time arguing about what a good man should be. Be one.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "midday_focus",
+        "tone": "motivational"
+    },
+    {
+        "id": "w4",
+        "english": "The obstacle is the way.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w5",
+        "english": "Very little is needed to make a happy life; it is all within yourself, in your way of thinking.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "evening_gratitude",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w6",
+        "english": "When you arise in the morning, think of what a precious privilege it is to be alive.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "morning_motivation",
+        "tone": "grateful"
+    },
+    {
+        "id": "w7",
+        "english": "Dwell on the beauty of life. Watch the stars, and see yourself running with them.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w8",
+        "english": "Accept the things to which fate binds you, and love the people with whom fate brings you together.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "evening_gratitude",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w9",
+        "english": "It is not death that a man should fear, but he should fear never beginning to live.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w10",
+        "english": "Never let the future disturb you. You will meet it with the same weapons of reason.",
+        "reference": "Marcus Aurelius",
+        "source": "Meditations",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w11",
+        "english": "We suffer more often in imagination than in reality.",
+        "reference": "Seneca",
+        "source": "Letters from a Stoic",
+        "category": "afternoon_perseverance",
+        "tone": "reflective"
+    },
+    {
+        "id": "w12",
+        "english": "It is not that we have a short time to live, but that we waste a lot of it.",
+        "reference": "Seneca",
+        "source": "On the Shortness of Life",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w13",
+        "english": "Luck is what happens when preparation meets opportunity.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w14",
+        "english": "Difficulties strengthen the mind, as labor does the body.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w15",
+        "english": "Begin at once to live, and count each separate day as a separate life.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w16",
+        "english": "True happiness is to enjoy the present, without anxious dependence upon the future.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "evening_gratitude",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w17",
+        "english": "While we wait for life, life passes.",
+        "reference": "Seneca",
+        "source": "On the Shortness of Life",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w18",
+        "english": "Associate with people who are likely to improve you. Welcome those whom you are capable of improving.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w19",
+        "english": "He who is brave is free.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "afternoon_perseverance",
+        "tone": "motivational"
+    },
+    {
+        "id": "w20",
+        "english": "Sometimes even to live is an act of courage.",
+        "reference": "Seneca",
+        "source": "Moral Letters",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w21",
+        "english": "We cannot choose our external circumstances, but we can always choose how we respond to them.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w22",
+        "english": "First say to yourself what you would be; and then do what you have to do.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w23",
+        "english": "It's not what happens to you, but how you react to it that matters.",
+        "reference": "Epictetus",
+        "source": "Enchiridion",
+        "category": "afternoon_perseverance",
+        "tone": "reflective"
+    },
+    {
+        "id": "w24",
+        "english": "If you want to improve, be content to be thought foolish and stupid.",
+        "reference": "Epictetus",
+        "source": "Enchiridion",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w25",
+        "english": "Make the best use of what is in your power, and take the rest as it happens.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "midday_focus",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w26",
+        "english": "No man is free who is not master of himself.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "w27",
+        "english": "Wealth consists not in having great possessions, but in having few wants.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "evening_gratitude",
+        "tone": "reflective"
+    },
+    {
+        "id": "w28",
+        "english": "Only the educated are free.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w29",
+        "english": "Don't explain your philosophy. Embody it.",
+        "reference": "Epictetus",
+        "source": "Enchiridion",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "w30",
+        "english": "Freedom is the only worthy goal in life. It is won by disregarding things that lie beyond our control.",
+        "reference": "Epictetus",
+        "source": "Discourses",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w31",
+        "arabic": "مَن جَدَّ وَجَدَ",
+        "english": "Whoever strives shall succeed.",
+        "reference": "Arabic Proverb",
+        "source": "Arabic Wisdom",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w32",
+        "arabic": "الصَبْرُ مِفْتَاحُ الْفَرَج",
+        "english": "Patience is the key to relief.",
+        "reference": "Arabic Proverb",
+        "source": "Arabic Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w33",
+        "arabic": "العَقْلُ السَّليمُ في الجِسْمِ السَّليم",
+        "english": "A sound mind in a sound body.",
+        "reference": "Arabic Proverb",
+        "source": "Arabic Wisdom",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w34",
+        "arabic": "الوَقْتُ كَالسَّيْف إنْ لَمْ تَقْطَعْهُ قَطَعَك",
+        "english": "Time is like a sword: if you don't cut it, it cuts you.",
+        "reference": "Arabic Proverb",
+        "source": "Arabic Wisdom",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w35",
+        "arabic": "مَنْ سَلَكَ دَرْبًا طَوِيلًا يَحِينُ لَهُ فَرَجٌ",
+        "english": "He who walks a long road will eventually find relief.",
+        "reference": "Arabic Proverb",
+        "source": "Arabic Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w36",
+        "english": "The only way to do great work is to love what you do.",
+        "reference": "Steve Jobs",
+        "source": "Stanford Speech",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w37",
+        "english": "Stay hungry. Stay foolish.",
+        "reference": "Steve Jobs",
+        "source": "Stanford Speech",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w38",
+        "english": "Your time is limited, so don't waste it living someone else's life.",
+        "reference": "Steve Jobs",
+        "source": "Stanford Speech",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "w39",
+        "english": "Innovation distinguishes between a leader and a follower.",
+        "reference": "Steve Jobs",
+        "source": "Business Wisdom",
+        "category": "midday_focus",
+        "tone": "motivational"
+    },
+    {
+        "id": "w40",
+        "english": "Quality is more important than quantity. One home run is much better than two doubles.",
+        "reference": "Steve Jobs",
+        "source": "Business Wisdom",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "w41",
+        "english": "In the middle of difficulty lies opportunity.",
+        "reference": "Albert Einstein",
+        "source": "Scientific Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w42",
+        "english": "Life is like riding a bicycle. To keep your balance, you must keep moving.",
+        "reference": "Albert Einstein",
+        "source": "Personal Letters",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w43",
+        "english": "Strive not to be a success, but rather to be of value.",
+        "reference": "Albert Einstein",
+        "source": "Scientific Wisdom",
+        "category": "midday_focus",
+        "tone": "reflective"
+    },
+    {
+        "id": "w44",
+        "english": "The measure of intelligence is the ability to change.",
+        "reference": "Albert Einstein",
+        "source": "Scientific Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w45",
+        "english": "A person who never made a mistake never tried anything new.",
+        "reference": "Albert Einstein",
+        "source": "Scientific Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w46",
+        "english": "The best time to plant a tree was 20 years ago. The second best time is now.",
+        "reference": "Chinese Proverb",
+        "source": "Eastern Wisdom",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w47",
+        "english": "A journey of a thousand miles begins with a single step.",
+        "reference": "Lao Tzu",
+        "source": "Tao Te Ching",
+        "category": "morning_motivation",
+        "tone": "encouraging"
+    },
+    {
+        "id": "w48",
+        "english": "Knowing others is intelligence; knowing yourself is true wisdom.",
+        "reference": "Lao Tzu",
+        "source": "Tao Te Ching",
+        "category": "night_peace",
+        "tone": "reflective"
+    },
+    {
+        "id": "w49",
+        "english": "Nature does not hurry, yet everything is accomplished.",
+        "reference": "Lao Tzu",
+        "source": "Tao Te Ching",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w50",
+        "english": "Mastering others is strength. Mastering yourself is true power.",
+        "reference": "Lao Tzu",
+        "source": "Tao Te Ching",
+        "category": "midday_focus",
+        "tone": "focused"
+    },
+    {
+        "id": "w51",
+        "english": "The best fighter is never angry.",
+        "reference": "Lao Tzu",
+        "source": "Tao Te Ching",
+        "category": "afternoon_perseverance",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w52",
+        "english": "What you do today can improve all your tomorrows.",
+        "reference": "Ralph Marston",
+        "source": "Daily Motivation",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w53",
+        "english": "The future depends on what you do today.",
+        "reference": "Mahatma Gandhi",
+        "source": "Political Wisdom",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w54",
+        "english": "Be the change you wish to see in the world.",
+        "reference": "Mahatma Gandhi",
+        "source": "Political Wisdom",
+        "category": "midday_focus",
+        "tone": "motivational"
+    },
+    {
+        "id": "w55",
+        "english": "Live as if you were to die tomorrow. Learn as if you were to live forever.",
+        "reference": "Mahatma Gandhi",
+        "source": "Political Wisdom",
+        "category": "morning_motivation",
+        "tone": "urgent"
+    },
+    {
+        "id": "w56",
+        "english": "Strength does not come from winning. Your struggles develop your strengths.",
+        "reference": "Arnold Schwarzenegger",
+        "source": "Fitness Wisdom",
+        "category": "afternoon_perseverance",
+        "tone": "motivational"
+    },
+    {
+        "id": "w57",
+        "english": "The mind is everything. What you think you become.",
+        "reference": "Buddha",
+        "source": "Eastern Wisdom",
+        "category": "morning_motivation",
+        "tone": "reflective"
+    },
+    {
+        "id": "w58",
+        "english": "Peace comes from within. Do not seek it without.",
+        "reference": "Buddha",
+        "source": "Eastern Wisdom",
+        "category": "night_peace",
+        "tone": "peaceful"
+    },
+    {
+        "id": "w59",
+        "english": "Every morning we are born again. What we do today is what matters most.",
+        "reference": "Buddha",
+        "source": "Eastern Wisdom",
+        "category": "morning_motivation",
+        "tone": "motivational"
+    },
+    {
+        "id": "w60",
+        "english": "There is no path to happiness: happiness is the path.",
+        "reference": "Buddha",
+        "source": "Eastern Wisdom",
+        "category": "evening_gratitude",
+        "tone": "peaceful"
+    }
+]

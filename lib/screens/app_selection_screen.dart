@@ -1,0 +1,440 @@
+// lib/screens/app_selection_screen.dart
+// Screen for selecting apps to protect
+
+import 'package:device_apps/device_apps.dart';
+import 'package:flutter/material.dart';
+import '../services/services.dart';
+
+import '../utils/constants.dart';
+import '../models/blocked_app.dart';
+
+/// AppSelectionScreen allows users to select apps to protect.
+class AppSelectionScreen extends StatefulWidget {
+  const AppSelectionScreen({super.key});
+
+  @override
+  State<AppSelectionScreen> createState() => _AppSelectionScreenState();
+}
+
+class _AppSelectionScreenState extends State<AppSelectionScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  List<AppInfo> _allApps = [];
+  List<AppInfo> _filteredApps = [];
+  Set<String> _selectedPackages = {};
+  bool _isLoading = true;
+  bool _hasChanges = false;
+
+  static const int _maxFreeApps = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApps();
+  }
+
+  Future<void> _loadApps() async {
+    setState(() => _isLoading = true);
+
+    // Load already blocked apps
+    final blockedApps = StorageService.loadBlockedApps();
+    _selectedPackages = blockedApps.map((a) => a.packageName).toSet();
+
+    // Load real installed apps
+    try {
+      final apps = await AppMonitorService().getInstalledApps();
+
+      _allApps = apps.map((app) {
+        // Create icon widget
+        Widget iconWidget;
+        if (app is ApplicationWithIcon) {
+          iconWidget = Image.memory(app.icon, width: 40, height: 40);
+        } else {
+          iconWidget = const Text('📱', style: TextStyle(fontSize: 24));
+        }
+
+        // Determine category (simplified)
+        String category = 'Other';
+        if (app.category == ApplicationCategory.social) {
+          category = 'Social';
+        } else if (app.category == ApplicationCategory.game) {
+          category = 'Games';
+        } else if (app.category == ApplicationCategory.video) {
+          category = 'Video';
+        } else if (app.category == ApplicationCategory.audio) {
+          category = 'Music';
+        }
+
+        return AppInfo(app.appName, app.packageName, iconWidget, category);
+      }).toList();
+
+      // Sort: selected first, then alphabetical
+      _allApps.sort((a, b) {
+        final aSelected = _selectedPackages.contains(a.packageName);
+        final bSelected = _selectedPackages.contains(b.packageName);
+        if (aSelected && !bSelected) return -1;
+        if (!aSelected && bSelected) return 1;
+        return a.name.compareTo(b.name);
+      });
+
+      _filteredApps = _allApps;
+    } catch (e) {
+      print('Error loading apps: $e');
+      // Fallback or show error? For now, empty list is fine as we handle empty state
+    }
+
+    setState(() => _isLoading = false);
+  }
+
+  // _getSampleApps removed
+
+  void _filterApps(String query) {
+    setState(() {
+      if (query.isEmpty) {
+        _filteredApps = _allApps;
+      } else {
+        _filteredApps = _allApps
+            .where(
+              (app) =>
+                  app.name.toLowerCase().contains(query.toLowerCase()) ||
+                  app.category.toLowerCase().contains(query.toLowerCase()),
+            )
+            .toList();
+      }
+    });
+  }
+
+  void _toggleApp(String packageName) {
+    if (_selectedPackages.contains(packageName)) {
+      setState(() {
+        _selectedPackages.remove(packageName);
+        _hasChanges = true;
+      });
+    } else {
+      if (_selectedPackages.length >= _maxFreeApps) {
+        _showLimitDialog();
+        return;
+      }
+      setState(() {
+        _selectedPackages.add(packageName);
+        _hasChanges = true;
+      });
+    }
+  }
+
+  void _showLimitDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppConstants.backgroundDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          '🔒 Free Tier Limit',
+          style: TextStyle(color: AppConstants.textPrimary),
+        ),
+        content: const Text(
+          'Free tier allows protecting up to 3 apps.\n\nUpgrade to Premium for unlimited app protection!',
+          style: TextStyle(color: AppConstants.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // TODO: Show premium upgrade dialog
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConstants.secondaryGold,
+              foregroundColor: Colors.black,
+            ),
+            child: const Text('Upgrade'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveAndPop() async {
+    // Convert selected packages to BlockedApp objects
+    final blockedApps = _selectedPackages.map((pkg) {
+      final appInfo = _allApps.firstWhere(
+        (a) => a.packageName == pkg,
+        orElse: () => AppInfo('Unknown', pkg, const Text('📱'), 'Other'),
+      );
+      return BlockedApp(
+        packageName: pkg,
+        appName: appInfo.name,
+        addedDate: DateTime.now(),
+      );
+    }).toList();
+
+    await StorageService.saveBlockedApps(blockedApps);
+
+    // CRITICAL: Sync to native SharedPreferences for AccessibilityService
+    await StorageService.saveBlockedAppsListForNative(
+      _selectedPackages.toList(),
+    );
+    print(
+      '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
+    );
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundDark,
+      appBar: AppBar(
+        backgroundColor: AppConstants.backgroundDark,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: const Text(
+          'Choose Apps',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        actions: [
+          if (_hasChanges)
+            TextButton(
+              onPressed: _saveAndPop,
+              child: const Text(
+                'Save',
+                style: TextStyle(
+                  color: AppConstants.primaryGreen,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: _isLoading ? _buildLoadingState() : _buildBody(),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return const Center(
+      child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+    );
+  }
+
+  Widget _buildBody() {
+    return Column(
+      children: [
+        // Search bar
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(
+            controller: _searchController,
+            onChanged: _filterApps,
+            style: const TextStyle(color: AppConstants.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'Search apps...',
+              hintStyle: const TextStyle(color: AppConstants.textSecondary),
+              prefixIcon: const Icon(
+                Icons.search,
+                color: AppConstants.textSecondary,
+              ),
+              filled: true,
+              fillColor: AppConstants.overlayLight,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+
+        // Info banner
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline,
+                color: AppConstants.primaryGreen,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Free tier: ${_selectedPackages.length}/$_maxFreeApps apps selected',
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    color: AppConstants.primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Apps grid
+        Expanded(
+          child: _filteredApps.isEmpty
+              ? _buildEmptyState()
+              : GridView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.85,
+                  ),
+                  itemCount: _filteredApps.length,
+                  itemBuilder: (context, index) {
+                    final app = _filteredApps[index];
+                    final isSelected = _selectedPackages.contains(
+                      app.packageName,
+                    );
+                    return _buildAppItem(app, isSelected);
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.search_off,
+            size: 64,
+            color: AppConstants.textSecondary.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No apps found',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 16,
+              color: AppConstants.textSecondary.withValues(alpha: 0.7),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppItem(AppInfo app, bool isSelected) {
+    return GestureDetector(
+      onTap: () => _toggleApp(app.packageName),
+      child: AnimatedContainer(
+        duration: AppConstants.animationFast,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppConstants.primaryGreen.withValues(alpha: 0.2)
+              : AppConstants.overlayLight,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? AppConstants.primaryGreen : Colors.transparent,
+            width: 2,
+          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+                    blurRadius: 12,
+                    spreadRadius: 0,
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // App icon
+            Stack(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: AppConstants.overlayMedium,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Center(child: app.icon),
+                ),
+                if (isSelected)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: const BoxDecoration(
+                        color: AppConstants.primaryGreen,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        size: 12,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // App name
+            Text(
+              app.name,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 11,
+                color: isSelected
+                    ? AppConstants.textPrimary
+                    : AppConstants.textSecondary,
+                fontWeight: isSelected ? FontWeight.w600 : null,
+              ),
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Simple app info class
+class AppInfo {
+  final String name;
+  final String packageName;
+  final Widget icon; // Changed from String emoji to Widget
+  final String category;
+
+  const AppInfo(this.name, this.packageName, this.icon, this.category);
+}
