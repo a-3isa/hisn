@@ -4,13 +4,17 @@
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
 import '../services/services.dart';
+import '../services/analytics_service.dart';
+import 'home_screen.dart';
 
 import '../utils/constants.dart';
 import '../models/blocked_app.dart';
 
 /// AppSelectionScreen allows users to select apps to protect.
 class AppSelectionScreen extends StatefulWidget {
-  const AppSelectionScreen({super.key});
+  final bool isOnboarding;
+
+  const AppSelectionScreen({super.key, this.isOnboarding = false});
 
   @override
   State<AppSelectionScreen> createState() => _AppSelectionScreenState();
@@ -172,6 +176,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
 
     await StorageService.saveBlockedApps(blockedApps);
 
+    // Log analytics
+    AnalyticsService().logAppsSaved(_selectedPackages.length);
+
     // CRITICAL: Sync to native SharedPreferences for AccessibilityService
     await StorageService.saveBlockedAppsListForNative(
       _selectedPackages.toList(),
@@ -181,7 +188,15 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     );
 
     if (mounted) {
-      Navigator.of(context).pop();
+      if (widget.isOnboarding) {
+        // Complete onboarding and go to Home
+        await StorageService.setOnboardingComplete(true);
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+      } else {
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -198,20 +213,23 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       appBar: AppBar(
         backgroundColor: AppConstants.backgroundDark,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Choose Apps',
-          style: TextStyle(
+        leading: widget.isOnboarding
+            ? null // No back button during onboarding flow (optional, but cleaner)
+            : IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+        automaticallyImplyLeading: !widget.isOnboarding,
+        title: Text(
+          widget.isOnboarding ? 'Protect Apps' : 'Choose Apps',
+          style: const TextStyle(
             fontFamily: 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
         ),
         actions: [
-          if (_hasChanges)
+          if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,
               child: const Text(
@@ -225,6 +243,17 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         ],
       ),
       body: _isLoading ? _buildLoadingState() : _buildBody(),
+      floatingActionButton: widget.isOnboarding
+          ? FloatingActionButton.extended(
+              onPressed: _saveAndPop,
+              backgroundColor: AppConstants.primaryGreen,
+              label: const Text(
+                'Complete Setup',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              icon: const Icon(Icons.check),
+            )
+          : null,
     );
   }
 

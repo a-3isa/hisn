@@ -32,6 +32,9 @@ class UserStatistics {
   /// Weekly data for the last 7 days (day index -> interruption count)
   final Map<String, int> weeklyData;
 
+  /// Weekly close data for the last 7 days (day index -> close count)
+  final Map<String, int> weeklyClosedData;
+
   /// Total time saved in seconds (estimated)
   final int totalTimeSavedSeconds;
 
@@ -48,6 +51,7 @@ class UserStatistics {
     this.longestStreak = 0,
     required this.lastResetDate,
     this.weeklyData = const {},
+    this.weeklyClosedData = const {},
     this.totalTimeSavedSeconds = 0,
     this.lastActivityDate,
   });
@@ -63,6 +67,7 @@ class UserStatistics {
       longestStreak: 0,
       lastResetDate: DateTime.now(),
       weeklyData: const {},
+      weeklyClosedData: const {},
       totalTimeSavedSeconds: 0,
       lastActivityDate: null,
     );
@@ -86,6 +91,11 @@ class UserStatistics {
           : DateTime.now(),
       weeklyData:
           (json['weeklyData'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, v as int),
+          ) ??
+          const {},
+      weeklyClosedData:
+          (json['weeklyClosedData'] as Map<String, dynamic>?)?.map(
             (k, v) => MapEntry(k, v as int),
           ) ??
           const {},
@@ -114,6 +124,7 @@ class UserStatistics {
       'longestStreak': longestStreak,
       'lastResetDate': lastResetDate.toIso8601String(),
       'weeklyData': weeklyData,
+      'weeklyClosedData': weeklyClosedData,
       'totalTimeSavedSeconds': totalTimeSavedSeconds,
       'lastActivityDate': lastActivityDate?.toIso8601String(),
     };
@@ -132,6 +143,7 @@ class UserStatistics {
     int? longestStreak,
     DateTime? lastResetDate,
     Map<String, int>? weeklyData,
+    Map<String, int>? weeklyClosedData,
     int? totalTimeSavedSeconds,
     DateTime? lastActivityDate,
   }) {
@@ -144,6 +156,7 @@ class UserStatistics {
       longestStreak: longestStreak ?? this.longestStreak,
       lastResetDate: lastResetDate ?? this.lastResetDate,
       weeklyData: weeklyData ?? this.weeklyData,
+      weeklyClosedData: weeklyClosedData ?? this.weeklyClosedData,
       totalTimeSavedSeconds:
           totalTimeSavedSeconds ?? this.totalTimeSavedSeconds,
       lastActivityDate: lastActivityDate ?? this.lastActivityDate,
@@ -167,9 +180,19 @@ class UserStatistics {
     final newWeeklyData = Map<String, int>.from(weeklyData);
     newWeeklyData[todayKey] = (newWeeklyData[todayKey] ?? 0) + 1;
 
+    // Update weekly closed data
+    final newWeeklyClosedData = Map<String, int>.from(weeklyClosedData);
+    if (closedApp) {
+      newWeeklyClosedData[todayKey] = (newWeeklyClosedData[todayKey] ?? 0) + 1;
+    }
+
     // Clean up old weekly data (keep only last 7 days)
     final sevenDaysAgo = now.subtract(const Duration(days: 7));
     newWeeklyData.removeWhere((key, _) {
+      final keyDate = _keyToDate(key);
+      return keyDate != null && keyDate.isBefore(sevenDaysAgo);
+    });
+    newWeeklyClosedData.removeWhere((key, _) {
       final keyDate = _keyToDate(key);
       return keyDate != null && keyDate.isBefore(sevenDaysAgo);
     });
@@ -210,6 +233,7 @@ class UserStatistics {
       currentStreak: newStreak,
       longestStreak: newLongestStreak,
       weeklyData: newWeeklyData,
+      weeklyClosedData: newWeeklyClosedData,
       totalTimeSavedSeconds: closedApp
           ? totalTimeSavedSeconds + estimatedTimeSaved
           : totalTimeSavedSeconds,
@@ -228,6 +252,7 @@ class UserStatistics {
       longestStreak: longestStreak, // Keep longest streak
       lastResetDate: DateTime.now(),
       weeklyData: const {},
+      weeklyClosedData: const {},
       totalTimeSavedSeconds: 0,
       lastActivityDate: lastActivityDate,
     );
@@ -269,6 +294,30 @@ class UserStatistics {
   /// Get weekly total interruptions
   int get weeklyTotalInterruptions {
     return weeklyData.values.fold(0, (sum, count) => sum + count);
+  }
+
+  /// Weekly times closed app (actual count from weeklyClosedData)
+  int get weeklyTimesClosedApp {
+    return weeklyClosedData.values.fold(0, (sum, count) => sum + count);
+  }
+
+  /// Weekly close rate (based on actual weekly data)
+  double get weeklyCloseRate {
+    final weeklyTotal = weeklyTotalInterruptions;
+    if (weeklyTotal == 0) return 0;
+    return (weeklyTimesClosedApp / weeklyTotal) * 100;
+  }
+
+  /// Weekly close rate as formatted string
+  String get weeklyCloseRateFormatted {
+    return '${weeklyCloseRate.toStringAsFixed(0)}%';
+  }
+
+  /// Weekly unique content viewed (content viewed this week)
+  int get weeklyUniqueContentViewed {
+    // For now, return total since we don't track content by date
+    // A future enhancement would track content views with timestamps
+    return uniqueContentViewed;
   }
 
   /// Generate an encouraging message based on performance

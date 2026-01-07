@@ -1,11 +1,10 @@
 // lib/services/content_scheduler.dart
 // Content scheduling service for "Stay & Still" instant content display
 
-import 'dart:math';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/content_item.dart';
 import 'storage_service.dart';
-import 'timing_service.dart';
 
 /// ContentScheduler pre-selects content to be displayed on the next overlay.
 /// This enables instant content display without any async loading delay.
@@ -15,12 +14,41 @@ class ContentScheduler {
   factory ContentScheduler() => _instance;
   ContentScheduler._internal();
 
-  final TimingService _timingService = TimingService();
-  final Random _random = Random();
+  /// Key for storing recently shown content IDs
+  static const String _keyRecentlyShown = 'recently_shown_content_ids';
 
   /// Recently shown content IDs to avoid repetition
-  static final List<String> _recentlyShown = [];
+  List<String> _recentlyShown = [];
   static const int _recentlyShownLimit = 10;
+  bool _initialized = false;
+
+  /// Load recently shown IDs from storage
+  Future<void> _ensureInitialized() async {
+    if (_initialized) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_keyRecentlyShown);
+      if (stored != null) {
+        _recentlyShown = List<String>.from(stored);
+        print(
+          '[ContentScheduler] Loaded ${_recentlyShown.length} recently shown IDs',
+        );
+      }
+    } catch (e) {
+      print('[ContentScheduler] Error loading recently shown: $e');
+    }
+    _initialized = true;
+  }
+
+  /// Save recently shown IDs to storage
+  Future<void> _saveRecentlyShown() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_keyRecentlyShown, _recentlyShown);
+    } catch (e) {
+      print('[ContentScheduler] Error saving recently shown: $e');
+    }
+  }
 
   /// Schedule the next content to be displayed.
   /// Should be called after each overlay display or during app initialization.
@@ -29,6 +57,9 @@ class ContentScheduler {
     bool useSmartTiming = true,
   }) async {
     print('[ContentScheduler] 📅 Scheduling next content...');
+
+    // Ensure we have loaded the recently shown list
+    await _ensureInitialized();
 
     try {
       // Load all available content from storage
@@ -49,11 +80,12 @@ class ContentScheduler {
       // Save to SharedPreferences for instant access
       await StorageService.saveNextScheduledContent(selected);
 
-      // Track as recently shown
+      // Track as recently shown (and persist it)
       _recentlyShown.add(selected.id);
       if (_recentlyShown.length > _recentlyShownLimit) {
         _recentlyShown.removeAt(0);
       }
+      await _saveRecentlyShown();
 
       print(
         '[ContentScheduler] ✅ Scheduled: ${selected.id} (${selected.type})',
@@ -63,48 +95,33 @@ class ContentScheduler {
     }
   }
 
-  /// Select content based on preferences and timing.
+  /// Select content sequentially based on stored index.
+  /// Content is selected in order from the list, wrapping around when complete.
   ContentItem _selectContent(
     List<ContentItem> allContent, {
     List<String>? preferredTypes,
     bool useSmartTiming = true,
   }) {
-    // Start with all content
-    List<ContentItem> pool = List.from(allContent);
+    // Get current index from storage
+    int currentIndex = StorageService.getContentIndex();
 
-    // Filter by content type preferences
-    if (preferredTypes != null && preferredTypes.isNotEmpty) {
-      final filtered = pool
-          .where((item) => preferredTypes.contains(item.type))
-          .toList();
-      if (filtered.isNotEmpty) {
-        pool = filtered;
-      }
+    // Ensure index is within bounds
+    if (currentIndex >= allContent.length) {
+      currentIndex = 0; // Wrap around to start
     }
 
-    // Apply smart timing if enabled
-    if (useSmartTiming && pool.length > 3) {
-      final currentCategory = _timingService.getCurrentTimeCategory();
-      final timedContent = pool
-          .where((item) => item.category == currentCategory)
-          .toList();
-      if (timedContent.length >= 2) {
-        pool = timedContent;
-      }
-    }
+    // Select content at current index
+    final selected = allContent[currentIndex];
 
-    // Remove recently shown items to avoid repetition
-    if (_recentlyShown.isNotEmpty && pool.length > _recentlyShown.length) {
-      final notRecent = pool
-          .where((item) => !_recentlyShown.contains(item.id))
-          .toList();
-      if (notRecent.isNotEmpty) {
-        pool = notRecent;
-      }
-    }
+    // Increment and save index for next time
+    final nextIndex = (currentIndex + 1) % allContent.length;
+    StorageService.saveContentIndex(nextIndex);
 
-    // Select random item from pool
-    return pool[_random.nextInt(pool.length)];
+    print(
+      '[ContentScheduler] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
+    );
+
+    return selected;
   }
 
   /// Check if content is already scheduled for the next overlay.

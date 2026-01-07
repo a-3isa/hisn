@@ -6,7 +6,7 @@ import 'dart:io' show Platform;
 /// Custom Exception for the plugin.
 /// Thrown whenever the plugin is used on platforms other than Android.
 class AppUsageException implements Exception {
-  String _cause;
+  final String _cause;
 
   AppUsageException(this._cause);
 
@@ -17,7 +17,7 @@ class AppUsageException implements Exception {
 class AppUsageInfo {
   late String _packageName, _appName;
   late Duration _usage;
-  DateTime _startDate, _endDate, _lastForeground;
+  final DateTime _startDate, _endDate, _lastForeground;
 
   AppUsageInfo(
     String name,
@@ -59,7 +59,7 @@ class AppUsageInfo {
 
 class AppUsage {
   static const MethodChannel _methodChannel =
-      const MethodChannel("app_usage.methodChannel");
+      MethodChannel("app_usage.methodChannel");
 
   static final AppUsage _instance = AppUsage._();
   AppUsage._();

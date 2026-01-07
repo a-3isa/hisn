@@ -291,6 +291,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final wisdomCount = _stats.contentViewed.entries
         .where((e) => e.key.startsWith('w'))
         .fold<int>(0, (sum, e) => sum + e.value);
+    final supplicationCount = _stats.contentViewed.entries
+        .where((e) => e.key.startsWith('s'))
+        .fold<int>(0, (sum, e) => sum + e.value);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -298,6 +301,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         _buildContentType('📖 Quran', quranCount),
         _buildContentType('📿 Hadith', hadithCount),
         _buildContentType('💭 Wisdom', wisdomCount),
+        _buildContentType('🤲 Duo', supplicationCount),
       ],
     );
   }

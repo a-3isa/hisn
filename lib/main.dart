@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -62,6 +63,14 @@ class InterventionApp extends StatelessWidget {
       theme: AppThemes.darkTheme,
       home: const InterventionOverlayScreen(),
       debugShowCheckedModeBanner: false,
+      // Force Arabic locale for overlay
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
     );
   }
 }
@@ -158,6 +167,14 @@ class OverlayApp extends StatelessWidget {
       theme: AppThemes.darkTheme,
       home: const InterventionOverlayScreen(),
       debugShowCheckedModeBanner: false,
+      // Force Arabic locale for overlay
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
     );
   }
 }
@@ -202,8 +219,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       setState(() => _loadingStatus = 'Loading content...');
       await initializer.loadLocalContent();
 
-      // 2. Trigger background sync for fresh content (Don't await!)
-      initializer.syncWithApi();
+      // NOTE: API sync removed - app now uses offline content from bundled JSON files
 
       await ContentManager().initialize();
 
@@ -343,6 +359,14 @@ class _HesnAppState extends State<HesnApp> {
       theme: AppThemes.lightTheme,
       darkTheme: AppThemes.darkTheme,
       themeMode: ThemeMode.dark, // Default to dark theme
+      // Localization - follow system language
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+
       // Navigate based on onboarding status
       home: widget.showOnboarding
           ? const OnboardingScreen()

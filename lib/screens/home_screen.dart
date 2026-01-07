@@ -253,7 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildStatRow(
             label: 'Interruptions',
             value: '${_stats.weeklyTotalInterruptions}',
-            progress: 0.85,
+            progress: _stats.weeklyTotalInterruptions > 0 ? 1.0 : 0.0,
             color: AppConstants.primaryGreen,
           ),
           const SizedBox(height: 12),
@@ -261,8 +261,9 @@ class _HomeScreenState extends State<HomeScreen> {
           // Close rate
           _buildStatRow(
             label: 'Chose to close app',
-            value: '${_stats.timesClosedApp} (${_stats.closeRateFormatted})',
-            progress: _stats.closeRate / 100,
+            value:
+                '${_stats.weeklyTimesClosedApp} (${_stats.weeklyCloseRateFormatted})',
+            progress: _stats.weeklyCloseRate / 100,
             color: AppConstants.secondaryGold,
           ),
           const SizedBox(height: 12),
@@ -270,8 +271,8 @@ class _HomeScreenState extends State<HomeScreen> {
           // Content viewed
           _buildStatRow(
             label: 'Content viewed',
-            value: '${_stats.uniqueContentViewed}',
-            progress: 0.7,
+            value: '${_stats.weeklyUniqueContentViewed}',
+            progress: _stats.weeklyUniqueContentViewed > 0 ? 0.7 : 0.0,
             color: AppConstants.backgroundMid,
           ),
 
@@ -579,34 +580,29 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     }
   }
 
+  /// Returns true if all permissions are granted
+  bool get _allPermissionsGranted =>
+      _usageGranted && _overlayGranted && _notificationGranted;
+
   Future<void> _checkPermissions() async {
     // Check Notification
     final notificationStatus = await Permission.notification.status;
+    final overlayStatus = await Permission.systemAlertWindow.status;
 
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
-      // Mocking check for Usage/Overlay or using a naive check
-      // Real implementation would check: Service.checkUsagePermission() etc.
-      // I'll mark them as 'unknown' or rely on user tap to verify.
-
-      _usageGranted = true; // Placeholder
-      _overlayGranted = true; // Placeholder
+      _overlayGranted = overlayStatus.isGranted;
+      // Usage stats check requires native code or a specific package like app_usage
+      // For now we assume the user will manually verify - default to true
+      _usageGranted = true; // Placeholder - requires native check
+      _isChecking = false;
     });
-
-    // Re-check specialized permissions if possible
-    if (await Permission.systemAlertWindow.status.isGranted) {
-      setState(() => _overlayGranted = true);
-    }
-
-    // Usage stats check requires native code or a specific package like app_usage
-    // For now we assume the user will manually verify
-
-    setState(() => _isChecking = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isChecking) return const SizedBox.shrink();
+    // Hide widget if still checking or if all permissions are granted
+    if (_isChecking || _allPermissionsGranted) return const SizedBox.shrink();
 
     return Container(
       padding: const EdgeInsets.all(16),

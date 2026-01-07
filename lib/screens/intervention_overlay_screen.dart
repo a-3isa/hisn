@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/content_manager.dart';
 import '../services/storage_service.dart';
-import '../services/content_initializer.dart'; // Added
-import '../services/content_scheduler.dart'; // Stay & Still
+import '../services/content_initializer.dart';
+import '../services/content_scheduler.dart';
+import '../services/analytics_service.dart';
 import '../models/content_item.dart';
-import '../utils/constants.dart';
-import '../utils/themes.dart'; // Added for proper theming
+import '../utils/themes.dart';
 import 'content_display_screen.dart';
 
 class InterventionOverlayScreen extends StatefulWidget {
@@ -241,11 +241,9 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
         },
       );
 
-      // 2. Trigger background sync (Fire and forget)
-      // We don't await this, so UI shows immediately
-      initializer.syncWithApi();
+      // NOTE: API sync removed - using offline content only
 
-      // 3. Initialize Manager (loads from the storage we just verified)
+      // Initialize Manager (loads from the storage we just verified)
       _contentManager = ContentManager();
       await _contentManager.initialize();
       _log('Content manager initialized', color: _ansiGreen);
@@ -291,13 +289,19 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   Future<void> _handleCloseApp() async {
     print('[InterventionOverlay] User chose to close app');
 
-    // Record statistics
+    // Log analytics
+    AnalyticsService().logUserAction(
+      action: 'close_app',
+      contentId: _content?.id ?? 'unknown',
+    );
+
+    // Record statistics - recordInterruption returns NEW object (immutable)
     final stats = StorageService.loadStatistics();
-    stats.recordInterruption(
+    final updatedStats = stats.recordInterruption(
       closedApp: true,
       contentId: _content?.id ?? 'unknown',
     );
-    await StorageService.saveStatistics(stats);
+    await StorageService.saveStatistics(updatedStats);
 
     try {
       await platform.invokeMethod('closeApp');
@@ -311,13 +315,19 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   Future<void> _handleContinue() async {
     print('[InterventionOverlay] User chose to continue to app');
 
-    // Record statistics
+    // Log analytics
+    AnalyticsService().logUserAction(
+      action: 'continue',
+      contentId: _content?.id ?? 'unknown',
+    );
+
+    // Record statistics - recordInterruption returns NEW object (immutable)
     final stats = StorageService.loadStatistics();
-    stats.recordInterruption(
+    final updatedStats = stats.recordInterruption(
       closedApp: false,
       contentId: _content?.id ?? 'unknown',
     );
-    await StorageService.saveStatistics(stats);
+    await StorageService.saveStatistics(updatedStats);
 
     try {
       await platform.invokeMethod('continueToApp');
@@ -332,16 +342,29 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return Scaffold(
-        backgroundColor: AppConstants.backgroundDark,
-        body: Center(
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF004D40), // Deep emerald green
+                Color(0xFF26A69A), // Muted teal
+              ],
+            ),
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const CircularProgressIndicator(color: AppConstants.primaryGreen),
+              const CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white30),
+              ),
               const SizedBox(height: 16),
               Text(
                 'Loading content...',
-                style: AppThemes.caption.copyWith(color: Colors.white),
+                style: AppThemes.caption.copyWith(color: Colors.white60),
               ),
             ],
           ),
@@ -351,37 +374,62 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
 
     if (_error != null || _content == null) {
       return Scaffold(
-        backgroundColor: AppConstants.backgroundDark,
-        body: Center(
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF004D40), // Deep emerald green
+                Color(0xFF26A69A), // Muted teal
+              ],
+            ),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline,
-                  color: AppConstants.error,
-                  size: 64,
+                  color: Colors.white.withValues(alpha: 0.5),
+                  size: 48,
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Error loading content',
+                  'Unable to load',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _error ?? 'No content available',
-                  style: const TextStyle(color: Colors.white70),
+                  _error ?? 'Content unavailable',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.5),
+                    fontSize: 13,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton(
+                TextButton(
                   onPressed: _handleContinue,
-                  child: const Text('Continue Anyway'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                  child: const Text('Continue'),
                 ),
               ],
             ),

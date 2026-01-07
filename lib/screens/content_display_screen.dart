@@ -4,8 +4,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../utils/constants.dart';
-import '../utils/themes.dart';
 import '../models/content_item.dart';
 import '../services/services.dart';
 import 'praise_screen.dart';
@@ -33,13 +31,10 @@ class ContentDisplayScreen extends StatefulWidget {
 class _ContentDisplayScreenState extends State<ContentDisplayScreen>
     with TickerProviderStateMixin {
   late AnimationController _fadeController;
-  late AnimationController _timerController;
   late Animation<double> _fadeAnimation;
   Timer? _countdownTimer;
   int _remainingSeconds = 0;
   bool _buttonsVisible = false;
-
-  final TimingService _timingService = TimingService();
 
   @override
   void initState() {
@@ -49,7 +44,7 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
     // Fade-in animation
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 1500), // Slower, calmer fade
     );
     _fadeAnimation = Tween<double>(
       begin: 0,
@@ -57,14 +52,7 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
     ).animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOut));
     _fadeController.forward();
 
-    // Timer animation
-    _timerController = AnimationController(
-      vsync: this,
-      duration: Duration(seconds: widget.displayDuration),
-    );
-    _timerController.forward();
-
-    // Start countdown
+    // Start countdown for button availability
     _startCountdown();
   }
 
@@ -85,7 +73,6 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
   @override
   void dispose() {
     _fadeController.dispose();
-    _timerController.dispose();
     _countdownTimer?.cancel();
     super.dispose();
   }
@@ -141,37 +128,6 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
     widget.onContinue?.call();
   }
 
-  List<Color> _getTimeBasedGradient() {
-    final category = _timingService.getCurrentTimeCategory();
-
-    switch (category) {
-      case 'morning_motivation':
-        return [AppConstants.primaryGreen, AppConstants.backgroundDark];
-      case 'midday_focus':
-        return [
-          const Color(0xFF1E88E5), // Blue
-          AppConstants.backgroundDark,
-        ];
-      case 'afternoon_perseverance':
-        return [
-          const Color(0xFFFF8F00), // Amber
-          const Color(0xFF6A1B9A), // Purple
-        ];
-      case 'evening_gratitude':
-        return [
-          AppConstants.secondaryGold,
-          const Color(0xFF4A148C), // Deep purple
-        ];
-      case 'night_peace':
-        return [
-          const Color(0xFF1A237E), // Deep blue
-          Colors.black,
-        ];
-      default:
-        return [AppConstants.primaryGreen, AppConstants.backgroundDark];
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -182,27 +138,29 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
           body: Container(
             width: double.infinity,
             height: double.infinity,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: _getTimeBasedGradient(),
+                colors: [
+                  Color(0xFF004D40), // Deep emerald green
+                  Color(0xFF26A69A), // Muted teal
+                ],
               ),
             ),
             child: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 36,
+                ),
                 child: Column(
                   children: [
                     _buildHeader(),
-                    const SizedBox(height: 20),
                     Expanded(child: _buildContent()),
-                    const SizedBox(height: 20),
-                    _buildTimer(),
-                    const SizedBox(height: 24),
+                    _buildSecondaryText(),
+                    const SizedBox(height: 32),
                     _buildButtons(),
-                    const SizedBox(height: 16),
-                    _buildAdSpace(),
                   ],
                 ),
               ),
@@ -214,351 +172,134 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen>
   }
 
   Widget _buildHeader() {
-    return Column(
-      children: [
-        // Logo and title
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.shield_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              'HESN',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 3,
-                color: Colors.white,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        // Time label
-        Text(
-          _timingService.getTimeLabel(),
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            color: Colors.white.withValues(alpha: 0.7),
-          ),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 24.0),
+      child: Icon(
+        Icons.nightlight_round,
+        color: const Color(0xFFE0F2F1).withValues(alpha: 0.3),
+        size: 16,
+      ),
     );
   }
 
   Widget _buildContent() {
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Content type badge
-          _buildTypeBadge(),
-          const SizedBox(height: 16),
-
-          // Reference
-          Text(
-            widget.content.reference,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 13,
-              color: Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          // Arabic text (if available)
-          if (widget.content.arabic != null) ...[
-            Text(
-              widget.content.arabic!,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: AppThemes.arabicLarge.copyWith(
-                color: Colors.white,
-                fontSize: 32,
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-
-          // Transliteration (if available)
-          if (widget.content.transliteration != null) ...[
-            Text(
-              widget.content.transliteration!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 16,
-                fontStyle: FontStyle.italic,
-                color: Colors.white.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // English translation
-          Text(
-            widget.content.english,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 20,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-              height: 1.6,
-            ),
-          ),
-
-          // Source (if available and different from reference)
-          if (widget.content.source != null &&
-              widget.content.source != widget.content.reference) ...[
-            const SizedBox(height: 16),
-            Text(
-              '— ${widget.content.source}',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTypeBadge() {
-    String emoji;
-    String label;
-    Color badgeColor;
-
-    switch (widget.content.type) {
-      case 'quran':
-        emoji = '☪️';
-        label = 'QURAN';
-        badgeColor = AppConstants.primaryGreen;
-        break;
-      case 'hadith':
-        emoji = '📿';
-        label = 'HADITH';
-        badgeColor = AppConstants.secondaryGold;
-        break;
-      case 'wisdom':
-        emoji = '💭';
-        label = 'WISDOM';
-        badgeColor = AppConstants.backgroundMid;
-        break;
-      default:
-        emoji = '📖';
-        label = widget.content.type.toUpperCase();
-        badgeColor = AppConstants.textSecondary;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: badgeColor.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 16)),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-              letterSpacing: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTimer() {
-    if (_buttonsVisible) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      children: [
-        SizedBox(
-          width: 80,
-          height: 80,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Background ring
-              SizedBox(
-                width: 80,
-                height: 80,
-                child: CircularProgressIndicator(
-                  value: 1,
-                  strokeWidth: 4,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    Colors.white.withValues(alpha: 0.2),
-                  ),
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Arabic text
+            if (widget.content.arabic != null) ...[
+              Text(
+                widget.content.arabic!,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily:
+                      'Amiri', // Assuming Amiri is available or default fallback
+                  color: Color(0xFFF5F5F5), // Off-white
+                  fontSize: 32,
+                  height: 1.8,
+                  fontWeight: FontWeight.w500,
                 ),
-              ),
-              // Progress ring
-              SizedBox(
-                width: 80,
-                height: 80,
-                child: AnimatedBuilder(
-                  animation: _timerController,
-                  builder: (context, child) {
-                    return CircularProgressIndicator(
-                      value: _timerController.value,
-                      strokeWidth: 4,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppConstants.secondaryGold,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              // Countdown text
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '$_remainingSeconds',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Text(
-                    'sec',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 10,
-                      color: Colors.white.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
               ),
             ],
-          ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Take a moment to reflect...',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 12,
-            color: Colors.white.withValues(alpha: 0.5),
-          ),
+      ),
+    );
+  }
+
+  Widget _buildSecondaryText() {
+    return AnimatedOpacity(
+      opacity: _buttonsVisible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 1000),
+      curve: Curves.easeIn,
+      child: const Text(
+        "You don't have to open everything.",
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 14,
+          color: Color(0x80FFFFFF), // Muted white (50%)
+          fontWeight: FontWeight.w400,
+          letterSpacing: 0.5,
         ),
-      ],
+      ),
     );
   }
 
   Widget _buildButtons() {
-    if (!_buttonsVisible) {
-      return const SizedBox(height: 64); // Placeholder space
-    }
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 400),
+    return AnimatedOpacity(
+      opacity: _buttonsVisible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 800),
       curve: Curves.easeOut,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - value)),
-            child: Row(
-              children: [
-                // Close App button (primary)
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _handleCloseApp,
-                    icon: const Icon(Icons.home_rounded),
-                    label: const Text('Close App'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppConstants.primaryGreen,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      textStyle: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                // Continue button (secondary)
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _handleContinue,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: const Text('Continue'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.2),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      textStyle: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Primary Action: Close and return to calm
+          Container(
+            width: double.infinity,
+            height: 56,
+            decoration: BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF004D40).withValues(alpha: 0.2),
+                  blurRadius: 20,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
+            child: ElevatedButton(
+              onPressed: _buttonsVisible ? _handleCloseApp : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(
+                  0xFF004D40,
+                ).withValues(alpha: 0.8), // Matte dark green
+                foregroundColor: const Color(0xFFE0F2F1), // Soft white
+                elevation: 0,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    width: 1,
+                  ),
+                ),
+                padding: EdgeInsets.zero,
+              ),
+              child: const Text(
+                'Close and return to calm',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
           ),
-        );
-      },
-    );
-  }
 
-  Widget _buildAdSpace() {
-    return Container(
-      width: 320,
-      height: 50,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-      ),
-      child: Center(
-        child: Text(
-          'Ad space',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 11,
-            color: Colors.white.withValues(alpha: 0.4),
+          const SizedBox(height: 16),
+
+          // Secondary Action: Continue anyway
+          TextButton(
+            onPressed: _buttonsVisible ? _handleContinue : null,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white.withValues(alpha: 0.4),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 24),
+              splashFactory: NoSplash.splashFactory, // No ripple
+            ),
+            child: const Text(
+              'Continue anyway',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

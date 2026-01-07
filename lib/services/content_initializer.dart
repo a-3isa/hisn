@@ -109,6 +109,13 @@ class ContentInitializer {
         '[ContentInitializer] Loaded ${wisdomContent.length} Wisdom quotes',
       );
 
+      // Load Supplications from bundled JSON
+      final supplicationContent = await _loadSupplicationsFromJson();
+      allContent.addAll(supplicationContent);
+      print(
+        '[ContentInitializer] Loaded ${supplicationContent.length} Supplications',
+      );
+
       // Save to storage
       await StorageService.saveContentItems(allContent);
       await StorageService.saveLastUpdateDate(DateTime.now());
@@ -123,33 +130,54 @@ class ContentInitializer {
     return allContent;
   }
 
-  /// Load Quran verses from bundled JSON file.
-  /// Creates ContentItem objects directly without API calls.
+  /// Load Quran verses from bundled quran.json file.
+  /// The file contains an array of surahs, each with a "verses" array.
   Future<List<ContentItem>> _loadQuranFromJson() async {
     try {
       final jsonString = await rootBundle.loadString(
-        'assets/content/quran_verses.json',
+        'assets/content/quran.json',
       );
-      final List<dynamic> verses = jsonDecode(jsonString);
+      final List<dynamic> surahs = jsonDecode(jsonString);
 
-      // Convert to ContentItem objects with placeholder text
-      // Real text would come from API, but we use curated verses here
-      return verses.asMap().entries.map((entry) {
-        final verse = entry.value as Map<String, dynamic>;
-        final ref = verse['ref'] as String;
-        final note = verse['note'] as String? ?? 'Quran';
+      final List<ContentItem> items = [];
 
-        return ContentItem(
-          id: 'quran_${ref.replaceAll(':', '_').replaceAll('-', '_')}',
-          type: 'quran',
-          category: verse['timeCategory'] as String,
-          english: _getQuranTranslation(ref) ?? note,
-          reference: 'Surah $ref',
-          source: note,
-          length: 'short',
-          tone: verse['category'] as String,
-        );
-      }).toList();
+      for (final surah in surahs) {
+        final surahData = surah as Map<String, dynamic>;
+        final surahId = surahData['id'] as int;
+        final surahName = surahData['name'] as String;
+        final transliteration = surahData['transliteration'] as String?;
+        final verses = surahData['verses'] as List<dynamic>?;
+
+        if (verses == null || verses.isEmpty) continue;
+
+        // Create a ContentItem for each verse in this surah
+        for (final verse in verses) {
+          final verseData = verse as Map<String, dynamic>;
+          final verseId = verseData['id'] as int;
+          final verseText = verseData['text'] as String;
+
+          // Get English translation if available (from our curated translations)
+          final ref = '$surahId:$verseId';
+          final translation = _getQuranTranslation(ref);
+
+          items.add(
+            ContentItem(
+              id: 'quran_${surahId}_$verseId',
+              type: 'quran',
+              category: 'general',
+              arabic: verseText,
+              transliteration: transliteration,
+              english: translation ?? 'Surah $surahName, Verse $verseId',
+              reference: '$surahName $surahId:$verseId',
+              source: 'القرآن الكريم (Noble Quran)',
+              length: _determineLength(verseText),
+              tone: 'peaceful',
+            ),
+          );
+        }
+      }
+
+      return items;
     } catch (e) {
       print('[ContentInitializer] Error loading Quran JSON: $e');
       return [];
@@ -208,6 +236,54 @@ class ContentInitializer {
       }).toList();
     } catch (e) {
       print('[ContentInitializer] Error loading Wisdom JSON: $e');
+      return [];
+    }
+  }
+
+  /// Load Supplications from bundled hisnulmuslim.json file.
+  /// The file is structured as a dictionary with Arabic category titles as keys.
+  Future<List<ContentItem>> _loadSupplicationsFromJson() async {
+    try {
+      final jsonString = await rootBundle.loadString(
+        'assets/content/hisnulmuslim.json',
+      );
+      // hisnulmuslim.json is a dictionary: { "أذكار الاستيقاظ": { "text": [...] }, ... }
+      final Map<String, dynamic> categories = jsonDecode(jsonString);
+
+      final List<ContentItem> items = [];
+      int index = 0;
+
+      for (final entry in categories.entries) {
+        final categoryTitle = entry.key; // Arabic category name
+        final categoryData = entry.value as Map<String, dynamic>;
+        final texts = categoryData['text'] as List<dynamic>?;
+
+        if (texts == null || texts.isEmpty) continue;
+
+        // Create a ContentItem for each text entry in this category
+        for (int i = 0; i < texts.length; i++) {
+          final arabicText = texts[i] as String;
+
+          items.add(
+            ContentItem(
+              id: 'supplication_${index}_$i',
+              type: 'supplication',
+              category: categoryTitle,
+              arabic: arabicText,
+              english: categoryTitle, // Use category as English reference
+              reference: 'حصن المسلم - $categoryTitle',
+              source: 'حصن المسلم (Hisnul Muslim)',
+              length: _determineLength(arabicText),
+              tone: 'reflective',
+            ),
+          );
+        }
+        index++;
+      }
+
+      return items;
+    } catch (e) {
+      print('[ContentInitializer] Error loading Supplications JSON: $e');
       return [];
     }
   }

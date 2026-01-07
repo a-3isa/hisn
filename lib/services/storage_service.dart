@@ -304,6 +304,29 @@ class StorageService {
     await _prefs!.setBool(AppConstants.keyOnboardingComplete, complete);
   }
 
+  // ================== Sequential Content Index ==================
+
+  /// Key for storing the current content index for sequential display
+  static const String _keyContentIndex = 'content_index';
+
+  /// Save the current content index for sequential content selection
+  static Future<void> saveContentIndex(int index) async {
+    _ensureInitialized();
+    try {
+      await _prefs!.setInt(_keyContentIndex, index);
+      print('[StorageService] Content index saved: $index');
+    } catch (e) {
+      print('[StorageService] Error saving content index: $e');
+    }
+  }
+
+  /// Get the current content index for sequential content selection
+  /// Returns 0 if not set
+  static int getContentIndex() {
+    if (_prefs == null) return 0;
+    return _prefs!.getInt(_keyContentIndex) ?? 0;
+  }
+
   // ================== Pre-Cached Content (Stay & Still) ==================
 
   /// Key for storing pre-cached content for instant overlay display

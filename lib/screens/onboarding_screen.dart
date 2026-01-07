@@ -6,9 +6,9 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../utils/constants.dart';
 import '../utils/themes.dart';
-import '../services/storage_service.dart';
 import '../services/app_monitor_service.dart';
-import 'home_screen.dart';
+import '../services/analytics_service.dart';
+import 'app_selection_screen.dart';
 
 /// OnboardingScreen shows a 3-page introduction to the app.
 /// Only shown once on first launch.
@@ -76,11 +76,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _completeOnboarding() async {
-    await StorageService.setOnboardingComplete(true);
+    // Log analytics event
+    AnalyticsService().logOnboardingComplete();
+
+    // Don't mark as complete yet - waiting for app selection
     if (mounted) {
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const AppSelectionScreen(isOnboarding: true),
+        ),
+      );
     }
   }
 

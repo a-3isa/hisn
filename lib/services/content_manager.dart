@@ -1,11 +1,8 @@
 // lib/services/content_manager.dart
 // Content manager for loading and selecting Islamic content
 
-import 'dart:math';
-
 import '../models/content_item.dart';
 import 'storage_service.dart';
-import 'timing_service.dart';
 
 /// ContentManager handles loading, caching, and selecting content.
 ///
@@ -20,17 +17,11 @@ class ContentManager {
   /// All loaded content items
   List<ContentItem> _allContent = [];
 
-  /// Timing service for smart content selection
-  final TimingService _timingService = TimingService();
-
   /// Recently shown content IDs (to avoid repetition)
   final List<String> _recentlyShown = [];
 
   /// Maximum items to track for repetition prevention
   static const int _recentlyShownLimit = 10;
-
-  /// Random number generator
-  final Random _random = Random();
 
   /// Initialize the content manager
   ///
@@ -55,10 +46,10 @@ class ContentManager {
     }
   }
 
-  /// Get a random content item based on preferences and settings
+  /// Get the next content item sequentially
   ///
   /// [preferredTypes] - List of content types to filter by (quran, hadith, wisdom)
-  /// [useSmartTiming] - Whether to prefer content matching current time category
+  /// [useSmartTiming] - Whether to prefer content matching current time category (ignored for sequential)
   ContentItem getRandomContent({
     List<String>? preferredTypes,
     bool useSmartTiming = true,
@@ -69,72 +60,47 @@ class ContentManager {
       return _getFallbackContent();
     }
 
-    // Start with all content
-    List<ContentItem> pool = List.from(_allContent);
+    // Get current index from storage for sequential selection
+    int currentIndex = StorageService.getContentIndex();
 
-    // Filter by content type preferences
-    if (preferredTypes != null && preferredTypes.isNotEmpty) {
-      pool = pool.where((item) => preferredTypes.contains(item.type)).toList();
-
-      // If filtering resulted in empty pool, use all content
-      if (pool.isEmpty) {
-        pool = List.from(_allContent);
-      }
+    // Ensure index is within bounds
+    if (currentIndex >= _allContent.length) {
+      currentIndex = 0; // Wrap around to start
     }
 
-    // Apply smart timing if enabled
-    if (useSmartTiming && pool.length > 3) {
-      final currentCategory = _timingService.getCurrentTimeCategory();
-      final timedContent = pool
-          .where((item) => item.category == currentCategory)
-          .toList();
+    // Select content at current index
+    final selected = _allContent[currentIndex];
 
-      // Use timed content if we have enough variety (at least 2)
-      if (timedContent.length >= 2) {
-        pool = timedContent;
-      }
-    }
+    // Increment and save index for next time
+    final nextIndex = (currentIndex + 1) % _allContent.length;
+    StorageService.saveContentIndex(nextIndex);
 
-    // Remove recently shown items to avoid repetition
-    if (_recentlyShown.isNotEmpty && pool.length > _recentlyShown.length) {
-      pool = pool.where((item) => !_recentlyShown.contains(item.id)).toList();
-
-      // If all have been shown recently, reset
-      if (pool.isEmpty) {
-        _recentlyShown.clear();
-        pool = List.from(_allContent);
-      }
-    }
-
-    // Select random item from pool
-    final selected = pool[_random.nextInt(pool.length)];
-
-    // Track as recently shown
+    // Track as recently shown (for other methods that may use it)
     _recentlyShown.add(selected.id);
     if (_recentlyShown.length > _recentlyShownLimit) {
       _recentlyShown.removeAt(0);
     }
 
     print(
-      '[ContentManager] Selected content: ${selected.id} (${selected.type})',
+      '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
     );
     return selected;
   }
 
-  /// Get content by specific type
+  /// Get content by specific type (returns first match)
   ContentItem? getContentByType(String type) {
     final filtered = _allContent.where((item) => item.type == type).toList();
     if (filtered.isEmpty) return null;
-    return filtered[_random.nextInt(filtered.length)];
+    return filtered.first;
   }
 
-  /// Get content by specific category
+  /// Get content by specific category (returns first match)
   ContentItem? getContentByCategory(String category) {
     final filtered = _allContent
         .where((item) => item.category == category)
         .toList();
     if (filtered.isEmpty) return null;
-    return filtered[_random.nextInt(filtered.length)];
+    return filtered.first;
   }
 
   /// Get all content items
