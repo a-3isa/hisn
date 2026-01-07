@@ -199,41 +199,75 @@ class OverlayService : Service() {
     }
 
     /**
-     * Read content from Flutter's SharedPreferences (scheduled_content).
+     * Load content directly from bundled JSON assets using stored index.
      * Returns Pair(arabicText, reference)
      */
     private fun getContentFromStorage(): Pair<String, String> {
         try {
-            // Flutter SharedPreferences are stored with "flutter." prefix
+            // Get current index from SharedPreferences
             val prefs = applicationContext.getSharedPreferences(
                 "FlutterSharedPreferences", Context.MODE_PRIVATE
             )
+            val currentIndex = prefs.getLong("flutter.content_index", 0L).toInt()
             
-            // Read the scheduled content JSON
-            val contentJson = prefs.getString("flutter.scheduled_content", null)
-            Log.d(TAG, "Scheduled content: $contentJson")
+            // Load content from bundled hisnulmuslim.json
+            val content = loadContentFromAssets(currentIndex)
             
-            if (contentJson != null) {
-                // Parse JSON manually (simple approach without external library)
-                val arabicMatch = Regex("\"arabic\"\\s*:\\s*\"([^\"]+)\"").find(contentJson)
-                val referenceMatch = Regex("\"reference\"\\s*:\\s*\"([^\"]+)\"").find(contentJson)
-                
-                val arabic = arabicMatch?.groupValues?.get(1) ?: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-                val reference = referenceMatch?.groupValues?.get(1) ?: "Fallback"
-                
-                // Increment content index for next time
-                val currentIndex = prefs.getLong("flutter.content_index", 0L)
-                prefs.edit().putLong("flutter.content_index", currentIndex + 1).apply()
-                Log.d(TAG, "Content index incremented: $currentIndex -> ${currentIndex + 1}")
-                
-                return Pair(arabic, reference)
-            }
+            // Increment index for next time
+            val nextIndex = currentIndex + 1
+            prefs.edit().putLong("flutter.content_index", nextIndex.toLong()).apply()
+            Log.d(TAG, "Content index: $currentIndex -> $nextIndex")
+            
+            return content
         } catch (e: Exception) {
-            Log.e(TAG, "Error reading content from storage", e)
+            Log.e(TAG, "Error loading content", e)
         }
         
         // Fallback content
         return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
+    }
+    
+    /**
+     * Load a specific content item from bundled JSON by index.
+     */
+    private fun loadContentFromAssets(index: Int): Pair<String, String> {
+        try {
+            // Read hisnulmuslim.json from Flutter assets
+            val inputStream = applicationContext.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
+            val jsonString = inputStream.bufferedReader().use { it.readText() }
+            
+            // Extract all text entries from the JSON
+            // JSON format: { "category": { "text": ["arabic1", "arabic2", ...] }, ... }
+            val allTexts = mutableListOf<Pair<String, String>>()
+            
+            // Find all category blocks with their text arrays
+            val categoryPattern = Regex("\"([^\"]+)\"\\s*:\\s*\\{\\s*\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
+            val textPattern = Regex("\"([^\"]+)\"")
+            
+            categoryPattern.findAll(jsonString).forEach { categoryMatch ->
+                val category = categoryMatch.groupValues[1]
+                val textArrayContent = categoryMatch.groupValues[2]
+                
+                textPattern.findAll(textArrayContent).forEach { textMatch ->
+                    val arabicText = textMatch.groupValues[1]
+                    if (arabicText.isNotBlank() && arabicText.length > 5) {
+                        allTexts.add(Pair(arabicText, category))
+                    }
+                }
+            }
+            
+            Log.d(TAG, "Loaded ${allTexts.size} content items from hisnulmuslim.json")
+            
+            if (allTexts.isNotEmpty()) {
+                // Use modulo to wrap around
+                val safeIndex = index % allTexts.size
+                return allTexts[safeIndex]
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error reading hisnulmuslim.json", e)
+        }
+        
+        return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "Fallback")
     }
 
     private fun dismiss() {
