@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../l10n/app_localizations.dart';
 import '../utils/constants.dart';
 import '../utils/themes.dart';
 import '../services/app_monitor_service.dart';
 import '../services/analytics_service.dart';
 import 'app_selection_screen.dart';
 
-/// OnboardingScreen shows a 3-page introduction to the app.
+/// OnboardingScreen shows a 4-page introduction to the app.
 /// Only shown once on first launch.
+/// Automatically follows system language (English/Arabic).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -23,40 +25,39 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  final List<OnboardingPage> _pages = [
-    OnboardingPage(
-      icon: Icons.menu_book_rounded,
-      headline: 'Transform Every Scroll Into Growth',
-      body:
-          'Every time you open distracting apps, see beautiful Quran verses, Hadith, and wisdom instead.',
-      arabicText: 'حوّل كل لحظة إلى نمو روحي',
-    ),
-    OnboardingPage(
-      icon: Icons.fork_right_rounded,
-      headline: 'You Choose Your Path',
-      body:
-          'Close the app and be productive, or continue. No judgment, just mindful awareness.',
-      arabicText: 'أنت تختار طريقك',
-    ),
-    OnboardingPage(
-      icon: Icons.trending_up_rounded,
-      headline: 'Watch Yourself Grow',
-      body:
-          'Track your progress, build better habits, strengthen your discipline.',
-      arabicText: 'شاهد نموك',
-    ),
-    OnboardingPage(
-      icon: Icons.security_rounded,
-      headline: 'Enable Protection',
-      body:
-          'Grant permissions to let Hesn protect you when you open distracting apps.',
-      arabicText: 'فعّل الحماية',
-      isPermissionPage: true,
-    ),
-  ];
+  /// Build pages with localized content
+  List<_OnboardingPageData> _buildPages(AppLocalizations l10n) {
+    return [
+      _OnboardingPageData(
+        icon: Icons.menu_book_rounded,
+        headline: l10n.onboarding1Headline,
+        body: l10n.onboarding1Body,
+        arabicText: l10n.onboarding1Arabic,
+      ),
+      _OnboardingPageData(
+        icon: Icons.fork_right_rounded,
+        headline: l10n.onboarding2Headline,
+        body: l10n.onboarding2Body,
+        arabicText: l10n.onboarding2Arabic,
+      ),
+      _OnboardingPageData(
+        icon: Icons.trending_up_rounded,
+        headline: l10n.onboarding3Headline,
+        body: l10n.onboarding3Body,
+        arabicText: l10n.onboarding3Arabic,
+      ),
+      _OnboardingPageData(
+        icon: Icons.security_rounded,
+        headline: l10n.onboarding4Headline,
+        body: l10n.onboarding4Body,
+        arabicText: l10n.onboarding4Arabic,
+        isPermissionPage: true,
+      ),
+    ];
+  }
 
-  void _nextPage() {
-    if (_currentPage < _pages.length - 1) {
+  void _nextPage(int totalPages) {
+    if (_currentPage < totalPages - 1) {
       _pageController.nextPage(
         duration: AppConstants.animationNormal,
         curve: Curves.easeInOut,
@@ -97,6 +98,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final pages = _buildPages(l10n);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
     return Scaffold(
       backgroundColor: AppConstants.backgroundDark,
       body: SafeArea(
@@ -104,13 +109,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           children: [
             // Skip button
             Align(
-              alignment: Alignment.topRight,
+              alignment: isRtl ? Alignment.topLeft : Alignment.topRight,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: TextButton(
                   onPressed: _completeOnboarding,
                   child: Text(
-                    'Skip',
+                    l10n.onboardingSkip,
                     style: TextStyle(
                       color: AppConstants.textSecondary,
                       fontSize: 14,
@@ -124,12 +129,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
-                itemCount: _pages.length,
+                itemCount: pages.length,
                 onPageChanged: (index) {
                   setState(() => _currentPage = index);
                 },
                 itemBuilder: (context, index) {
-                  return _buildPage(_pages[index]);
+                  return _buildPage(pages[index], l10n);
                 },
               ),
             ),
@@ -140,7 +145,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
-                  _pages.length,
+                  pages.length,
                   (index) => _buildDot(index),
                 ),
               ),
@@ -167,7 +172,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text('Back'),
+                        child: Text(l10n.onboardingBack),
                       ),
                     )
                   else
@@ -179,7 +184,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: _nextPage,
+                      onPressed: () => _nextPage(pages.length),
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         backgroundColor: AppConstants.primaryGreen,
@@ -188,9 +193,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                       child: Text(
-                        _currentPage == _pages.length - 1
-                            ? 'Get Started'
-                            : 'Next',
+                        _currentPage == pages.length - 1
+                            ? l10n.onboardingGetStarted
+                            : l10n.onboardingNext,
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -207,7 +212,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildPage(OnboardingPage page) {
+  Widget _buildPage(_OnboardingPageData page, AppLocalizations l10n) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
       child: Column(
@@ -237,7 +242,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
           const SizedBox(height: 48),
 
-          // Arabic text
+          // Arabic text (always shown as decorative Islamic text)
           Text(
             page.arabicText,
             style: AppThemes.arabicMedium.copyWith(
@@ -281,22 +286,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const SizedBox(height: 24),
             _buildPermissionButton(
               icon: Icons.layers_rounded,
-              label: '1. Allow Overlay',
-              subtitle: 'Show lock screen over apps',
+              label: l10n.permissionOverlay,
+              subtitle: l10n.permissionOverlaySubtitle,
               onTap: () => AppMonitorService().requestOverlayPermission(),
             ),
             const SizedBox(height: 10),
             _buildPermissionButton(
               icon: Icons.bar_chart_rounded,
-              label: '2. Usage Access',
-              subtitle: 'Detect when apps open',
+              label: l10n.permissionUsage,
+              subtitle: l10n.permissionUsageSubtitle,
               onTap: () => _requestUsageStatsPermission(),
             ),
             const SizedBox(height: 10),
             _buildPermissionButton(
               icon: Icons.notifications_active_rounded,
-              label: '3. Notifications',
-              subtitle: 'Keep protection active',
+              label: l10n.permissionNotification,
+              subtitle: l10n.permissionNotificationSubtitle,
               onTap: () async {
                 final status = await Permission.notification.request();
                 print('Notification permission status: $status');
@@ -396,14 +401,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 /// Data class for onboarding page content
-class OnboardingPage {
+class _OnboardingPageData {
   final IconData icon;
   final String headline;
   final String body;
   final String arabicText;
   final bool isPermissionPage;
 
-  const OnboardingPage({
+  const _OnboardingPageData({
     required this.icon,
     required this.headline,
     required this.body,

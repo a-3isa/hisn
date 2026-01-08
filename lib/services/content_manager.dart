@@ -1,6 +1,8 @@
 // lib/services/content_manager.dart
 // Content manager for loading and selecting Islamic content
 
+import 'package:flutter/foundation.dart';
+
 import '../models/content_item.dart';
 import 'storage_service.dart';
 
@@ -33,15 +35,18 @@ class ContentManager {
       _allContent = StorageService.loadContentItems();
 
       if (_allContent.isEmpty) {
-        print(
-          '[ContentManager] ⚠️ No content in storage - ContentInitializer should populate first',
-        );
+        if (kDebugMode) {
+          print(
+            '[ContentManager] ⚠️ No content in storage - ContentInitializer should populate first',
+          );
+        }
         // Don't generate static content - let ContentInitializer handle API/bundled content
       }
 
-      print('[ContentManager] Initialized with ${_allContent.length} items');
+      if (kDebugMode)
+        print('[ContentManager] Initialized with ${_allContent.length} items');
     } catch (e) {
-      print('[ContentManager] Error during initialization: $e');
+      if (kDebugMode) print('[ContentManager] Error during initialization: $e');
       // Content will be empty, getRandomContent() will return fallback
     }
   }
@@ -56,7 +61,8 @@ class ContentManager {
   }) {
     if (_allContent.isEmpty) {
       // Return a fallback item if no content loaded
-      print('[ContentManager] ⚠️ No content available, using fallback');
+      if (kDebugMode)
+        print('[ContentManager] ⚠️ No content available, using fallback');
       return _getFallbackContent();
     }
 
@@ -81,9 +87,11 @@ class ContentManager {
       _recentlyShown.removeAt(0);
     }
 
-    print(
-      '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
-    );
+    if (kDebugMode) {
+      print(
+        '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
+      );
+    }
     return selected;
   }
 
@@ -119,7 +127,8 @@ class ContentManager {
   Future<void> addContent(List<ContentItem> newItems) async {
     _allContent.addAll(newItems);
     await StorageService.saveContentItems(_allContent);
-    print('[ContentManager] Added ${newItems.length} new items');
+    if (kDebugMode)
+      print('[ContentManager] Added ${newItems.length} new items');
   }
 
   /// Clear all content
@@ -127,7 +136,7 @@ class ContentManager {
     _allContent.clear();
     _recentlyShown.clear();
     await StorageService.saveContentItems([]);
-    print('[ContentManager] All content cleared');
+    if (kDebugMode) print('[ContentManager] All content cleared');
   }
 
   /// Get fallback content when nothing is available (emergency only)

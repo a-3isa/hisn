@@ -33,14 +33,16 @@ class AppMonitorService extends ChangeNotifier {
   /// Initialize the service with blocked apps
   Future<void> initialize(List<BlockedApp> blockedApps) async {
     _blockedApps = blockedApps;
-    print(
-      '[AppMonitorService] Initialized with ${blockedApps.length} blocked apps',
-    );
+    if (kDebugMode) {
+      print(
+        '[AppMonitorService] Initialized with ${blockedApps.length} blocked apps',
+      );
+    }
 
     // Set up method call handler to receive calls from native service
     // showInterruptionOverlay calls from the AccessibilityService at any time
     _channel.setMethodCallHandler(_handleMethodCall);
-    print('[AppMonitorService] Method call handler set up');
+    if (kDebugMode) print('[AppMonitorService] Method call handler set up');
 
     await _syncToNative();
   }
@@ -55,9 +57,11 @@ class AppMonitorService extends ChangeNotifier {
       startMonitoring();
     }
 
-    print(
-      '[AppMonitorService] Updated blocked apps list (${apps.length} apps)',
-    );
+    if (kDebugMode) {
+      print(
+        '[AppMonitorService] Updated blocked apps list (${apps.length} apps)',
+      );
+    }
   }
 
   /// Request usage stats permission (required for app monitoring)
@@ -68,16 +72,20 @@ class AppMonitorService extends ChangeNotifier {
       final bool granted = await _channel.invokeMethod(
         'requestUsageStatsPermission',
       );
-      print('[AppMonitorService] Usage stats permission: $granted');
+      if (kDebugMode)
+        print('[AppMonitorService] Usage stats permission: $granted');
       return granted;
     } on PlatformException catch (e) {
-      print(
-        '[AppMonitorService] Error requesting usage stats permission: ${e.message}',
-      );
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error requesting usage stats permission: ${e.message}',
+        );
+      }
       return false;
     } on MissingPluginException {
       // Platform channel not implemented (iOS or desktop)
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
       return false;
     }
   }
@@ -90,7 +98,8 @@ class AppMonitorService extends ChangeNotifier {
       );
       return hasPermission;
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error checking permission: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error checking permission: ${e.message}');
       return false;
     } on MissingPluginException {
       return false;
@@ -103,9 +112,11 @@ class AppMonitorService extends ChangeNotifier {
       final bool canDraw = await _channel.invokeMethod('canDrawOverlays');
       return canDraw;
     } on PlatformException catch (e) {
-      print(
-        '[AppMonitorService] Error checking overlay permission: ${e.message}',
-      );
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error checking overlay permission: ${e.message}',
+        );
+      }
       return false;
     } on MissingPluginException {
       return false;
@@ -117,23 +128,26 @@ class AppMonitorService extends ChangeNotifier {
     try {
       await _channel.invokeMethod('requestOverlayPermission');
     } on PlatformException catch (e) {
-      print(
-        '[AppMonitorService] Error requesting overlay permission: ${e.message}',
-      );
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error requesting overlay permission: ${e.message}',
+        );
+      }
     } on MissingPluginException {
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
     }
   }
 
   /// Start monitoring for blocked apps
   Future<void> startMonitoring() async {
     if (_isMonitoring) {
-      print('[AppMonitorService] Already monitoring');
+      if (kDebugMode) print('[AppMonitorService] Already monitoring');
       return;
     }
 
     if (_blockedApps.isEmpty) {
-      print('[AppMonitorService] No apps to monitor');
+      if (kDebugMode) print('[AppMonitorService] No apps to monitor');
       return;
     }
 
@@ -145,7 +159,7 @@ class AppMonitorService extends ChangeNotifier {
           .toList();
 
       if (enabledPackages.isEmpty) {
-        print('[AppMonitorService] No enabled apps to monitor');
+        if (kDebugMode) print('[AppMonitorService] No enabled apps to monitor');
         return;
       }
 
@@ -154,34 +168,40 @@ class AppMonitorService extends ChangeNotifier {
       });
 
       _isMonitoring = true;
-      print(
-        '[AppMonitorService] Started monitoring ${enabledPackages.length} apps',
-      );
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Started monitoring ${enabledPackages.length} apps',
+        );
+      }
 
       // Set up method call handler for callbacks from native
       _channel.setMethodCallHandler(_handleMethodCall);
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error starting monitoring: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error starting monitoring: ${e.message}');
     } on MissingPluginException {
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
     }
   }
 
   /// Stop monitoring for blocked apps
   Future<void> stopMonitoring() async {
     if (!_isMonitoring) {
-      print('[AppMonitorService] Not currently monitoring');
+      if (kDebugMode) print('[AppMonitorService] Not currently monitoring');
       return;
     }
 
     try {
       await _channel.invokeMethod('stopMonitoring');
       _isMonitoring = false;
-      print('[AppMonitorService] Stopped monitoring');
+      if (kDebugMode) print('[AppMonitorService] Stopped monitoring');
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error stopping monitoring: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error stopping monitoring: ${e.message}');
     } on MissingPluginException {
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
     }
   }
 
@@ -194,11 +214,15 @@ class AppMonitorService extends ChangeNotifier {
   /// Setter for the interruption callback that also processes any pending requests
   set onInterruptionRequested(Function()? callback) {
     _onInterruptionRequested = callback;
-    print('[AppMonitorService] Interruption callback set: ${callback != null}');
+    if (kDebugMode)
+      print(
+        '[AppMonitorService] Interruption callback set: ${callback != null}',
+      );
 
     // Process pending interruption if callback was just set
     if (callback != null && _hasPendingInterruption) {
-      print('[AppMonitorService] Processing pending interruption request');
+      if (kDebugMode)
+        print('[AppMonitorService] Processing pending interruption request');
       _hasPendingInterruption = false;
       // Use a small delay to ensure the UI is ready
       Future.delayed(const Duration(milliseconds: 300), () {
@@ -212,20 +236,24 @@ class AppMonitorService extends ChangeNotifier {
     switch (call.method) {
       case 'onBlockedAppOpened':
         final String packageName = call.arguments['packageName'];
-        print('[AppMonitorService] Blocked app detected: $packageName');
+        if (kDebugMode)
+          print('[AppMonitorService] Blocked app detected: $packageName');
         onBlockedAppDetected?.call(packageName);
         break;
       case 'showInterruptionOverlay':
-        print('[AppMonitorService] Show interruption overlay requested');
+        if (kDebugMode)
+          print('[AppMonitorService] Show interruption overlay requested');
         if (_onInterruptionRequested != null) {
           _onInterruptionRequested!();
         } else {
-          print('[AppMonitorService] Callback not set, queuing interruption');
+          if (kDebugMode)
+            print('[AppMonitorService] Callback not set, queuing interruption');
           _hasPendingInterruption = true;
         }
         break;
       default:
-        print('[AppMonitorService] Unknown method: ${call.method}');
+        if (kDebugMode)
+          print('[AppMonitorService] Unknown method: ${call.method}');
     }
   }
 
@@ -254,12 +282,9 @@ class AppMonitorService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sync blocked packages list to SharedPreferences for native service
+  /// Sync blocked packages list to storage for native service
   Future<void> _syncToNative() async {
     final packageNames = _blockedApps.map((a) => a.packageName).toList();
-    // The native service reads "flutter.blocked_apps_list" from standard SharedPreferences
-    // We can use the existing StorageService or SharedPreferences directly.
-    // Ideally StorageService should handle this.
     await StorageService.saveBlockedAppsListForNative(packageNames);
   }
 
@@ -295,11 +320,13 @@ class AppMonitorService extends ChangeNotifier {
         'reference': reference,
         'duration': displayDuration,
       });
-      print('[AppMonitorService] Overlay shown');
+      if (kDebugMode) print('[AppMonitorService] Overlay shown');
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error showing overlay: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error showing overlay: ${e.message}');
     } on MissingPluginException {
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
     }
   }
 
@@ -307,11 +334,13 @@ class AppMonitorService extends ChangeNotifier {
   Future<void> hideOverlay() async {
     try {
       await _channel.invokeMethod('hideOverlay');
-      print('[AppMonitorService] Overlay hidden');
+      if (kDebugMode) print('[AppMonitorService] Overlay hidden');
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error hiding overlay: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error hiding overlay: ${e.message}');
     } on MissingPluginException {
-      print('[AppMonitorService] Platform channel not available');
+      if (kDebugMode)
+        print('[AppMonitorService] Platform channel not available');
     }
   }
 
@@ -323,7 +352,8 @@ class AppMonitorService extends ChangeNotifier {
       );
       return packageName;
     } on PlatformException catch (e) {
-      print('[AppMonitorService] Error getting foreground app: ${e.message}');
+      if (kDebugMode)
+        print('[AppMonitorService] Error getting foreground app: ${e.message}');
       return null;
     } on MissingPluginException {
       return null;
@@ -340,7 +370,8 @@ class AppMonitorService extends ChangeNotifier {
       );
       return apps;
     } catch (e) {
-      print('[AppMonitorService] Error getting installed apps: $e');
+      if (kDebugMode)
+        print('[AppMonitorService] Error getting installed apps: $e');
       return [];
     }
   }

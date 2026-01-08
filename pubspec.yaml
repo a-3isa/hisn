@@ -19,10 +19,10 @@ dependencies:
   # State Management
   provider: ^6.1.1
 
-  # Local Storage
-  shared_preferences: ^2.2.2
+  # Local Storage (Hive for Flutter, SharedPreferences for native bridge)
   hive: ^2.2.3
   hive_flutter: ^1.1.0
+  shared_preferences: ^2.2.2  # Required for native Kotlin code communication
 
   # App Detection & Overlay (Android-specific)
   flutter_overlay_window: ^0.5.0
@@ -36,11 +36,6 @@ dependencies:
   # Utilities
   intl: ^0.20.2
   http: ^1.1.2
-
-  # Firebase
-  firebase_core: ^2.24.2
-  firebase_analytics: ^10.8.0
-  firebase_crashlytics: ^3.4.9
 
   # UI Components
   fl_chart: ^0.66.0
@@ -57,24 +52,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true
 
   assets:
     - assets/content/
     - assets/images/
-
-  # Fonts - uncomment after adding font files to assets/fonts/
-  # fonts:
-  #   - family: Amiri
-  #     fonts:
-  #       - asset: assets/fonts/Amiri-Regular.ttf
-  #       - asset: assets/fonts/Amiri-Bold.ttf
-  #         weight: 700
-  #   - family: Inter
-  #     fonts:
-  #       - asset: assets/fonts/Inter-Regular.ttf
-  #       - asset: assets/fonts/Inter-Medium.ttf
-  #         weight: 500
-  #       - asset: assets/fonts/Inter-SemiBold.ttf
-  #         weight: 600
-  #       - asset: assets/fonts/Inter-Bold.ttf
-  #         weight: 700

@@ -1,7 +1,7 @@
 // lib/services/content_scheduler.dart
 // Content scheduling service for "Stay & Still" instant content display
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/content_item.dart';
 import 'storage_service.dart';
@@ -14,9 +14,6 @@ class ContentScheduler {
   factory ContentScheduler() => _instance;
   ContentScheduler._internal();
 
-  /// Key for storing recently shown content IDs
-  static const String _keyRecentlyShown = 'recently_shown_content_ids';
-
   /// Recently shown content IDs to avoid repetition
   List<String> _recentlyShown = [];
   static const int _recentlyShownLimit = 10;
@@ -26,16 +23,15 @@ class ContentScheduler {
   Future<void> _ensureInitialized() async {
     if (_initialized) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getStringList(_keyRecentlyShown);
-      if (stored != null) {
-        _recentlyShown = List<String>.from(stored);
+      _recentlyShown = StorageService.getRecentlyShownIds();
+      if (kDebugMode) {
         print(
           '[ContentScheduler] Loaded ${_recentlyShown.length} recently shown IDs',
         );
       }
     } catch (e) {
-      print('[ContentScheduler] Error loading recently shown: $e');
+      if (kDebugMode)
+        print('[ContentScheduler] Error loading recently shown: $e');
     }
     _initialized = true;
   }
@@ -43,10 +39,10 @@ class ContentScheduler {
   /// Save recently shown IDs to storage
   Future<void> _saveRecentlyShown() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_keyRecentlyShown, _recentlyShown);
+      await StorageService.saveRecentlyShownIds(_recentlyShown);
     } catch (e) {
-      print('[ContentScheduler] Error saving recently shown: $e');
+      if (kDebugMode)
+        print('[ContentScheduler] Error saving recently shown: $e');
     }
   }
 
@@ -56,7 +52,7 @@ class ContentScheduler {
     List<String>? preferredTypes,
     bool useSmartTiming = true,
   }) async {
-    print('[ContentScheduler] 📅 Scheduling next content...');
+    if (kDebugMode) print('[ContentScheduler] 📅 Scheduling next content...');
 
     // Ensure we have loaded the recently shown list
     await _ensureInitialized();
@@ -66,7 +62,8 @@ class ContentScheduler {
       final allContent = StorageService.loadContentItems();
 
       if (allContent.isEmpty) {
-        print('[ContentScheduler] ⚠️ No content available to schedule');
+        if (kDebugMode)
+          print('[ContentScheduler] ⚠️ No content available to schedule');
         return;
       }
 
@@ -77,7 +74,7 @@ class ContentScheduler {
         useSmartTiming: useSmartTiming,
       );
 
-      // Save to SharedPreferences for instant access
+      // Save to storage for instant access
       await StorageService.saveNextScheduledContent(selected);
 
       // Track as recently shown (and persist it)
@@ -87,11 +84,14 @@ class ContentScheduler {
       }
       await _saveRecentlyShown();
 
-      print(
-        '[ContentScheduler] ✅ Scheduled: ${selected.id} (${selected.type})',
-      );
+      if (kDebugMode) {
+        print(
+          '[ContentScheduler] ✅ Scheduled: ${selected.id} (${selected.type})',
+        );
+      }
     } catch (e) {
-      print('[ContentScheduler] ❌ Error scheduling content: $e');
+      if (kDebugMode)
+        print('[ContentScheduler] ❌ Error scheduling content: $e');
     }
   }
 
@@ -117,9 +117,11 @@ class ContentScheduler {
     final nextIndex = (currentIndex + 1) % allContent.length;
     StorageService.saveContentIndex(nextIndex);
 
-    print(
-      '[ContentScheduler] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
-    );
+    if (kDebugMode) {
+      print(
+        '[ContentScheduler] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
+      );
+    }
 
     return selected;
   }
@@ -146,7 +148,8 @@ class ContentScheduler {
         useSmartTiming: useSmartTiming,
       );
     } else {
-      print('[ContentScheduler] Content already scheduled, skipping.');
+      if (kDebugMode)
+        print('[ContentScheduler] Content already scheduled, skipping.');
     }
   }
 }

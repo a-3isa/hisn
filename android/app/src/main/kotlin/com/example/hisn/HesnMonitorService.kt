@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 
 class HesnMonitorService : Service(), android.content.SharedPreferences.OnSharedPreferenceChangeListener {
@@ -27,6 +28,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var blockedPackages = HashSet<String>()
     private var lastBlockedPackage = ""
     private var overlayShowing = false
+    private var overlayView: android.view.View? = null
     
     companion object {
         const val SHARED_PREFS_NAME = "FlutterSharedPreferences"
@@ -41,6 +43,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         prefs.registerOnSharedPreferenceChangeListener(this)
         
         loadBlockedApps()
+        
+        // Preload overlay content in background for instant display
+        OverlayService.preloadContent(applicationContext)
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -166,6 +171,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
         
         try {
+            Log.d(TAG, "Showing overlay for: $lastBlockedPackage")
             OverlayService.show(this, lastBlockedPackage)
             overlayShowing = true
         } catch (e: Exception) {

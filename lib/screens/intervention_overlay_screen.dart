@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/content_manager.dart';
@@ -7,7 +8,6 @@ import '../services/content_scheduler.dart';
 import '../services/analytics_service.dart';
 import '../models/content_item.dart';
 import '../utils/themes.dart';
-import 'content_display_screen.dart';
 
 class InterventionOverlayScreen extends StatefulWidget {
   const InterventionOverlayScreen({super.key});
@@ -28,36 +28,24 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   String? _error;
   String? _blockedPackage;
 
-  // ANSI Color codes for terminal output
-  static const String _ansiReset = '\x1B[0m';
-  static const String _ansiRed = '\x1B[31m';
-  static const String _ansiGreen = '\x1B[32m';
-  static const String _ansiYellow = '\x1B[33m';
-  static const String _ansiCyan = '\x1B[36m';
-  static const String _ansiMagenta = '\x1B[35m';
-
   @override
   void initState() {
     super.initState();
-    _log('Screen initialized', color: _ansiCyan);
-    print("&&&&&&&&&&11111111111&&&&&&&&&&&&&&&&");
+    _log('Screen initialized');
 
     // SAFETY: Wrap in try-catch to ensure overlay never gets stuck
     try {
       // STAY & STILL: Try to load pre-cached content SYNCHRONOUSLY first
       final scheduledContent = StorageService.getNextScheduledContent();
       if (scheduledContent != null) {
-        _log('🚀 INSTANT: Using pre-cached content!', color: _ansiGreen);
+        _log('🚀 INSTANT: Using pre-cached content!');
         _content = scheduledContent;
         _isLoading = false; // Skip loading phase entirely!
 
         // Schedule next content in background (fire and forget)
         _scheduleNextContentInBackground();
       } else {
-        _log(
-          '⏳ No pre-cached content, falling back to async load',
-          color: _ansiYellow,
-        );
+        _log('⏳ No pre-cached content, falling back to async load');
         // Use fallback content immediately to prevent stuck overlay
         _content = _createFallbackContent();
         _isLoading = false;
@@ -65,44 +53,20 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
         _initialize();
       }
     } catch (e) {
-      _log('❌ Error in initState: $e', color: _ansiRed);
+      _log('❌ Error in initState: $e');
       // CRITICAL: Always show fallback content so overlay can be dismissed
       _content = _createFallbackContent();
       _isLoading = false;
     }
   }
 
-  void _log(String message, {String? color}) {
-    final now = DateTime.now();
-    print("&&&&&&&&&&&&&22222222222&&&&&&&&&&&&&&");
-    final timeString =
-        "${now.hour}:${now.minute}:${now.second}.${now.millisecond}";
-
-    // Get line number from stack trace
-    String lineInfo = "";
-    try {
-      final trace = StackTrace.current.toString().split('\n');
-      if (trace.length > 2) {
-        // Adjusted index to account for _log call
-        // Stack trace format varies, but usually we want the caller of _log
-        // 0: StackTrace.current
-        // 1: _log
-        // 2: caller
-        final line = trace[2];
-        final match = RegExp(r':(\d+):\d+\)').firstMatch(line);
-        if (match != null) {
-          lineInfo = " [Line ${match.group(1)}]";
-        }
-      }
-    } catch (e) {
-      // Ignore stack trace parsing errors
+  void _log(String message) {
+    if (kDebugMode) {
+      final now = DateTime.now();
+      final timeString =
+          "${now.hour}:${now.minute}:${now.second}.${now.millisecond}";
+      print('[InterventionOverlay] [$timeString] $message');
     }
-
-    final colorPrefix = color ?? '';
-    final colorSuffix = color != null ? _ansiReset : '';
-    print(
-      '$colorPrefix[InterventionOverlay] [$timeString]$lineInfo $message$colorSuffix',
-    );
   }
 
   /// Schedule next content in background after displaying cached content
@@ -110,7 +74,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
     // Fire and forget - schedule next content for future overlay
     Future.microtask(() async {
       try {
-        _log('📅 Scheduling next content in background...', color: _ansiCyan);
+        _log('📅 Scheduling next content in background...');
 
         // Also get blocked package for stats
         try {
@@ -121,7 +85,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
                 onTimeout: () => null,
               );
         } catch (e) {
-          _log('Could not get blocked package: $e', color: _ansiYellow);
+          _log('Could not get blocked package: $e');
         }
 
         // Clear the current scheduled content and schedule new one
@@ -136,27 +100,23 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
           useSmartTiming: settings.smartTiming,
         );
 
-        _log('✅ Next content scheduled for future', color: _ansiGreen);
+        _log('✅ Next content scheduled for future');
       } catch (e) {
-        _log('Error in background scheduling: $e', color: _ansiRed);
+        _log('Error in background scheduling: $e');
       }
     });
   }
 
   Future<void> _initialize() async {
-    print("&&&&&&&&&&&&333333333&&&&&&&&&&&&&&&&");
     try {
-      _log('Starting initialization...', color: _ansiCyan);
+      _log('Starting initialization...');
 
       // Add a safety timeout for the entire initialization
       await Future.any([
         _initSequence(),
         Future.delayed(const Duration(seconds: 5), () {
           if (_isLoading && mounted) {
-            _log(
-              '⚠️ Total initialization timed out, forcing UI load',
-              color: _ansiYellow,
-            );
+            _log('⚠️ Total initialization timed out, forcing UI load');
             // Creating fallback content so the user sees something
             _content = _createFallbackContent();
             if (mounted) {
@@ -169,8 +129,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
         }),
       ]);
     } catch (e, stackTrace) {
-      _log('❌ Error initializing: $e', color: _ansiRed);
-      _log('Stack trace: $stackTrace', color: _ansiRed);
+      _log('❌ Error initializing: $e');
+      if (kDebugMode) print('Stack trace: $stackTrace');
       if (mounted) {
         // Even on error, try to show fallback
         _content = _createFallbackContent();
@@ -184,22 +144,19 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
 
   Future<void> _initSequence() async {
     // Get blocked package name with retry logic
-    _log('Getting blocked package name...', color: _ansiCyan);
+    _log('Getting blocked package name...');
     for (int i = 0; i < 3; i++) {
       try {
         _blockedPackage = await platform
             .invokeMethod('getBlockedPackage')
             .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
 
-        _log('Blocked package result: $_blockedPackage', color: _ansiMagenta);
+        _log('Blocked package result: $_blockedPackage');
         if (_blockedPackage != null && _blockedPackage!.isNotEmpty) {
           break; // Success
         }
       } catch (e) {
-        _log(
-          'Attempt ${i + 1} - Error getting blocked package: $e',
-          color: _ansiYellow,
-        );
+        _log('Attempt ${i + 1} - Error getting blocked package: $e');
       }
       if (i < 2) {
         await Future.delayed(const Duration(milliseconds: 200));
@@ -207,28 +164,28 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
     }
 
     // Initialize storage with timeout
-    _log('Initializing storage...', color: _ansiCyan);
+    _log('Initializing storage...');
     try {
       await StorageService.init().timeout(
         const Duration(seconds: 2),
         onTimeout: () {
-          _log('⚠️ Storage init timed out, using defaults', color: _ansiYellow);
+          _log('⚠️ Storage init timed out, using defaults');
         },
       );
-      _log('Storage initialized', color: _ansiGreen);
+      _log('Storage initialized');
     } catch (e) {
-      _log('Storage init error (continuing): $e', color: _ansiRed);
+      _log('Storage init error (continuing): $e');
     }
 
     // Load settings with fallback
     try {
-      _log('Loading settings...', color: _ansiCyan);
+      _log('Loading settings...');
       final settings = StorageService.loadSettings();
       _displayDuration = settings.displayDuration;
       _log('Settings loaded, duration: $_displayDuration');
 
       // STALE-WHILE-REVALIDATE PATTERN
-      _log('Initializing content (Fast Load)...', color: _ansiCyan);
+      _log('Initializing content (Fast Load)...');
       final initializer = ContentInitializer();
 
       // 1. Ensure local content is ready (Storage or Bundled)
@@ -236,7 +193,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       await initializer.loadLocalContent().timeout(
         const Duration(seconds: 3),
         onTimeout: () {
-          _log('⚠️ Local content load timed out', color: _ansiYellow);
+          _log('⚠️ Local content load timed out');
           return [];
         },
       );
@@ -246,7 +203,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       // Initialize Manager (loads from the storage we just verified)
       _contentManager = ContentManager();
       await _contentManager.initialize();
-      _log('Content manager initialized', color: _ansiGreen);
+      _log('Content manager initialized');
 
       _content = _contentManager.getContentByDuration(
         _displayDuration,
@@ -254,12 +211,9 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
         useSmartTiming: settings.smartTiming,
       );
 
-      _log(
-        'Content loaded: ${_content?.type} - ${_content?.reference}',
-        color: _ansiGreen,
-      );
+      _log('Content loaded: ${_content?.type} - ${_content?.reference}');
     } catch (e) {
-      _log('Error loading content (will show fallback): $e', color: _ansiRed);
+      _log('Error loading content (will show fallback): $e');
       // Create a fallback content if loading fails
       _content = _createFallbackContent();
     }
@@ -270,7 +224,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       });
     }
 
-    _log('✅ Initialization complete', color: _ansiGreen);
+    _log('✅ Initialization complete');
   }
 
   ContentItem _createFallbackContent() {
@@ -287,7 +241,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   }
 
   Future<void> _handleCloseApp() async {
-    print('[InterventionOverlay] User chose to close app');
+    _log('User chose to close app');
 
     // Log analytics
     AnalyticsService().logUserAction(
@@ -306,14 +260,14 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
     try {
       await platform.invokeMethod('closeApp');
     } catch (e) {
-      print('[InterventionOverlay] Error closing app: $e');
+      _log('Error closing app: $e');
       // Fallback: use SystemNavigator to go home
       SystemNavigator.pop();
     }
   }
 
   Future<void> _handleContinue() async {
-    print('[InterventionOverlay] User chose to continue to app');
+    _log('User chose to continue to app');
 
     // Log analytics
     AnalyticsService().logUserAction(
@@ -332,7 +286,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
     try {
       await platform.invokeMethod('continueToApp');
     } catch (e) {
-      print('[InterventionOverlay] Error continuing: $e');
+      _log('Error continuing: $e');
       // Fallback: just close this activity
       SystemNavigator.pop();
     }
@@ -372,77 +326,68 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       );
     }
 
-    if (_error != null || _content == null) {
-      return Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF004D40), // Deep emerald green
-                Color(0xFF26A69A), // Muted teal
-              ],
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Colors.white.withValues(alpha: 0.5),
-                  size: 48,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Unable to load',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _error ?? 'Content unavailable',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
-                    fontSize: 13,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                TextButton(
-                  onPressed: _handleContinue,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: Colors.white.withValues(alpha: 0.1),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                  child: const Text('Continue'),
-                ),
-              ],
-            ),
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF004D40), // Deep emerald green
+              Color(0xFF26A69A), // Muted teal
+            ],
           ),
         ),
-      );
-    }
-
-    return ContentDisplayScreen(
-      content: _content!,
-      displayDuration: _displayDuration,
-      onClose: _handleCloseApp,
-      onContinue: _handleContinue,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline,
+                color: Colors.white.withValues(alpha: 0.5),
+                size: 48,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Unable to load',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _error ?? 'Content unavailable',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 13,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              TextButton(
+                onPressed: _handleContinue,
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

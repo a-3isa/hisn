@@ -1,6 +1,8 @@
 // lib/services/analytics_service.dart
 // Local analytics service using StorageService (no Firebase)
 
+import 'package:flutter/foundation.dart';
+
 import 'storage_service.dart';
 
 /// AnalyticsService provides local tracking for user events.
@@ -86,6 +88,6 @@ class AnalyticsService {
   int get thikrRead => getReadingProgress()['thikr_read'] ?? 0;
 
   void _log(String message) {
-    print('[AnalyticsService] $message');
+    if (kDebugMode) print('[AnalyticsService] $message');
   }
 }

@@ -1,0 +1,79 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Arabic (`ar`).
+class AppLocalizationsAr extends AppLocalizations {
+  AppLocalizationsAr([String locale = 'ar']) : super(locale);
+
+  @override
+  String get onboardingSkip => 'تخطي';
+
+  @override
+  String get onboardingBack => 'رجوع';
+
+  @override
+  String get onboardingNext => 'التالي';
+
+  @override
+  String get onboardingGetStarted => 'ابدأ الآن';
+
+  @override
+  String get onboarding1Headline => 'حوّل كل لحظة إلى نمو روحي';
+
+  @override
+  String get onboarding1Body =>
+      'كل مرة تفتح فيها تطبيقاً مُلهياً، شاهد آيات قرآنية جميلة وأحاديث وحكم بدلاً منه.';
+
+  @override
+  String get onboarding1Arabic => 'حوّل كل لحظة إلى نمو روحي';
+
+  @override
+  String get onboarding2Headline => 'أنت تختار طريقك';
+
+  @override
+  String get onboarding2Body =>
+      'أغلق التطبيق وكن منتجاً، أو استمر. بدون حكم، فقط وعي.';
+
+  @override
+  String get onboarding2Arabic => 'أنت تختار طريقك';
+
+  @override
+  String get onboarding3Headline => 'شاهد نموك';
+
+  @override
+  String get onboarding3Body => 'تابع تقدمك، وابنِ عادات أفضل، وقوِّ انضباطك.';
+
+  @override
+  String get onboarding3Arabic => 'شاهد نموك';
+
+  @override
+  String get onboarding4Headline => 'فعّل الحماية';
+
+  @override
+  String get onboarding4Body =>
+      'امنح الأذونات للسماح لحصن بحمايتك عند فتح التطبيقات المُلهية.';
+
+  @override
+  String get onboarding4Arabic => 'فعّل الحماية';
+
+  @override
+  String get permissionOverlay => '١. السماح بالعرض فوق التطبيقات';
+
+  @override
+  String get permissionOverlaySubtitle => 'عرض شاشة القفل فوق التطبيقات';
+
+  @override
+  String get permissionUsage => '٢. صلاحية الاستخدام';
+
+  @override
+  String get permissionUsageSubtitle => 'اكتشاف فتح التطبيقات';
+
+  @override
+  String get permissionNotification => '٣. الإشعارات';
+
+  @override
+  String get permissionNotificationSubtitle => 'الحفاظ على الحماية نشطة';
+}

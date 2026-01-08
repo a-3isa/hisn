@@ -1,6 +1,8 @@
 // lib/services/frequency_manager.dart
 // Manager for controlling interruption frequency and daily limits
 
+import 'package:flutter/foundation.dart';
+
 import 'storage_service.dart';
 
 /// FrequencyManager controls how often interruptions occur.
@@ -33,15 +35,18 @@ class FrequencyManager {
       _todayCount = 0;
       _lastResetDate = _getTodayString();
     }
-    print(
-      '[FrequencyManager] Initialized with limit: $_dailyLimit, today\'s count: $_todayCount',
-    );
+    if (kDebugMode) {
+      print(
+        '[FrequencyManager] Initialized with limit: $_dailyLimit, today\'s count: $_todayCount',
+      );
+    }
   }
 
   /// Update the daily limit
   void updateDailyLimit(int newLimit) {
     _dailyLimit = newLimit;
-    print('[FrequencyManager] Daily limit updated to: $_dailyLimit');
+    if (kDebugMode)
+      print('[FrequencyManager] Daily limit updated to: $_dailyLimit');
   }
 
   /// Check if we should show an interruption
@@ -57,15 +62,18 @@ class FrequencyManager {
 
     // Unlimited mode
     if (_dailyLimit == 0) {
-      print('[FrequencyManager] Unlimited mode - allowing interrupt');
+      if (kDebugMode)
+        print('[FrequencyManager] Unlimited mode - allowing interrupt');
       return true;
     }
 
     // Check against limit
     final shouldShow = _todayCount < _dailyLimit;
-    print(
-      '[FrequencyManager] shouldInterrupt: $shouldShow (count: $_todayCount, limit: $_dailyLimit)',
-    );
+    if (kDebugMode) {
+      print(
+        '[FrequencyManager] shouldInterrupt: $shouldShow (count: $_todayCount, limit: $_dailyLimit)',
+      );
+    }
     return shouldShow;
   }
 
@@ -78,7 +86,8 @@ class FrequencyManager {
 
     _todayCount++;
     await _saveTodayCount();
-    print('[FrequencyManager] Count incremented to: $_todayCount');
+    if (kDebugMode)
+      print('[FrequencyManager] Count incremented to: $_todayCount');
   }
 
   /// Check if it's a new day since last reset
@@ -92,7 +101,8 @@ class FrequencyManager {
     _todayCount = 0;
     _lastResetDate = _getTodayString();
     _saveTodayCount();
-    print('[FrequencyManager] Daily count reset for: $_lastResetDate');
+    if (kDebugMode)
+      print('[FrequencyManager] Daily count reset for: $_lastResetDate');
   }
 
   /// Get today's date as string (YYYY-MM-DD)
@@ -169,7 +179,7 @@ class FrequencyManager {
     _todayCount = 0;
     _lastResetDate = _getTodayString();
     await _saveTodayCount();
-    print('[FrequencyManager] Forced reset complete');
+    if (kDebugMode) print('[FrequencyManager] Forced reset complete');
   }
 
   /// Synchronous increment for testing

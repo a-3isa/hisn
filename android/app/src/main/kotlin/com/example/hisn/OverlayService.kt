@@ -22,6 +22,142 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "overlay_channel"
         private const val NOTIFICATION_ID = 2001
         
+        // Static cache for content items - loaded once, reused forever
+        private var cachedContent: List<Pair<String, String>>? = null
+        private var isPreloading = false
+        
+        /**
+         * Preload content in background thread. Call this when monitor service starts.
+         */
+        fun preloadContent(context: Context) {
+            if (cachedContent != null || isPreloading) return
+            isPreloading = true
+            
+            Thread {
+                try {
+                    Log.d(TAG, "Preloading content in background...")
+                    val startTime = System.currentTimeMillis()
+                    val allTexts = mutableListOf<Pair<String, String>>()
+                    
+                    // Load from hisnulmuslim.json
+                    try {
+                        val hisnStream = context.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
+                        val hisnJson = hisnStream.bufferedReader().use { it.readText() }
+                        val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
+                        val textItemPattern = Regex("\"([^\"]+)\"")
+                        
+                        textArrayPattern.findAll(hisnJson).forEach { match ->
+                            val textArrayContent = match.groupValues[1]
+                            textItemPattern.findAll(textArrayContent).forEach { textMatch ->
+                                val arabicText = textMatch.groupValues[1]
+                                if (arabicText.isNotBlank() && arabicText.length > 10) {
+                                    allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error preloading hisnulmuslim.json", e)
+                    }
+                    
+                    // Load from quran.json
+                    try {
+                        val quranStream = context.assets.open("flutter_assets/assets/content/quran.json")
+                        val quranJson = quranStream.bufferedReader().use { it.readText() }
+                        val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
+                        
+                        versePattern.findAll(quranJson).forEach { verseMatch ->
+                            val verseText = verseMatch.groupValues[1]
+                            if (verseText.isNotBlank() && verseText.length > 5 && 
+                                verseText.any { it in '\u0600'..'\u06FF' }) {
+                                allTexts.add(Pair(verseText, "Quran"))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error preloading quran.json", e)
+                    }
+                    
+                    cachedContent = allTexts
+                    val elapsed = System.currentTimeMillis() - startTime
+                    Log.d(TAG, "Preloaded ${allTexts.size} items in ${elapsed}ms")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error during preload", e)
+                } finally {
+                    isPreloading = false
+                }
+            }.start()
+        }
+        
+        /**
+         * Get content for display from cache. Called by HesnMonitorService.
+         * Returns Pair(arabicText, reference)
+         */
+        fun getContentForDisplay(context: Context): Pair<String, String> {
+            // Ensure content is loaded
+            if (cachedContent == null || cachedContent!!.isEmpty()) {
+                // Synchronous fallback if not preloaded
+                Log.d(TAG, "Content not preloaded, loading synchronously...")
+                preloadContentSync(context)
+            }
+            
+            if (cachedContent != null && cachedContent!!.isNotEmpty()) {
+                // Get index from SharedPreferences
+                val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                val currentIndex = prefs.getLong("flutter.content_index", 0L).toInt()
+                val safeIndex = currentIndex % cachedContent!!.size
+                
+                // Increment index for next time
+                prefs.edit().putLong("flutter.content_index", (currentIndex + 1).toLong()).apply()
+                
+                Log.d(TAG, "Returning content at index $safeIndex")
+                return cachedContent!![safeIndex]
+            }
+            
+            return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "Fallback")
+        }
+        
+        /**
+         * Synchronous content loading for fallback.
+         */
+        private fun preloadContentSync(context: Context) {
+            try {
+                val allTexts = mutableListOf<Pair<String, String>>()
+                
+                // Load from hisnulmuslim.json
+                val hisnStream = context.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
+                val hisnJson = hisnStream.bufferedReader().use { it.readText() }
+                val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
+                val textItemPattern = Regex("\"([^\"]+)\"")
+                
+                textArrayPattern.findAll(hisnJson).forEach { match ->
+                    val textArrayContent = match.groupValues[1]
+                    textItemPattern.findAll(textArrayContent).forEach { textMatch ->
+                        val arabicText = textMatch.groupValues[1]
+                        if (arabicText.isNotBlank() && arabicText.length > 10) {
+                            allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
+                        }
+                    }
+                }
+                
+                // Load from quran.json
+                val quranStream = context.assets.open("flutter_assets/assets/content/quran.json")
+                val quranJson = quranStream.bufferedReader().use { it.readText() }
+                val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
+                
+                versePattern.findAll(quranJson).forEach { verseMatch ->
+                    val verseText = verseMatch.groupValues[1]
+                    if (verseText.isNotBlank() && verseText.length > 5 && 
+                        verseText.any { it in '\u0600'..'\u06FF' }) {
+                        allTexts.add(Pair(verseText, "Quran"))
+                    }
+                }
+                
+                cachedContent = allTexts
+                Log.d(TAG, "Sync loaded ${allTexts.size} items")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error in sync load", e)
+            }
+        }
+        
         fun show(context: Context, packageName: String) {
             val intent = Intent(context, OverlayService::class.java).apply {
                 putExtra("package_name", packageName)
@@ -94,13 +230,15 @@ class OverlayService : Service() {
             setPadding(48, 48, 48, 48)
         }
         
-        // Icon
-        content.addView(android.widget.TextView(applicationContext).apply {
-            text = "☾"
-            textSize = 24f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.parseColor("#4DE0F2F1"))
-            setPadding(0, 48, 0, 48)
+        // Icon - using vector drawable
+        content.addView(android.widget.ImageView(applicationContext).apply {
+            setImageResource(R.drawable.ic_overlay_moon)
+            layoutParams = android.widget.LinearLayout.LayoutParams(200, 200).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = 48
+                topMargin = 24
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         })
         
         // Get content from storage
@@ -228,43 +366,77 @@ class OverlayService : Service() {
     }
     
     /**
-     * Load a specific content item from bundled JSON by index.
+     * Load content from bundled JSON by index.
+     * Uses static cache - loads once, reused forever for instant display.
      */
     private fun loadContentFromAssets(index: Int): Pair<String, String> {
+        // Use cached content if available
+        if (cachedContent != null && cachedContent!!.isNotEmpty()) {
+            val safeIndex = index % cachedContent!!.size
+            Log.d(TAG, "Using cached content (${cachedContent!!.size} items), index: $safeIndex")
+            return cachedContent!![safeIndex]
+        }
+        
+        // First time - load and cache all content
+        Log.d(TAG, "Loading content for first time...")
+        val allTexts = mutableListOf<Pair<String, String>>()
+        
         try {
-            // Read hisnulmuslim.json from Flutter assets
-            val inputStream = applicationContext.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
-            val jsonString = inputStream.bufferedReader().use { it.readText() }
+            // Load from hisnulmuslim.json - new format: [{text: [...]}, ...]
+            val hisnStream = applicationContext.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
+            val hisnJson = hisnStream.bufferedReader().use { it.readText() }
             
-            // Extract all text entries from the JSON
-            // JSON format: { "category": { "text": ["arabic1", "arabic2", ...] }, ... }
-            val allTexts = mutableListOf<Pair<String, String>>()
+            // Parse new hisnulmuslim format: array of objects with "text" arrays
+            val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
+            val textItemPattern = Regex("\"([^\"]+)\"")
             
-            // Find all category blocks with their text arrays
-            val categoryPattern = Regex("\"([^\"]+)\"\\s*:\\s*\\{\\s*\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
-            val textPattern = Regex("\"([^\"]+)\"")
-            
-            categoryPattern.findAll(jsonString).forEach { categoryMatch ->
-                val category = categoryMatch.groupValues[1]
-                val textArrayContent = categoryMatch.groupValues[2]
-                
-                textPattern.findAll(textArrayContent).forEach { textMatch ->
+            textArrayPattern.findAll(hisnJson).forEach { match ->
+                val textArrayContent = match.groupValues[1]
+                textItemPattern.findAll(textArrayContent).forEach { textMatch ->
                     val arabicText = textMatch.groupValues[1]
-                    if (arabicText.isNotBlank() && arabicText.length > 5) {
-                        allTexts.add(Pair(arabicText, category))
+                    if (arabicText.isNotBlank() && arabicText.length > 10) {
+                        allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
                     }
                 }
             }
-            
-            Log.d(TAG, "Loaded ${allTexts.size} content items from hisnulmuslim.json")
-            
-            if (allTexts.isNotEmpty()) {
-                // Use modulo to wrap around
-                val safeIndex = index % allTexts.size
-                return allTexts[safeIndex]
-            }
+            Log.d(TAG, "Loaded ${allTexts.size} items from hisnulmuslim.json")
         } catch (e: Exception) {
             Log.e(TAG, "Error reading hisnulmuslim.json", e)
+        }
+        
+        try {
+            // Load from quran.json - simpler approach: just extract all verse texts
+            val quranStream = applicationContext.assets.open("flutter_assets/assets/content/quran.json")
+            val quranJson = quranStream.bufferedReader().use { it.readText() }
+            
+            val quranCountBefore = allTexts.size
+            
+            // Simple parse: extract all "text" values that look like Arabic verses
+            // Pattern: "text":"Arabic text here"
+            val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
+            
+            versePattern.findAll(quranJson).forEach { verseMatch ->
+                val verseText = verseMatch.groupValues[1]
+                // Filter for Arabic text (has Arabic characters and reasonable length)
+                if (verseText.isNotBlank() && verseText.length > 5 && 
+                    verseText.any { it in '\u0600'..'\u06FF' }) {
+                    allTexts.add(Pair(verseText, "Quran"))
+                }
+            }
+            
+            val quranCount = allTexts.size - quranCountBefore
+            Log.d(TAG, "Loaded $quranCount items from quran.json, total: ${allTexts.size}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error reading quran.json", e)
+        }
+        
+        // Cache the content for future use
+        cachedContent = allTexts
+        
+        if (allTexts.isNotEmpty()) {
+            // Use modulo to wrap around
+            val safeIndex = index % allTexts.size
+            return allTexts[safeIndex]
         }
         
         return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "Fallback")

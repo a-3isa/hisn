@@ -2,6 +2,7 @@
 // Content initialization service for loading and managing content library
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/content_item.dart';
@@ -15,27 +16,32 @@ class ContentInitializer {
   /// **Fast Start**: Load content locally (Storage -> Bundled).
   /// Returns immediately so the app allows interaction.
   Future<List<ContentItem>> loadLocalContent() async {
-    print('[ContentInitializer] 🚀 Starting local content load...');
+    if (kDebugMode)
+      print('[ContentInitializer] 🚀 Starting local content load...');
     List<ContentItem> allContent = [];
 
     // Step 1: Try loading from Hive Storage (cached API content)
     try {
       allContent = StorageService.loadContentItems();
       if (allContent.isNotEmpty) {
-        print(
-          '[ContentInitializer] ✅ Loaded ${allContent.length} items from local storage',
-        );
+        if (kDebugMode) {
+          print(
+            '[ContentInitializer] ✅ Loaded ${allContent.length} items from local storage',
+          );
+        }
         return allContent;
       }
     } catch (e) {
-      print('[ContentInitializer] ⚠️ Storage load failed: $e');
+      if (kDebugMode) print('[ContentInitializer] ⚠️ Storage load failed: $e');
     }
 
     // Step 2: Fall back to Bundled JSON if storage is empty
     if (allContent.isEmpty) {
-      print(
-        '[ContentInitializer] 📦 Storage empty, loading bundled content...',
-      );
+      if (kDebugMode) {
+        print(
+          '[ContentInitializer] 📦 Storage empty, loading bundled content...',
+        );
+      }
       allContent = await initializeFromBundledContent();
 
       // Save bundled content to storage so it's ready next time
@@ -50,24 +56,30 @@ class ContentInitializer {
   /// **Background Update**: Fetch fresh content from API.
   /// Call this without awaiting it to avoid blocking UI.
   Future<void> syncWithApi() async {
-    print('[ContentInitializer] 🔄 Starting background API sync...');
+    if (kDebugMode)
+      print('[ContentInitializer] 🔄 Starting background API sync...');
     try {
       final freshContent = await fetchFromApis();
 
       if (freshContent.isNotEmpty) {
-        print(
-          '[ContentInitializer] ☁️ Fetched ${freshContent.length} fresh items from API',
-        );
+        if (kDebugMode) {
+          print(
+            '[ContentInitializer] ☁️ Fetched ${freshContent.length} fresh items from API',
+          );
+        }
 
         // Save to storage for NEXT launch (or immediate reload if supported)
         await StorageService.saveContentItems(freshContent);
         await StorageService.saveLastUpdateDate(DateTime.now());
-        print('[ContentInitializer] ✅ Content updated in background');
+        if (kDebugMode)
+          print('[ContentInitializer] ✅ Content updated in background');
       } else {
-        print('[ContentInitializer] ⚠️ API returned empty content');
+        if (kDebugMode)
+          print('[ContentInitializer] ⚠️ API returned empty content');
       }
     } catch (e) {
-      print('[ContentInitializer] ❌ Background sync failed: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] ❌ Background sync failed: $e');
       // No big deal, we have local content
     }
   }
@@ -88,43 +100,52 @@ class ContentInitializer {
   /// Initialize content library from local JSON files.
   /// This is the primary method - loads pre-bundled content without network.
   Future<List<ContentItem>> initializeFromBundledContent() async {
-    print('[ContentInitializer] Loading bundled content...');
+    if (kDebugMode) print('[ContentInitializer] Loading bundled content...');
     final List<ContentItem> allContent = [];
 
     try {
       // Load Quran verses from bundled JSON
       final quranContent = await _loadQuranFromJson();
       allContent.addAll(quranContent);
-      print('[ContentInitializer] Loaded ${quranContent.length} Quran verses');
+      if (kDebugMode)
+        print(
+          '[ContentInitializer] Loaded ${quranContent.length} Quran verses',
+        );
 
       // Load Hadiths from bundled JSON
       final hadithContent = await _loadHadithsFromJson();
       allContent.addAll(hadithContent);
-      print('[ContentInitializer] Loaded ${hadithContent.length} Hadiths');
+      if (kDebugMode)
+        print('[ContentInitializer] Loaded ${hadithContent.length} Hadiths');
 
       // Load Wisdom from bundled JSON
       final wisdomContent = await _loadWisdomFromJson();
       allContent.addAll(wisdomContent);
-      print(
-        '[ContentInitializer] Loaded ${wisdomContent.length} Wisdom quotes',
-      );
+      if (kDebugMode)
+        print(
+          '[ContentInitializer] Loaded ${wisdomContent.length} Wisdom quotes',
+        );
 
       // Load Supplications from bundled JSON
       final supplicationContent = await _loadSupplicationsFromJson();
       allContent.addAll(supplicationContent);
-      print(
-        '[ContentInitializer] Loaded ${supplicationContent.length} Supplications',
-      );
+      if (kDebugMode)
+        print(
+          '[ContentInitializer] Loaded ${supplicationContent.length} Supplications',
+        );
 
       // Save to storage
       await StorageService.saveContentItems(allContent);
       await StorageService.saveLastUpdateDate(DateTime.now());
 
-      print(
-        '[ContentInitializer] Saved ${allContent.length} total items to storage',
-      );
+      if (kDebugMode) {
+        print(
+          '[ContentInitializer] Saved ${allContent.length} total items to storage',
+        );
+      }
     } catch (e) {
-      print('[ContentInitializer] Error loading bundled content: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error loading bundled content: $e');
     }
 
     return allContent;
@@ -179,7 +200,8 @@ class ContentInitializer {
 
       return items;
     } catch (e) {
-      print('[ContentInitializer] Error loading Quran JSON: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error loading Quran JSON: $e');
       return [];
     }
   }
@@ -207,7 +229,8 @@ class ContentInitializer {
         );
       }).toList();
     } catch (e) {
-      print('[ContentInitializer] Error loading Hadiths JSON: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error loading Hadiths JSON: $e');
       return [];
     }
   }
@@ -235,7 +258,8 @@ class ContentInitializer {
         );
       }).toList();
     } catch (e) {
-      print('[ContentInitializer] Error loading Wisdom JSON: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error loading Wisdom JSON: $e');
       return [];
     }
   }
@@ -283,7 +307,8 @@ class ContentInitializer {
 
       return items;
     } catch (e) {
-      print('[ContentInitializer] Error loading Supplications JSON: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error loading Supplications JSON: $e');
       return [];
     }
   }
@@ -291,7 +316,7 @@ class ContentInitializer {
   /// Fetch content from APIs (requires network).
   /// Use this for updating or refreshing content.
   Future<List<ContentItem>> fetchFromApis() async {
-    print('[ContentInitializer] Fetching content from APIs...');
+    if (kDebugMode) print('[ContentInitializer] Fetching content from APIs...');
     final List<ContentItem> allContent = [];
 
     try {
@@ -302,24 +327,31 @@ class ContentInitializer {
       final List<dynamic> verseRefs = jsonDecode(jsonString);
 
       // Fetch from Quran API
-      print('[ContentInitializer] Fetching Quran verses from API...');
+      if (kDebugMode)
+        print('[ContentInitializer] Fetching Quran verses from API...');
       final quranVerses = await _apiService.fetchQuranVerses(
         verseRefs.cast<Map<String, dynamic>>(),
       );
       allContent.addAll(quranVerses);
-      print('[ContentInitializer] Fetched ${quranVerses.length} Quran verses');
+      if (kDebugMode)
+        print(
+          '[ContentInitializer] Fetched ${quranVerses.length} Quran verses',
+        );
 
       // Fetch wisdom quotes from API
-      print('[ContentInitializer] Fetching wisdom quotes from API...');
+      if (kDebugMode)
+        print('[ContentInitializer] Fetching wisdom quotes from API...');
       final wisdom = await _apiService.fetchWisdomQuotes(count: 30);
       allContent.addAll(wisdom);
-      print('[ContentInitializer] Fetched ${wisdom.length} wisdom quotes');
+      if (kDebugMode)
+        print('[ContentInitializer] Fetched ${wisdom.length} wisdom quotes');
 
       // Also load bundled hadiths (API not used for hadiths)
       final hadiths = await _loadHadithsFromJson();
       allContent.addAll(hadiths);
     } catch (e) {
-      print('[ContentInitializer] Error fetching from APIs: $e');
+      if (kDebugMode)
+        print('[ContentInitializer] Error fetching from APIs: $e');
     }
 
     return allContent;
@@ -337,10 +369,11 @@ class ContentInitializer {
   /// Update content if needed.
   Future<void> updateContentIfNeeded() async {
     if (needsContentUpdate()) {
-      print('[ContentInitializer] Content is outdated. Updating...');
+      if (kDebugMode)
+        print('[ContentInitializer] Content is outdated. Updating...');
       await initializeFromBundledContent();
     } else {
-      print('[ContentInitializer] Content is up to date');
+      if (kDebugMode) print('[ContentInitializer] Content is up to date');
     }
   }
 

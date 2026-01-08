@@ -2,20 +2,21 @@
 // Hesn (حصن) - Your Spiritual Fortress
 // Main entry point for the application
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'l10n/app_localizations.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'utils/constants.dart';
 import 'utils/themes.dart';
 import 'services/services.dart';
-import 'services/content_scheduler.dart'; // Stay & Still
+import 'services/content_scheduler.dart';
 import 'models/content_item.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/content_display_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
 
 /// Entrypoint for intervention overlay
@@ -33,20 +34,22 @@ void interventionMain() async {
       Hive.registerAdapter(ContentItemAdapter());
     }
 
-    print('[interventionMain] Hive initialized successfully');
+    if (kDebugMode) print('[interventionMain] Hive initialized successfully');
   } catch (e) {
-    print('[interventionMain] Error initializing Hive: $e');
+    if (kDebugMode) print('[interventionMain] Error initializing Hive: $e');
   }
 
-  // STAY & STILL: Initialize SharedPreferences for pre-cached content access
-  // This is CRITICAL for instant content display
+  // Initialize StorageService for pre-cached content access
   try {
     await StorageService.init();
-    print(
-      '[interventionMain] StorageService initialized for pre-cached content',
-    );
+    if (kDebugMode) {
+      print(
+        '[interventionMain] StorageService initialized for pre-cached content',
+      );
+    }
   } catch (e) {
-    print('[interventionMain] StorageService init error (falling back): $e');
+    if (kDebugMode)
+      print('[interventionMain] StorageService init error (falling back): $e');
   }
 
   runApp(const InterventionApp());
@@ -57,7 +60,6 @@ class InterventionApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    print("OOOOOOOOOOOOOOOO");
     return MaterialApp(
       title: 'Hesn Intervention',
       theme: AppThemes.darkTheme,
@@ -106,7 +108,7 @@ void main() async {
 
   // Check if this is an overlay launch
   bool isOverlay = await _checkIfOverlay();
-  print('[Main] Is overlay launch: $isOverlay');
+  if (kDebugMode) print('[Main] Is overlay launch: $isOverlay');
 
   if (isOverlay) {
     // Run the overlay app (lightweight, but needs Hive for content)
@@ -141,18 +143,24 @@ Future<bool> _checkIfOverlay() async {
           .invokeMethod('getBlockedPackage')
           .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
 
-      print('[Main] Attempt ${attempt + 1}: Blocked package: $blockedPackage');
+      if (kDebugMode) {
+        print(
+          '[Main] Attempt ${attempt + 1}: Blocked package: $blockedPackage',
+        );
+      }
 
       if (blockedPackage != null && blockedPackage.toString().isNotEmpty) {
         return true;
       }
     } catch (e) {
-      print('[Main] Attempt ${attempt + 1}: Error checking overlay: $e');
+      if (kDebugMode) {
+        print('[Main] Attempt ${attempt + 1}: Error checking overlay: $e');
+      }
       // Continue to next attempt on error
     }
   }
 
-  print('[Main] Not an overlay launch after all attempts');
+  if (kDebugMode) print('[Main] Not an overlay launch after all attempts');
   return false;
 }
 
@@ -201,58 +209,59 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
 
   Future<void> _initializeServices() async {
     try {
-      // Initialize storage service
+      // Phase 1: Initialize storage (must be first)
       setState(() => _loadingStatus = 'Loading storage...');
       await StorageService.init();
+
+      // Phase 2: Parallel initialization of independent services
+      setState(() => _loadingStatus = 'Loading content...');
+
+      final initializer = ContentInitializer();
+
+      // Run these in parallel - they don't depend on each other
+      await Future.wait([
+        initializer.loadLocalContent(),
+        ContentManager().initialize(),
+      ]);
+
+      // Phase 3: Load settings and initialize dependent services
+      setState(() => _loadingStatus = 'Loading settings...');
 
       // Check onboarding status
       _onboardingComplete = StorageService.isOnboardingComplete();
 
-      // Initialize content manager
-      setState(() => _loadingStatus = 'Loading content...');
-
-      // Check if content exists, if not initialize from API or bundled JSON
-      final initializer = ContentInitializer();
-
-      // STALE-WHILE-REVALIDATE:
-      // 1. Load local content immediately (Fast)
-      setState(() => _loadingStatus = 'Loading content...');
-      await initializer.loadLocalContent();
-
-      // NOTE: API sync removed - app now uses offline content from bundled JSON files
-
-      await ContentManager().initialize();
-
-      // Load settings and initialize frequency manager
-      setState(() => _loadingStatus = 'Loading settings...');
       final settings = StorageService.loadSettings();
-      FrequencyManager().initialize(settings.dailyInterruptionLimit);
-
-      // Initialize app monitor (will load blocked apps)
-      setState(() => _loadingStatus = 'Setting up monitoring...');
       final blockedApps = StorageService.loadBlockedApps();
-      await AppMonitorService().initialize(blockedApps);
 
-      // STAY & STILL: Pre-schedule content for instant overlay display
+      // Initialize frequency manager and app monitor in parallel
+      await Future.wait([
+        Future(
+          () => FrequencyManager().initialize(settings.dailyInterruptionLimit),
+        ),
+        AppMonitorService().initialize(blockedApps),
+      ]);
+
+      // Phase 4: Pre-schedule content for instant overlay display
       setState(() => _loadingStatus = 'Scheduling content...');
       await ContentScheduler().ensureContentScheduled(
         preferredTypes: settings.contentPreferences,
         useSmartTiming: settings.smartTiming,
       );
 
-      // Small delay for visual feedback
-      await Future.delayed(const Duration(milliseconds: 500));
-
       setState(() {
         _isInitialized = true;
         _loadingStatus = 'Ready!';
       });
 
-      print('[Main] All services initialized successfully');
-      print('[Main] Onboarding complete: $_onboardingComplete');
+      if (kDebugMode) {
+        print('[Main] All services initialized successfully');
+        print('[Main] Onboarding complete: $_onboardingComplete');
+      }
     } catch (e, stackTrace) {
-      print('[Main] Error during initialization: $e');
-      print('[Main] Stack trace: $stackTrace');
+      if (kDebugMode) {
+        print('[Main] Error during initialization: $e');
+        print('[Main] Stack trace: $stackTrace');
+      }
       setState(() {
         _errorMessage = e.toString();
       });
@@ -304,50 +313,6 @@ class _HesnAppState extends State<HesnApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
-  void initState() {
-    super.initState();
-    _setupInterruptionListener();
-  }
-
-  void _setupInterruptionListener() {
-    AppMonitorService().onInterruptionRequested = () {
-      print('[HesnApp] Interruption requested - navigating to content display');
-
-      final content = ContentManager().getRandomContent();
-      print('[HesnApp] Got content: ${content.reference}');
-
-      final navigator = _navigatorKey.currentState;
-      if (navigator != null) {
-        print('[HesnApp] Navigator is ready, pushing content display screen');
-        navigator.push(
-          MaterialPageRoute(
-            builder: (context) => ContentDisplayScreen(content: content),
-            fullscreenDialog: true,
-          ),
-        );
-      } else {
-        print('[HesnApp] Navigator is null! Retrying in 500ms...');
-        // Retry after a short delay if navigator isn't ready yet
-        Future.delayed(const Duration(milliseconds: 500), () {
-          final retryNavigator = _navigatorKey.currentState;
-          if (retryNavigator != null) {
-            print('[HesnApp] Retry successful, pushing content display screen');
-            retryNavigator.push(
-              MaterialPageRoute(
-                builder: (context) => ContentDisplayScreen(content: content),
-                fullscreenDialog: true,
-              ),
-            );
-          } else {
-            print('[HesnApp] Navigator still null after retry!');
-          }
-        });
-      }
-    };
-    print('[HesnApp] Interruption listener set up');
-  }
-
-  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -360,12 +325,8 @@ class _HesnAppState extends State<HesnApp> {
       darkTheme: AppThemes.darkTheme,
       themeMode: ThemeMode.dark, // Default to dark theme
       // Localization - follow system language
-      supportedLocales: const [Locale('en'), Locale('ar')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
 
       // Navigate based on onboarding status
       home: widget.showOnboarding

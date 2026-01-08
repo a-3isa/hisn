@@ -1,9 +1,10 @@
 // lib/services/storage_service.dart
-// Storage service for persisting app data using SharedPreferences and Hive
+// Storage service for persisting app data using Hive (Flutter) and SharedPreferences (native bridge)
 
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_settings.dart';
 import '../models/blocked_app.dart';
@@ -13,50 +14,67 @@ import '../utils/constants.dart';
 
 /// StorageService handles all local data persistence for the app.
 ///
-/// Uses SharedPreferences for simple key-value storage and Hive for
-/// complex object storage like content items.
+/// Uses Hive for Flutter-side storage and SharedPreferences for native code communication.
 class StorageService {
   // Private constructor to prevent instantiation
   StorageService._();
 
-  // SharedPreferences instance
-  static SharedPreferences? _prefs;
+  // SharedPreferences for native code communication (Kotlin can read this)
+  static SharedPreferences? _nativePrefs;
 
-  // Hive boxes
+  // Hive boxes (Flutter-only storage)
   static Box? _contentBox;
+  static Box? _settingsBox;
 
-  /// Initialize storage services (SharedPreferences and Hive)
+  // Keys for settings box
+  static const String _keyAppSettings = 'app_settings';
+  static const String _keyUserStats = 'user_stats';
+  static const String _keyBlockedApps = 'blocked_apps';
+  static const String _keyLastContentUpdate = 'last_content_update';
+  static const String _keyDailyInterruptionCount = 'daily_interruption_count';
+  static const String _keyLastInterruptionDate = 'last_interruption_date';
+  static const String _keyOnboardingComplete = 'onboarding_complete';
+  static const String _keyContentIndex = 'content_index';
+  static const String _keyScheduledContent = 'scheduled_content';
+  static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
+
+  /// Initialize storage services (Hive + SharedPreferences for native bridge)
   ///
   /// Must be called before any other storage operations.
   static Future<void> init() async {
     try {
-      // Initialize SharedPreferences
-      _prefs = await SharedPreferences.getInstance();
-      print('[StorageService] SharedPreferences initialized');
+      // Initialize SharedPreferences for native code communication
+      _nativePrefs = await SharedPreferences.getInstance();
+      if (kDebugMode)
+        print('[StorageService] SharedPreferences initialized (native bridge)');
 
       // Initialize Hive (should already be initialized in main.dart)
       // Register the ContentItem adapter
       if (!Hive.isAdapterRegistered(0)) {
         Hive.registerAdapter(ContentItemAdapter());
-        print('[StorageService] ContentItemAdapter registered');
+        if (kDebugMode) print('[StorageService] ContentItemAdapter registered');
       }
 
       // Open content box
       _contentBox = await Hive.openBox<ContentItem>(
         AppConstants.hiveContentBox,
       );
-      print('[StorageService] Hive content box opened');
+      if (kDebugMode) print('[StorageService] Hive content box opened');
 
-      print('[StorageService] Storage initialization complete');
+      // Open settings box for simple key-value storage
+      _settingsBox = await Hive.openBox('settings');
+      if (kDebugMode) print('[StorageService] Hive settings box opened');
+
+      if (kDebugMode) print('[StorageService] Storage initialization complete');
     } catch (e) {
-      print('[StorageService] Error during initialization: $e');
+      if (kDebugMode) print('[StorageService] Error during initialization: $e');
       rethrow;
     }
   }
 
-  /// Ensure SharedPreferences is initialized
+  /// Ensure Hive boxes are initialized
   static void _ensureInitialized() {
-    if (_prefs == null) {
+    if (_settingsBox == null) {
       throw StateError('StorageService not initialized. Call init() first.');
     }
   }
@@ -68,10 +86,10 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = settings.toJsonString();
-      await _prefs!.setString(AppConstants.keyAppSettings, jsonString);
-      print('[StorageService] Settings saved');
+      await _settingsBox!.put(_keyAppSettings, jsonString);
+      if (kDebugMode) print('[StorageService] Settings saved');
     } catch (e) {
-      print('[StorageService] Error saving settings: $e');
+      if (kDebugMode) print('[StorageService] Error saving settings: $e');
       rethrow;
     }
   }
@@ -82,14 +100,15 @@ class StorageService {
   static AppSettings loadSettings() {
     _ensureInitialized();
     try {
-      final jsonString = _prefs!.getString(AppConstants.keyAppSettings);
+      final jsonString = _settingsBox!.get(_keyAppSettings) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        print('[StorageService] No saved settings, returning defaults');
+        if (kDebugMode)
+          print('[StorageService] No saved settings, returning defaults');
         return AppSettings.defaults();
       }
       return AppSettings.fromJsonString(jsonString);
     } catch (e) {
-      print('[StorageService] Error loading settings: $e');
+      if (kDebugMode) print('[StorageService] Error loading settings: $e');
       return AppSettings.defaults();
     }
   }
@@ -101,10 +120,10 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = stats.toJsonString();
-      await _prefs!.setString(AppConstants.keyUserStats, jsonString);
-      print('[StorageService] Statistics saved');
+      await _settingsBox!.put(_keyUserStats, jsonString);
+      if (kDebugMode) print('[StorageService] Statistics saved');
     } catch (e) {
-      print('[StorageService] Error saving statistics: $e');
+      if (kDebugMode) print('[StorageService] Error saving statistics: $e');
       rethrow;
     }
   }
@@ -115,14 +134,15 @@ class StorageService {
   static UserStatistics loadStatistics() {
     _ensureInitialized();
     try {
-      final jsonString = _prefs!.getString(AppConstants.keyUserStats);
+      final jsonString = _settingsBox!.get(_keyUserStats) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        print('[StorageService] No saved statistics, returning initial');
+        if (kDebugMode)
+          print('[StorageService] No saved statistics, returning initial');
         return UserStatistics.initial();
       }
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
-      print('[StorageService] Error loading statistics: $e');
+      if (kDebugMode) print('[StorageService] Error loading statistics: $e');
       return UserStatistics.initial();
     }
   }
@@ -135,27 +155,33 @@ class StorageService {
     try {
       final jsonList = apps.map((app) => app.toJson()).toList();
       final jsonString = json.encode(jsonList);
-      await _prefs!.setString(AppConstants.keyBlockedApps, jsonString);
-      print('[StorageService] Blocked apps saved (${apps.length} apps)');
+      await _settingsBox!.put(_keyBlockedApps, jsonString);
+      if (kDebugMode)
+        print('[StorageService] Blocked apps saved (${apps.length} apps)');
     } catch (e) {
-      print('[StorageService] Error saving blocked apps: $e');
+      if (kDebugMode) print('[StorageService] Error saving blocked apps: $e');
       rethrow;
     }
   }
 
   /// Save raw list of package names for native accessibility service
+  /// Uses SharedPreferences so Kotlin native code can read it
   static Future<void> saveBlockedAppsListForNative(
     List<String> packageNames,
   ) async {
     _ensureInitialized();
     try {
-      // We save as a simple JSON string list which typical JSON parsers can read
-      // The key is "blocked_apps_list", which becomes "flutter.blocked_apps_list" in XML
+      // Write to SharedPreferences - this is what native Kotlin code reads
+      // Key becomes "flutter.blocked_apps_list" in the XML
       final jsonString = json.encode(packageNames);
-      await _prefs!.setString('blocked_apps_list', jsonString);
-      print('[StorageService] Saved native blocked list: $jsonString');
+      await _nativePrefs!.setString('blocked_apps_list', jsonString);
+      if (kDebugMode)
+        print(
+          '[StorageService] Saved native blocked list to SharedPrefs: $jsonString',
+        );
     } catch (e) {
-      print('[StorageService] Error saving native blocked list: $e');
+      if (kDebugMode)
+        print('[StorageService] Error saving native blocked list: $e');
     }
   }
 
@@ -165,9 +191,10 @@ class StorageService {
   static List<BlockedApp> loadBlockedApps() {
     _ensureInitialized();
     try {
-      final jsonString = _prefs!.getString(AppConstants.keyBlockedApps);
+      final jsonString = _settingsBox!.get(_keyBlockedApps) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        print('[StorageService] No saved blocked apps, returning empty list');
+        if (kDebugMode)
+          print('[StorageService] No saved blocked apps, returning empty list');
         return [];
       }
       final jsonList = json.decode(jsonString) as List<dynamic>;
@@ -175,7 +202,7 @@ class StorageService {
           .map((item) => BlockedApp.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      print('[StorageService] Error loading blocked apps: $e');
+      if (kDebugMode) print('[StorageService] Error loading blocked apps: $e');
       return [];
     }
   }
@@ -194,9 +221,10 @@ class StorageService {
       for (final item in items) {
         await _contentBox!.put(item.id, item);
       }
-      print('[StorageService] Content items saved (${items.length} items)');
+      if (kDebugMode)
+        print('[StorageService] Content items saved (${items.length} items)');
     } catch (e) {
-      print('[StorageService] Error saving content items: $e');
+      if (kDebugMode) print('[StorageService] Error saving content items: $e');
       rethrow;
     }
   }
@@ -207,15 +235,16 @@ class StorageService {
   static List<ContentItem> loadContentItems() {
     try {
       if (_contentBox == null) {
-        print('[StorageService] Content box not initialized');
+        if (kDebugMode) print('[StorageService] Content box not initialized');
         return [];
       }
 
       final items = _contentBox!.values.cast<ContentItem>().toList();
-      print('[StorageService] Loaded ${items.length} content items');
+      if (kDebugMode)
+        print('[StorageService] Loaded ${items.length} content items');
       return items;
     } catch (e) {
-      print('[StorageService] Error loading content items: $e');
+      if (kDebugMode) print('[StorageService] Error loading content items: $e');
       return [];
     }
   }
@@ -226,13 +255,11 @@ class StorageService {
   static Future<void> saveLastUpdateDate(DateTime date) async {
     _ensureInitialized();
     try {
-      await _prefs!.setString(
-        AppConstants.keyLastContentUpdate,
-        date.toIso8601String(),
-      );
-      print('[StorageService] Last update date saved: $date');
+      await _settingsBox!.put(_keyLastContentUpdate, date.toIso8601String());
+      if (kDebugMode) print('[StorageService] Last update date saved: $date');
     } catch (e) {
-      print('[StorageService] Error saving last update date: $e');
+      if (kDebugMode)
+        print('[StorageService] Error saving last update date: $e');
       rethrow;
     }
   }
@@ -243,13 +270,14 @@ class StorageService {
   static DateTime? getLastUpdateDate() {
     _ensureInitialized();
     try {
-      final dateString = _prefs!.getString(AppConstants.keyLastContentUpdate);
+      final dateString = _settingsBox!.get(_keyLastContentUpdate) as String?;
       if (dateString == null || dateString.isEmpty) {
         return null;
       }
       return DateTime.parse(dateString);
     } catch (e) {
-      print('[StorageService] Error getting last update date: $e');
+      if (kDebugMode)
+        print('[StorageService] Error getting last update date: $e');
       return null;
     }
   }
@@ -260,13 +288,13 @@ class StorageService {
   static Future<void> saveDailyInterruptionCount(int count) async {
     _ensureInitialized();
     try {
-      await _prefs!.setInt(AppConstants.keyDailyInterruptionCount, count);
-      await _prefs!.setString(
-        AppConstants.keyLastInterruptionDate,
+      await _settingsBox!.put(_keyDailyInterruptionCount, count);
+      await _settingsBox!.put(
+        _keyLastInterruptionDate,
         DateTime.now().toIso8601String().split('T')[0], // Just the date part
       );
     } catch (e) {
-      print('[StorageService] Error saving daily count: $e');
+      if (kDebugMode) print('[StorageService] Error saving daily count: $e');
       rethrow;
     }
   }
@@ -275,7 +303,7 @@ class StorageService {
   static int getDailyInterruptionCount() {
     _ensureInitialized();
     try {
-      final lastDate = _prefs!.getString(AppConstants.keyLastInterruptionDate);
+      final lastDate = _settingsBox!.get(_keyLastInterruptionDate) as String?;
       final today = DateTime.now().toIso8601String().split('T')[0];
 
       // Reset if it's a new day
@@ -283,9 +311,9 @@ class StorageService {
         return 0;
       }
 
-      return _prefs!.getInt(AppConstants.keyDailyInterruptionCount) ?? 0;
+      return (_settingsBox!.get(_keyDailyInterruptionCount) as int?) ?? 0;
     } catch (e) {
-      print('[StorageService] Error getting daily count: $e');
+      if (kDebugMode) print('[StorageService] Error getting daily count: $e');
       return 0;
     }
   }
@@ -295,42 +323,39 @@ class StorageService {
   /// Check if onboarding is complete
   static bool isOnboardingComplete() {
     _ensureInitialized();
-    return _prefs!.getBool(AppConstants.keyOnboardingComplete) ?? false;
+    return (_settingsBox!.get(_keyOnboardingComplete) as bool?) ?? false;
   }
 
   /// Mark onboarding as complete
   static Future<void> setOnboardingComplete(bool complete) async {
     _ensureInitialized();
-    await _prefs!.setBool(AppConstants.keyOnboardingComplete, complete);
+    await _settingsBox!.put(_keyOnboardingComplete, complete);
   }
 
   // ================== Sequential Content Index ==================
 
-  /// Key for storing the current content index for sequential display
-  static const String _keyContentIndex = 'content_index';
-
   /// Save the current content index for sequential content selection
+  /// Mirrors to SharedPreferences so native overlay can read it
   static Future<void> saveContentIndex(int index) async {
     _ensureInitialized();
     try {
-      await _prefs!.setInt(_keyContentIndex, index);
-      print('[StorageService] Content index saved: $index');
+      await _settingsBox!.put(_keyContentIndex, index);
+      // Also save to SharedPreferences for native overlay to read
+      await _nativePrefs!.setInt('content_index', index);
+      if (kDebugMode) print('[StorageService] Content index saved: $index');
     } catch (e) {
-      print('[StorageService] Error saving content index: $e');
+      if (kDebugMode) print('[StorageService] Error saving content index: $e');
     }
   }
 
   /// Get the current content index for sequential content selection
   /// Returns 0 if not set
   static int getContentIndex() {
-    if (_prefs == null) return 0;
-    return _prefs!.getInt(_keyContentIndex) ?? 0;
+    if (_settingsBox == null) return 0;
+    return (_settingsBox!.get(_keyContentIndex) as int?) ?? 0;
   }
 
   // ================== Pre-Cached Content (Stay & Still) ==================
-
-  /// Key for storing pre-cached content for instant overlay display
-  static const String _keyScheduledContent = 'scheduled_content';
 
   /// Save pre-selected content for the next overlay display.
   /// This enables instant display without async loading.
@@ -338,48 +363,84 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = json.encode(content.toJson());
-      await _prefs!.setString(_keyScheduledContent, jsonString);
-      print('[StorageService] ✅ Scheduled content saved: ${content.id}');
+      await _settingsBox!.put(_keyScheduledContent, jsonString);
+      if (kDebugMode)
+        print('[StorageService] ✅ Scheduled content saved: ${content.id}');
     } catch (e) {
-      print('[StorageService] Error saving scheduled content: $e');
+      if (kDebugMode)
+        print('[StorageService] Error saving scheduled content: $e');
     }
   }
 
   /// Get pre-cached content synchronously for instant display.
   /// Returns null if no content is scheduled.
   static ContentItem? getNextScheduledContent() {
-    if (_prefs == null) {
-      print('[StorageService] ⚠️ Prefs not initialized for scheduled content');
+    if (_settingsBox == null) {
+      if (kDebugMode)
+        print(
+          '[StorageService] ⚠️ Settings box not initialized for scheduled content',
+        );
       return null;
     }
     try {
-      final jsonString = _prefs!.getString(_keyScheduledContent);
+      final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        print('[StorageService] No scheduled content found');
+        if (kDebugMode) print('[StorageService] No scheduled content found');
         return null;
       }
       final jsonMap = json.decode(jsonString) as Map<String, dynamic>;
       final content = ContentItem.fromJson(jsonMap);
-      print('[StorageService] ✅ Retrieved scheduled content: ${content.id}');
+      if (kDebugMode)
+        print('[StorageService] ✅ Retrieved scheduled content: ${content.id}');
       return content;
     } catch (e) {
-      print('[StorageService] Error getting scheduled content: $e');
+      if (kDebugMode)
+        print('[StorageService] Error getting scheduled content: $e');
       return null;
     }
   }
 
   /// Check if there is scheduled content available (sync check).
   static bool hasScheduledContent() {
-    if (_prefs == null) return false;
-    final jsonString = _prefs!.getString(_keyScheduledContent);
+    if (_settingsBox == null) return false;
+    final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
     return jsonString != null && jsonString.isNotEmpty;
   }
 
   /// Clear scheduled content after it's been displayed.
   static Future<void> clearScheduledContent() async {
     _ensureInitialized();
-    await _prefs!.remove(_keyScheduledContent);
-    print('[StorageService] Scheduled content cleared');
+    await _settingsBox!.delete(_keyScheduledContent);
+    if (kDebugMode) print('[StorageService] Scheduled content cleared');
+  }
+
+  // ================== Recently Shown Content IDs ==================
+
+  /// Save recently shown content IDs (for ContentScheduler)
+  static Future<void> saveRecentlyShownIds(List<String> ids) async {
+    _ensureInitialized();
+    try {
+      await _settingsBox!.put(_keyRecentlyShownIds, ids);
+      if (kDebugMode)
+        print('[StorageService] Saved ${ids.length} recently shown IDs');
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error saving recently shown IDs: $e');
+    }
+  }
+
+  /// Load recently shown content IDs
+  static List<String> getRecentlyShownIds() {
+    if (_settingsBox == null) return [];
+    try {
+      final ids = _settingsBox!.get(_keyRecentlyShownIds);
+      if (ids == null) return [];
+      return List<String>.from(ids as List);
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error loading recently shown IDs: $e');
+      return [];
+    }
   }
 
   // ================== Clear Data ==================
@@ -387,10 +448,10 @@ class StorageService {
   /// Clear all stored data (for debugging/reset)
   static Future<void> clearAll() async {
     _ensureInitialized();
-    await _prefs!.clear();
+    await _settingsBox!.clear();
     if (_contentBox != null) {
       await _contentBox!.clear();
     }
-    print('[StorageService] All data cleared');
+    if (kDebugMode) print('[StorageService] All data cleared');
   }
 }
