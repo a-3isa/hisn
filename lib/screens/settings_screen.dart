@@ -270,34 +270,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             });
           }
         }),
-        _buildCheckboxOption('📿 Hadith', _settings.isHadithEnabled, (value) {
-          if (value || _countEnabled() > 1) {
-            _updateSettings((s) {
-              final prefs = List<String>.from(s.contentPreferences);
-              if (value) {
-                if (!prefs.contains('hadith')) prefs.add('hadith');
-              } else {
-                prefs.remove('hadith');
-              }
-              return s.copyWith(contentPreferences: prefs);
-            });
-          }
-        }),
-        _buildCheckboxOption('💭 Wisdom quotes', _settings.isWisdomEnabled, (
-          value,
-        ) {
-          if (value || _countEnabled() > 1) {
-            _updateSettings((s) {
-              final prefs = List<String>.from(s.contentPreferences);
-              if (value) {
-                if (!prefs.contains('wisdom')) prefs.add('wisdom');
-              } else {
-                prefs.remove('wisdom');
-              }
-              return s.copyWith(contentPreferences: prefs);
-            });
-          }
-        }),
       ],
     );
   }
@@ -305,8 +277,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _countEnabled() {
     int count = 0;
     if (_settings.isQuranEnabled) count++;
-    if (_settings.isHadithEnabled) count++;
-    if (_settings.isWisdomEnabled) count++;
     return count;
   }
 
@@ -690,7 +660,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showAboutDialog() {
     _showInfoDialog(
       'About Hesn',
-      'Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran, Hadith, and Wisdom.\n\nBuilt with ❤️ and تقوى',
+      'Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran and Supplications.\n\nBuilt with ❤️ and تقوى',
     );
   }
 

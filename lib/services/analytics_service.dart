@@ -46,7 +46,6 @@ class AnalyticsService {
     int ayahsRead = 0;
     int thikrRead = 0;
     int supplications = 0;
-    int wisdom = 0;
 
     for (final entry in stats.contentViewed.entries) {
       final id = entry.key;
@@ -57,10 +56,6 @@ class AnalyticsService {
       } else if (id.startsWith('supplication_')) {
         supplications += count;
         thikrRead += count; // Supplications count as thikr
-      } else if (id.startsWith('hadith_')) {
-        thikrRead += count;
-      } else if (id.startsWith('wisdom_')) {
-        wisdom += count;
       }
     }
 
@@ -68,7 +63,6 @@ class AnalyticsService {
       'ayahs_read': ayahsRead,
       'thikr_read': thikrRead,
       'supplications': supplications,
-      'wisdom': wisdom,
       'total_content': stats.contentViewed.length,
       'times_closed_app': stats.timesClosedApp,
       'times_continued': stats.timesContinued,

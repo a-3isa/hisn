@@ -33,6 +33,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     companion object {
         const val SHARED_PREFS_NAME = "FlutterSharedPreferences"
         const val KEY_BLOCKED_APPS = "flutter.blocked_apps_list"
+        const val KEY_LAST_OVERLAY_SHOWN = "flutter.last_overlay_shown_time"
+        const val OVERLAY_THROTTLE_MS = 10 * 60 * 1000L // 10 minutes in milliseconds
     }
     
     override fun onCreate() {
@@ -164,9 +166,24 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
     }
     
+    private fun shouldShowOverlay(): Boolean {
+        val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        val lastShownTime = prefs.getLong(KEY_LAST_OVERLAY_SHOWN, 0L)
+        val currentTime = System.currentTimeMillis()
+        val timeSinceLastShown = currentTime - lastShownTime
+        
+        return timeSinceLastShown >= OVERLAY_THROTTLE_MS
+    }
+    
     private fun showOverlay() {
         if (!Settings.canDrawOverlays(this)) {
             Log.e(TAG, "Missing overlay permission")
+            return
+        }
+        
+        // Check if we should throttle the overlay display
+        if (!shouldShowOverlay()) {
+            Log.d(TAG, "Overlay throttled - shown too recently")
             return
         }
         
@@ -174,6 +191,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.d(TAG, "Showing overlay for: $lastBlockedPackage")
             OverlayService.show(this, lastBlockedPackage)
             overlayShowing = true
+            
+            // Save the current time as last shown time
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putLong(KEY_LAST_OVERLAY_SHOWN, System.currentTimeMillis()).apply()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show overlay", e)
         }

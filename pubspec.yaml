@@ -40,6 +40,7 @@ dependencies:
   # UI Components
   fl_chart: ^0.66.0
   shimmer: ^3.0.0
+  adhan: ^2.0.0+1
 
 dev_dependencies:
   flutter_test:

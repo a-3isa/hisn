@@ -34,6 +34,9 @@ class AppSettings {
   /// Whether onboarding has been completed
   final bool onboardingCompleted;
 
+  /// Whether prayer tracking is enabled
+  final bool prayerTrackingEnabled;
+
   /// Last time settings were updated
   final DateTime? lastUpdated;
 
@@ -41,13 +44,14 @@ class AppSettings {
   const AppSettings({
     this.displayDuration = 5,
     this.dailyInterruptionLimit = 0,
-    this.contentPreferences = const ['quran', 'hadith', 'wisdom'],
+    this.contentPreferences = const ['quran'],
     this.language = 'ar_en',
     this.theme = 'dark',
     this.smartTiming = true,
     this.adsEnabled = false,
     this.hasDonated = false,
     this.onboardingCompleted = false,
+    this.prayerTrackingEnabled = false,
     this.lastUpdated,
   });
 
@@ -56,13 +60,14 @@ class AppSettings {
     return AppSettings(
       displayDuration: 5,
       dailyInterruptionLimit: 0,
-      contentPreferences: const ['quran', 'hadith', 'wisdom'],
+      contentPreferences: const ['quran'],
       language: 'ar_en',
       theme: 'dark',
       smartTiming: true,
       adsEnabled: false,
       hasDonated: false,
       onboardingCompleted: false,
+      prayerTrackingEnabled: false,
       lastUpdated: DateTime.now(),
     );
   }
@@ -76,13 +81,14 @@ class AppSettings {
           (json['contentPreferences'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
-          const ['quran', 'hadith', 'wisdom'],
+          const ['quran'],
       language: json['language'] as String? ?? 'ar_en',
       theme: json['theme'] as String? ?? 'dark',
       smartTiming: json['smartTiming'] as bool? ?? true,
       adsEnabled: json['adsEnabled'] as bool? ?? false,
       hasDonated: json['hasDonated'] as bool? ?? false,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
+      prayerTrackingEnabled: json['prayerTrackingEnabled'] as bool? ?? false,
       lastUpdated: json['lastUpdated'] != null
           ? DateTime.tryParse(json['lastUpdated'] as String)
           : null,
@@ -108,6 +114,7 @@ class AppSettings {
       'adsEnabled': adsEnabled,
       'hasDonated': hasDonated,
       'onboardingCompleted': onboardingCompleted,
+      'prayerTrackingEnabled': prayerTrackingEnabled,
       'lastUpdated': lastUpdated?.toIso8601String(),
     };
   }
@@ -126,6 +133,7 @@ class AppSettings {
     bool? adsEnabled,
     bool? hasDonated,
     bool? onboardingCompleted,
+    bool? prayerTrackingEnabled,
     DateTime? lastUpdated,
   }) {
     return AppSettings(
@@ -139,18 +147,14 @@ class AppSettings {
       adsEnabled: adsEnabled ?? this.adsEnabled,
       hasDonated: hasDonated ?? this.hasDonated,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      prayerTrackingEnabled:
+          prayerTrackingEnabled ?? this.prayerTrackingEnabled,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );
   }
 
   /// Whether Quran content is enabled
   bool get isQuranEnabled => contentPreferences.contains('quran');
-
-  /// Whether Hadith content is enabled
-  bool get isHadithEnabled => contentPreferences.contains('hadith');
-
-  /// Whether Wisdom content is enabled
-  bool get isWisdomEnabled => contentPreferences.contains('wisdom');
 
   /// Whether to show Arabic text
   bool get showArabic => language == 'ar_en' || language == 'ar';

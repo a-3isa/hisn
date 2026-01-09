@@ -50,7 +50,7 @@ void main() {
     test('Should record interruption when continuing', () {
       var stats = UserStatistics.initial();
 
-      stats = stats.recordInterruption(closedApp: false, contentId: 'hadith_1');
+      stats = stats.recordInterruption(closedApp: false, contentId: 'quran_1');
 
       expect(stats.totalInterruptions, 1);
       expect(stats.timesClosedApp, 0);
@@ -80,7 +80,7 @@ void main() {
         currentStreak: 5,
         longestStreak: 10,
         lastResetDate: DateTime(2026, 1, 1),
-        contentViewed: const {'quran': 5, 'hadith': 3, 'wisdom': 2},
+        contentViewed: const {'quran': 5, 'supplication': 3},
         weeklyData: const {},
       );
 
@@ -99,7 +99,7 @@ void main() {
 
       stats = stats.recordInterruption(closedApp: true, contentId: 'quran_1');
       stats = stats.recordInterruption(closedApp: true, contentId: 'quran_2');
-      stats = stats.recordInterruption(closedApp: true, contentId: 'hadith_1');
+      stats = stats.recordInterruption(closedApp: true, contentId: 'quran_1');
 
       expect(stats.totalInterruptions, 3);
     });

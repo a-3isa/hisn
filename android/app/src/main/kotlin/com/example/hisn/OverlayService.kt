@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -184,6 +185,160 @@ class OverlayService : Service() {
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     }
+    
+    /**
+     * Record user interaction with overlay and update statistics.
+     * @param closedApp true if user chose to close the app, false if they continued
+     */
+    private fun recordInteraction(closedApp: Boolean, contentId: String = "unknown") {
+        try {
+            val prefs = applicationContext.getSharedPreferences(
+                "FlutterSharedPreferences", Context.MODE_PRIVATE
+            )
+            
+            // Load current stats from JSON stored in SharedPreferences
+            val statsJson = prefs.getString("flutter.user_stats", null)
+            val stats = if (statsJson != null) {
+                parseStatsFromJson(statsJson)
+            } else {
+                // Create initial stats
+                mutableMapOf(
+                    "totalInterruptions" to 0,
+                    "timesClosedApp" to 0,
+                    "timesContinued" to 0,
+                    "weeklyData" to mutableMapOf<String, Int>(),
+                    "weeklyClosedData" to mutableMapOf<String, Int>()
+                )
+            }
+            
+            // Update stats
+            val totalInterruptions = (stats["totalInterruptions"] as? Int ?: 0) + 1
+            val timesClosedApp = if (closedApp) {
+                (stats["timesClosedApp"] as? Int ?: 0) + 1
+            } else {
+                stats["timesClosedApp"] as? Int ?: 0
+            }
+            val timesContinued = if (!closedApp) {
+                (stats["timesContinued"] as? Int ?: 0) + 1
+            } else {
+                stats["timesContinued"] as? Int ?: 0
+            }
+            
+            // Update weekly data
+            val todayKey = getTodayKey()
+            @Suppress("UNCHECKED_CAST")
+            val weeklyData = (stats["weeklyData"] as? Map<String, Int>)?.toMutableMap() ?: mutableMapOf()
+            weeklyData[todayKey] = (weeklyData[todayKey] ?: 0) + 1
+            
+            @Suppress("UNCHECKED_CAST")
+            val weeklyClosedData = (stats["weeklyClosedData"] as? Map<String, Int>)?.toMutableMap() ?: mutableMapOf()
+            if (closedApp) {
+                weeklyClosedData[todayKey] = (weeklyClosedData[todayKey] ?: 0) + 1
+            }
+            
+            // Save updated stats back to SharedPreferences
+            val updatedStats = mapOf(
+                "totalInterruptions" to totalInterruptions,
+                "timesClosedApp" to timesClosedApp,
+                "timesContinued" to timesContinued,
+                "weeklyData" to weeklyData,
+                "weeklyClosedData" to weeklyClosedData,
+                "lastActivityDate" to System.currentTimeMillis()
+            )
+            
+            val updatedJson = statsToJson(updatedStats)
+            prefs.edit().putString("flutter.user_stats", updatedJson).apply()
+            
+            Log.d(TAG, "Stats updated: closedApp=$closedApp, total=$totalInterruptions, closed=$timesClosedApp")
+            
+            // Notify Flutter to refresh UI (via method channel invocation)
+            notifyFlutterStatsUpdated()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error recording interaction", e)
+        }
+    }
+    
+    /**
+     * Get today's date key in format YYYY-MM-DD
+     */
+    private fun getTodayKey(): String {
+        val calendar = java.util.Calendar.getInstance()
+        return String.format(
+            "%04d-%02d-%02d",
+            calendar.get(java.util.Calendar.YEAR),
+            calendar.get(java.util.Calendar.MONTH) + 1,
+            calendar.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+    }
+    
+    /**
+     * Parse statistics from JSON string (simple parser for our needs)
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun parseStatsFromJson(json: String): MutableMap<String, Any> {
+        // Simple JSON parsing - in production, use Gson or similar
+        val stats = mutableMapOf<String, Any>()
+        
+        // Extract basic integers
+        "totalInterruptions" to "(\\d+)".toRegex().find(json)?.let {
+            stats["totalInterruptions"] = it.groupValues[1].toInt()
+        }
+        "timesClosedApp" to "(\\d+)".toRegex().find(json)?.let {
+            stats["timesClosedApp"] = it.groupValues[1].toInt()
+        }
+        "timesContinued" to "(\\d+)".toRegex().find(json)?.let {
+            stats["timesContinued"] = it.groupValues[1].toInt()
+        }
+        
+        // For maps, just pass empty - we'll update them directly
+        stats["weeklyData"] = mutableMapOf<String, Int>()
+        stats["weeklyClosedData"] = mutableMapOf<String, Int>()
+        
+        return stats
+    }
+    
+    /**
+     * Convert statistics map to JSON string
+     */
+    private fun statsToJson(stats: Map<String, Any>): String {
+        val weeklyData = stats["weeklyData"] as? Map<*, *> ?: emptyMap<String, Int>()
+        val weeklyClosedData = stats["weeklyClosedData"] as? Map<*, *> ?: emptyMap<String, Int>()
+        
+        val weeklyDataJson = weeklyData.entries.joinToString(",") { 
+            "\"${it.key}\":${it.value}"
+        }
+        val weeklyClosedDataJson = weeklyClosedData.entries.joinToString(",") {
+            "\"${it.key}\":${it.value}"
+        }
+        
+        return """{
+            "totalInterruptions":${stats["totalInterruptions"]},
+            "timesClosedApp":${stats["timesClosedApp"]},
+            "timesContinued":${stats["timesContinued"]},
+            "weeklyData":{$weeklyDataJson},
+            "weeklyClosedData":{$weeklyClosedDataJson},
+            "contentViewed":{},
+            "currentStreak":0,
+            "longestStreak":0,
+            "lastResetDate":"${java.time.Instant.now()}",
+            "totalTimeSavedSeconds":0,
+            "lastActivityDate":"${java.time.Instant.now()}"
+        }""".replace("\n", "").replace(" ", "")
+    }
+    
+    /**
+     * Notify Flutter that stats have been updated (sends message via MethodChannel)
+     * Note: This sends a broadcast intent that MainActivity can forward to Flutter
+     */
+    private fun notifyFlutterStatsUpdated() {
+        try {
+            val intent = Intent("com.hesn.app.STATS_UPDATED")
+            applicationContext.sendBroadcast(intent)
+            Log.d(TAG, "Sent stats update broadcast")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error sending stats update notification", e)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, createNotification())
@@ -223,67 +378,106 @@ class OverlayService : Service() {
             isFocusableInTouchMode = true
         }
         
-        // Content layout
-        val content = android.widget.LinearLayout(applicationContext).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
-        }
-        
-        // Icon - using vector drawable
-        content.addView(android.widget.ImageView(applicationContext).apply {
-            setImageResource(R.drawable.ic_overlay_moon)
-            layoutParams = android.widget.LinearLayout.LayoutParams(200, 200).apply {
-                gravity = Gravity.CENTER
-                bottomMargin = 48
-                topMargin = 24
-            }
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        })
-        
         // Get content from storage
         val contentData = getContentFromStorage()
         val arabicText = contentData.first
         val referenceText = contentData.second
         
-        // Arabic text (from stored content)
+        // Determine content type
+        val isQuran = referenceText.contains("Quran", ignoreCase = true)
+        
+        // Dynamic colors based on content type
+        val primaryColor = if (isQuran) "#1565C0" else "#004D40"  // Blue for Quran, Teal for Hisn
+        val secondaryColor = if (isQuran) "#42A5F5" else "#26A69A"
+        val accentColor = if (isQuran) "#90CAF9" else "#80CBC4"
+        
+        // Dynamic icon based on content type
+        val iconResource = if (isQuran) R.drawable.ic_overlay_quran else R.drawable.ic_overlay_moon
+        
+        // Dynamic text sizing based on content length
+        val textLength = arabicText.length
+        val dynamicTextSize = when {
+            textLength < 50 -> 26f      // Short text - larger
+            textLength < 150 -> 22f     // Medium text - default
+            textLength < 300 -> 18f     // Long text - smaller
+            else -> 16f                  // Very long text - smallest
+        }
+        
+        // Update gradient background dynamically
+        container.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                android.graphics.Color.parseColor(primaryColor),
+                android.graphics.Color.parseColor(secondaryColor)
+            )
+        )
+        
+        // Content layout
+        val content = android.widget.LinearLayout(applicationContext).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        }
+        
+        // Icon - dynamic based on content type
+        content.addView(android.widget.ImageView(applicationContext).apply {
+            setImageResource(iconResource)
+            layoutParams = android.widget.LinearLayout.LayoutParams(120, 120).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = 32
+                topMargin = 16
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        })
+        
+        // Arabic text (from stored content) - dynamic sizing
         content.addView(android.widget.TextView(applicationContext).apply {
             text = arabicText
             setTextColor(android.graphics.Color.parseColor("#F5F5F5"))
-            textSize = 28f
+            textSize = dynamicTextSize
             gravity = Gravity.CENTER
             textDirection = android.view.View.TEXT_DIRECTION_RTL
             typeface = android.graphics.Typeface.SERIF
-            setPadding(16, 0, 16, 16)
+            setPadding(24, 0, 24, 12)
+            // Add scrolling for very long text
+            if (textLength > 300) {
+                maxLines = 8
+                setVerticalScrollBarEnabled(true)
+            }
         })
         
-        // Reference text (category/source)
+        // Reference text (category/source) - with dynamic accent color
         content.addView(android.widget.TextView(applicationContext).apply {
             text = referenceText
             setTextColor(android.graphics.Color.parseColor("#80FFFFFF"))
-            textSize = 14f
+            textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 48)
+            setPadding(0, 8, 0, 32)
+            // Highlight the source type
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         
-        // Close button
+        // Close button - dynamic colors
         content.addView(android.widget.Button(applicationContext).apply {
             text = "Close and return to calm"
             setTextColor(android.graphics.Color.parseColor("#E0F2F1"))
-            textSize = 16f
+            textSize = 15f
             isAllCaps = false
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                150
+                120
             )
             
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.parseColor("#CC004D40"))
+                setColor(android.graphics.Color.parseColor("${primaryColor}CC")) // Add alpha for transparency
                 cornerRadius = 100f
                 setStroke(2, android.graphics.Color.parseColor("#1AFFFFFF"))
             }
             
             setOnClickListener {
+                // User chose to close the app - record this as a successful intervention
+                recordInteraction(closedApp = true)
+                
                 val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -304,11 +498,15 @@ class OverlayService : Service() {
         content.addView(android.widget.TextView(applicationContext).apply {
             text = "Continue anyway"
             setTextColor(android.graphics.Color.parseColor("#66FFFFFF"))
-            textSize = 14f
+            textSize = 13f
             gravity = Gravity.CENTER
             isClickable = true
-            setPadding(32, 16, 32, 16)
-            setOnClickListener { dismiss() }
+            setPadding(24, 12, 24, 12)
+            setOnClickListener {
+                // User chose to continue - record this
+                recordInteraction(closedApp = false)
+                dismiss()
+            }
         })
         
         container.addView(content)

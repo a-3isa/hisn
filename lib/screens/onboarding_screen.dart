@@ -9,6 +9,10 @@ import '../utils/constants.dart';
 import '../utils/themes.dart';
 import '../services/app_monitor_service.dart';
 import '../services/analytics_service.dart';
+import '../services/prayer_service.dart';
+import '../services/prayer_service_helper.dart';
+import '../services/storage_service.dart';
+import '../models/prayer_time_settings.dart';
 import 'app_selection_screen.dart';
 
 /// OnboardingScreen shows a 4-page introduction to the app.
@@ -305,6 +309,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onTap: () async {
                 final status = await Permission.notification.request();
                 print('Notification permission status: $status');
+              },
+            ),
+            const SizedBox(height: 10),
+            _buildPermissionButton(
+              icon: Icons.location_on_rounded,
+              label: l10n.permissionLocation,
+              subtitle: l10n.permissionLocationSubtitle,
+              onTap: () async {
+                // Request location permission
+                final status = await Permission.location.request();
+                print('Location permission status: $status');
+
+                // If granted, automatically fetch location and save prayer settings
+                if (status.isGranted) {
+                  try {
+                    final location =
+                        await PrayerServiceHelper.getCurrentLocation();
+                    if (location != null) {
+                      // Save prayer settings with user's location
+                      final settings = PrayerTimeSettings(
+                        latitude: location['latitude']!,
+                        longitude: location['longitude']!,
+                        enabled: true,
+                      );
+                      await StorageService.savePrayerSettings(settings);
+
+                      // Calculate and sync prayer times to native
+                      final prayerService = PrayerService();
+                      await prayerService.syncPrayerTimesToNative();
+
+                      print(
+                        'Prayer settings saved with location: ${location['latitude']}, ${location['longitude']}',
+                      );
+                    }
+                  } catch (e) {
+                    print('Error fetching location: $e');
+                  }
+                }
               },
             ),
           ],

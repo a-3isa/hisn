@@ -21,5 +21,7 @@
   "permissionUsage": "٢. صلاحية الاستخدام",
   "permissionUsageSubtitle": "اكتشاف فتح التطبيقات",
   "permissionNotification": "٣. الإشعارات",
-  "permissionNotificationSubtitle": "الحفاظ على الحماية نشطة"
+  "permissionNotificationSubtitle": "الحفاظ على الحماية نشطة",
+  "permissionLocation": "٤. الموقع",
+  "permissionLocationSubtitle": "لحساب أوقات الصلاة بدقة"
 }

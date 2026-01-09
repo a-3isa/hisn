@@ -6,7 +6,7 @@ import 'package:hive/hive.dart';
 part 'content_item.g.dart';
 
 /// Enum representing the type of Islamic content
-enum ContentType { quran, hadith, wisdom, supplication }
+enum ContentType { quran, supplication }
 
 /// Enum representing the tone/mood of the content
 enum ContentTone { motivational, reflective, warning, grateful, peaceful }
@@ -142,14 +142,10 @@ class ContentItem extends HiveObject {
     switch (type.toLowerCase()) {
       case 'quran':
         return ContentType.quran;
-      case 'hadith':
-        return ContentType.hadith;
-      case 'wisdom':
-        return ContentType.wisdom;
       case 'supplication':
         return ContentType.supplication;
       default:
-        return ContentType.wisdom;
+        return ContentType.quran;
     }
   }
 

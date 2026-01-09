@@ -39,6 +39,11 @@ android {
     }
 }
 
+dependencies {
+    // Google Play Services for Location
+    implementation("com.google.android.gms:play-services-location:21.0.1")
+}
+
 flutter {
     source = "../.."
 }

@@ -2,6 +2,7 @@
 // Main dashboard screen showing stats, protected apps, and quick actions
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:device_apps/device_apps.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -25,7 +26,11 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  static const MethodChannel _statsChannel = MethodChannel(
+    'com.hesn.app/stats',
+  );
+
   late UserStatistics _stats;
   late List<BlockedApp> _blockedApps;
   bool _isLoading = true;
@@ -33,15 +38,46 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _setupStatsListener();
     _loadData();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // Reload data when app returns to foreground (after user dismissed overlay)
+    if (state == AppLifecycleState.resumed) {
+      _loadData();
+    }
+  }
+
+  /// Set up method channel listener for statistics updates from native code
+  void _setupStatsListener() {
+    _statsChannel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onStatsUpdated') {
+        // Native code has updated stats (e.g., user interacted with overlay)
+        // Reload the data to reflect changes
+        _loadData();
+      }
+    });
+  }
+
   Future<void> _loadData() async {
+    if (!mounted) return;
+
     setState(() => _isLoading = true);
 
     _stats = StorageService.loadStatistics();
     _blockedApps = StorageService.loadBlockedApps();
 
+    if (!mounted) return;
     setState(() => _isLoading = false);
   }
 
@@ -278,30 +314,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          // Encouragement
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppConstants.primaryGreen.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                const Text('💪', style: TextStyle(fontSize: 20)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _stats.encouragementMessage,
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      color: AppConstants.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // // Encouragement
+          // Container(
+          //   padding: const EdgeInsets.all(12),
+          //   decoration: BoxDecoration(
+          //     color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+          //     borderRadius: BorderRadius.circular(12),
+          //   ),
+          //   child: Row(
+          //     children: [
+          //       const Text('💪', style: TextStyle(fontSize: 20)),
+          //       const SizedBox(width: 12),
+          //       Expanded(
+          //         child: Text(
+          //           _stats.encouragementMessage,
+          //           style: const TextStyle(
+          //             fontFamily: 'Inter',
+          //             fontSize: 13,
+          //             color: AppConstants.textPrimary,
+          //           ),
+          //         ),
+          //       ),
+          //     ],
+          //   ),
+          // ),
         ],
       ),
     );

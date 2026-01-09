@@ -230,7 +230,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
   ContentItem _createFallbackContent() {
     return ContentItem(
       id: 'fallback',
-      type: 'wisdom',
+      type: 'quran',
       category: 'general',
       arabic: 'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
       english: 'In the name of Allah, the Most Gracious, the Most Merciful',

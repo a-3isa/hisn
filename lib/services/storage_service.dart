@@ -10,6 +10,8 @@ import '../models/app_settings.dart';
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
 import '../models/content_item.dart';
+import '../models/prayer_time_settings.dart';
+import '../models/prayer_record.dart';
 import '../utils/constants.dart';
 
 /// StorageService handles all local data persistence for the app.
@@ -440,6 +442,176 @@ class StorageService {
       if (kDebugMode)
         print('[StorageService] Error loading recently shown IDs: $e');
       return [];
+    }
+  }
+
+  // ================== Prayer Settings ==================
+
+  /// Save prayer time settings to storage
+  static Future<void> savePrayerSettings(PrayerTimeSettings settings) async {
+    _ensureInitialized();
+    try {
+      final jsonString = settings.toJsonString();
+      await _settingsBox!.put('prayer_settings', jsonString);
+      if (kDebugMode) print('[StorageService] Prayer settings saved');
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error saving prayer settings: $e');
+      rethrow;
+    }
+  }
+
+  /// Load prayer settings from storage
+  ///
+  /// Returns default settings if none are saved.
+  static PrayerTimeSettings loadPrayerSettings() {
+    _ensureInitialized();
+    try {
+      final jsonString = _settingsBox!.get('prayer_settings') as String?;
+      if (jsonString == null || jsonString.isEmpty) {
+        if (kDebugMode)
+          print(
+            '[StorageService] No saved prayer settings, returning defaults',
+          );
+        return PrayerTimeSettings.defaults();
+      }
+      return PrayerTimeSettings.fromJsonString(jsonString);
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error loading prayer settings: $e');
+      return PrayerTimeSettings.defaults();
+    }
+  }
+
+  // ================== Prayer Records ==================
+
+  /// Save a prayer record to storage
+  static Future<void> savePrayerRecord(PrayerRecord record) async {
+    _ensureInitialized();
+    try {
+      final key = 'prayer_record_${record.key}';
+      final jsonString = record.toJsonString();
+      await _settingsBox!.put(key, jsonString);
+      if (kDebugMode)
+        print(
+          '[StorageService] Prayer record saved: ${record.prayerName.displayName}',
+        );
+    } catch (e) {
+      if (kDebugMode) print('[StorageService] Error saving prayer record: $e');
+      rethrow;
+    }
+  }
+
+  /// Load a specific prayer record by key
+  static PrayerRecord? loadPrayerRecord(String recordKey) {
+    _ensureInitialized();
+    try {
+      final key = 'prayer_record_$recordKey';
+      final jsonString = _settingsBox!.get(key) as String?;
+      if (jsonString == null || jsonString.isEmpty) {
+        return null;
+      }
+      return PrayerRecord.fromJsonString(jsonString);
+    } catch (e) {
+      if (kDebugMode) print('[StorageService] Error loading prayer record: $e');
+      return null;
+    }
+  }
+
+  /// Load prayer records for a date range
+  ///
+  /// Returns all records if no date range specified.
+  static List<PrayerRecord> loadPrayerRecords({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    _ensureInitialized();
+    try {
+      final records = <PrayerRecord>[];
+
+      // Get all keys that start with 'prayer_record_'
+      for (final key in _settingsBox!.keys) {
+        if (key.toString().startsWith('prayer_record_')) {
+          final jsonString = _settingsBox!.get(key) as String?;
+          if (jsonString != null && jsonString.isNotEmpty) {
+            try {
+              final record = PrayerRecord.fromJsonString(jsonString);
+
+              // Filter by date range if specified
+              if (startDate != null && record.date.isBefore(startDate)) {
+                continue;
+              }
+              if (endDate != null && record.date.isAfter(endDate)) {
+                continue;
+              }
+
+              records.add(record);
+            } catch (e) {
+              if (kDebugMode)
+                print('[StorageService] Error parsing prayer record: $e');
+            }
+          }
+        }
+      }
+
+      if (kDebugMode)
+        print('[StorageService] Loaded ${records.length} prayer records');
+      return records;
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error loading prayer records: $e');
+      return [];
+    }
+  }
+
+  // ================== Prayer Times for Native Code ==================
+
+  /// Save prayer times to SharedPreferences for native Kotlin code
+  ///
+  /// Native code will read these to schedule alarms
+  static Future<void> savePrayerTimesForNative(
+    Map<String, int> prayerTimes,
+  ) async {
+    _ensureInitialized();
+    try {
+      // Save each prayer time as milliseconds since epoch
+      await _nativePrefs!.setInt('prayer_time_fajr', prayerTimes['fajr'] ?? 0);
+      await _nativePrefs!.setInt(
+        'prayer_time_dhuhr',
+        prayerTimes['dhuhr'] ?? 0,
+      );
+      await _nativePrefs!.setInt('prayer_time_asr', prayerTimes['asr'] ?? 0);
+      await _nativePrefs!.setInt(
+        'prayer_time_maghrib',
+        prayerTimes['maghrib'] ?? 0,
+      );
+      await _nativePrefs!.setInt('prayer_time_isha', prayerTimes['isha'] ?? 0);
+
+      if (kDebugMode)
+        print(
+          '[StorageService] Prayer times saved to SharedPreferences for native code',
+        );
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error saving prayer times for native: $e');
+    }
+  }
+
+  /// Mark a prayer as completed in SharedPreferences (for native code to read)
+  static Future<void> markPrayerCompletedForNative(String prayerName) async {
+    _ensureInitialized();
+    try {
+      final today = DateTime.now().toIso8601String().split('T')[0];
+      final key = 'prayer_completed_${today}_$prayerName';
+      await _nativePrefs!.setBool(key, true);
+
+      if (kDebugMode)
+        print(
+          '[StorageService] Prayer marked as completed in native storage: $prayerName',
+        );
+    } catch (e) {
+      if (kDebugMode)
+        print('[StorageService] Error marking prayer completed for native: $e');
     }
   }
 

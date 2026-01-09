@@ -76,4 +76,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get permissionNotificationSubtitle => 'الحفاظ على الحماية نشطة';
+
+  @override
+  String get permissionLocation => '٤. الموقع';
+
+  @override
+  String get permissionLocationSubtitle => 'لحساب أوقات الصلاة بدقة';
 }

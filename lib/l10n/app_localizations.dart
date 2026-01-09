@@ -229,6 +229,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep protection active'**
   String get permissionNotificationSubtitle;
+
+  /// No description provided for @permissionLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'4. Location'**
+  String get permissionLocation;
+
+  /// No description provided for @permissionLocationSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculate accurate prayer times'**
+  String get permissionLocationSubtitle;
 }
 
 class _AppLocalizationsDelegate

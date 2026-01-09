@@ -15,11 +15,14 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == "android.intent.action.QUICKBOOT_POWERON") {
-            Log.d(TAG, "Device booted, starting Hesn service...")
+            Log.d(TAG, "Device booted, starting services...")
             
             // Start the foreground monitoring service
-            val serviceIntent = Intent(context, HesnMonitorService::class.java)
-            context.startForegroundService(serviceIntent)
+            val hesnIntent = Intent(context, HesnMonitorService::class.java)
+            context.startForegroundService(hesnIntent)
+            
+            // Start the prayer scheduler service
+            PrayerSchedulerService.start(context)
         }
     }
 }

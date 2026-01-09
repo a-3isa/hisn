@@ -21,5 +21,7 @@
   "permissionUsage": "2. Usage Access",
   "permissionUsageSubtitle": "Detect when apps open",
   "permissionNotification": "3. Notifications",
-  "permissionNotificationSubtitle": "Keep protection active"
+  "permissionNotificationSubtitle": "Keep protection active",
+  "permissionLocation": "4. Location",
+  "permissionLocationSubtitle": "Calculate accurate prayer times"
 }

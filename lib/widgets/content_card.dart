@@ -96,14 +96,6 @@ class ContentCard extends StatelessWidget {
         badgeColor = AppConstants.primaryGreen;
         label = 'QURAN';
         break;
-      case 'hadith':
-        badgeColor = AppConstants.secondaryGold;
-        label = 'HADITH';
-        break;
-      case 'wisdom':
-        badgeColor = AppConstants.backgroundMid;
-        label = 'WISDOM';
-        break;
       default:
         badgeColor = AppConstants.textSecondary;
         label = content.type.toUpperCase();

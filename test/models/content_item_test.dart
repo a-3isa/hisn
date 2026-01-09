@@ -59,10 +59,10 @@ void main() {
     test('Should handle null optional fields gracefully', () {
       final item = ContentItem(
         id: 'test_3',
-        type: 'wisdom',
+        type: 'quran',
         category: 'night_peace',
         english: 'Test quote',
-        reference: 'Marcus Aurelius',
+        reference: 'Quran 1:1',
         length: 'short',
         tone: 'reflective',
       );
@@ -75,13 +75,13 @@ void main() {
     test('Should create ContentItem with all optional fields', () {
       final item = ContentItem(
         id: 'test_4',
-        type: 'hadith',
+        type: 'quran',
         category: 'afternoon_perseverance',
         arabic: 'Arabic text',
         transliteration: 'Transliteration',
         english: 'English translation',
-        reference: 'Bukhari 1',
-        source: 'Sahih Bukhari',
+        reference: 'Quran 2:255',
+        source: 'Quran',
         length: 'medium',
         tone: 'motivational',
       );
@@ -104,38 +104,27 @@ void main() {
         tone: 'peaceful',
       );
 
-      final hadith = ContentItem(
-        id: 'h1',
-        type: 'hadith',
+      final supplication = ContentItem(
+        id: 's1',
+        type: 'supplication',
         category: 'morning',
         english: 'Test',
-        reference: 'Bukhari 1',
-        length: 'short',
-        tone: 'peaceful',
-      );
-
-      final wisdom = ContentItem(
-        id: 'w1',
-        type: 'wisdom',
-        category: 'morning',
-        english: 'Test',
-        reference: 'Seneca',
+        reference: 'Hisnul Muslim',
         length: 'short',
         tone: 'peaceful',
       );
 
       expect(quran.type, 'quran');
-      expect(hadith.type, 'hadith');
-      expect(wisdom.type, 'wisdom');
+      expect(supplication.type, 'supplication');
     });
 
     test('Should provide default values for missing JSON fields', () {
       final json = {
         'id': 'test_5',
-        'type': 'wisdom',
+        'type': 'quran',
         'category': 'evening_gratitude',
-        'english': 'A wise quote',
-        'reference': 'Unknown',
+        'english': 'A Quranic verse',
+        'reference': 'Quran 1:1',
       };
 
       final item = ContentItem.fromJson(json);

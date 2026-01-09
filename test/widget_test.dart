@@ -38,10 +38,8 @@ void main() {
     });
 
     test('All content types are defined', () {
-      expect(AppConstants.allContentTypes.length, equals(3));
+      expect(AppConstants.allContentTypes.length, equals(1));
       expect(AppConstants.allContentTypes, contains('quran'));
-      expect(AppConstants.allContentTypes, contains('hadith'));
-      expect(AppConstants.allContentTypes, contains('wisdom'));
     });
 
     test('Praise messages are available', () {

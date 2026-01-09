@@ -285,12 +285,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final quranCount = _stats.contentViewed.entries
         .where((e) => e.key.startsWith('q'))
         .fold<int>(0, (sum, e) => sum + e.value);
-    final hadithCount = _stats.contentViewed.entries
-        .where((e) => e.key.startsWith('h'))
-        .fold<int>(0, (sum, e) => sum + e.value);
-    final wisdomCount = _stats.contentViewed.entries
-        .where((e) => e.key.startsWith('w'))
-        .fold<int>(0, (sum, e) => sum + e.value);
     final supplicationCount = _stats.contentViewed.entries
         .where((e) => e.key.startsWith('s'))
         .fold<int>(0, (sum, e) => sum + e.value);
@@ -299,9 +293,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         _buildContentType('📖 Quran', quranCount),
-        _buildContentType('📿 Hadith', hadithCount),
-        _buildContentType('💭 Wisdom', wisdomCount),
-        _buildContentType('🤲 Duo', supplicationCount),
+        _buildContentType('🤲 Dua', supplicationCount),
       ],
     );
   }
@@ -549,7 +541,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 12),
           _buildInsightItem(
             '📚',
-            '${_stats.uniqueContentViewed} unique pieces of wisdom',
+            '${_stats.uniqueContentViewed} unique pieces of content',
             'You\'re building a treasury of knowledge.',
           ),
         ],

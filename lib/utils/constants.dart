@@ -111,27 +111,17 @@ class AppConstants {
   // ========== Content Types ==========
 
   static const String contentTypeQuran = 'quran';
-  static const String contentTypeHadith = 'hadith';
-  static const String contentTypeWisdom = 'wisdom';
 
-  static const List<String> allContentTypes = [
-    contentTypeQuran,
-    contentTypeHadith,
-    contentTypeWisdom,
-  ];
+  static const List<String> allContentTypes = [contentTypeQuran];
 
   /// Content type display names
   static const Map<String, String> contentTypeNames = {
     contentTypeQuran: 'Quran',
-    contentTypeHadith: 'Hadith',
-    contentTypeWisdom: 'Wisdom',
   };
 
   /// Content type icons
   static const Map<String, IconData> contentTypeIcons = {
     contentTypeQuran: Icons.menu_book_rounded,
-    contentTypeHadith: Icons.format_quote_rounded,
-    contentTypeWisdom: Icons.lightbulb_outline_rounded,
   };
 
   // ========== Praise Messages ==========

@@ -112,20 +112,6 @@ class ContentInitializer {
           '[ContentInitializer] Loaded ${quranContent.length} Quran verses',
         );
 
-      // Load Hadiths from bundled JSON
-      final hadithContent = await _loadHadithsFromJson();
-      allContent.addAll(hadithContent);
-      if (kDebugMode)
-        print('[ContentInitializer] Loaded ${hadithContent.length} Hadiths');
-
-      // Load Wisdom from bundled JSON
-      final wisdomContent = await _loadWisdomFromJson();
-      allContent.addAll(wisdomContent);
-      if (kDebugMode)
-        print(
-          '[ContentInitializer] Loaded ${wisdomContent.length} Wisdom quotes',
-        );
-
       // Load Supplications from bundled JSON
       final supplicationContent = await _loadSupplicationsFromJson();
       allContent.addAll(supplicationContent);
@@ -206,64 +192,6 @@ class ContentInitializer {
     }
   }
 
-  /// Load Hadiths from bundled JSON file.
-  Future<List<ContentItem>> _loadHadithsFromJson() async {
-    try {
-      final jsonString = await rootBundle.loadString(
-        'assets/content/hadiths.json',
-      );
-      final List<dynamic> hadiths = jsonDecode(jsonString);
-
-      return hadiths.map((hadith) {
-        final h = hadith as Map<String, dynamic>;
-        return ContentItem(
-          id: h['id'] as String,
-          type: 'hadith',
-          category: h['category'] as String,
-          arabic: h['arabic'] as String?,
-          english: h['english'] as String,
-          reference: h['reference'] as String,
-          source: h['source'] as String,
-          length: _determineLength(h['english'] as String),
-          tone: h['tone'] as String,
-        );
-      }).toList();
-    } catch (e) {
-      if (kDebugMode)
-        print('[ContentInitializer] Error loading Hadiths JSON: $e');
-      return [];
-    }
-  }
-
-  /// Load Wisdom quotes from bundled JSON file.
-  Future<List<ContentItem>> _loadWisdomFromJson() async {
-    try {
-      final jsonString = await rootBundle.loadString(
-        'assets/content/wisdom.json',
-      );
-      final List<dynamic> wisdom = jsonDecode(jsonString);
-
-      return wisdom.map((quote) {
-        final w = quote as Map<String, dynamic>;
-        return ContentItem(
-          id: w['id'] as String,
-          type: 'wisdom',
-          category: w['category'] as String,
-          arabic: w['arabic'] as String?,
-          english: w['english'] as String,
-          reference: w['reference'] as String,
-          source: w['source'] as String?,
-          length: _determineLength(w['english'] as String),
-          tone: w['tone'] as String,
-        );
-      }).toList();
-    } catch (e) {
-      if (kDebugMode)
-        print('[ContentInitializer] Error loading Wisdom JSON: $e');
-      return [];
-    }
-  }
-
   /// Load Supplications from bundled hisnulmuslim.json file.
   /// The file is structured as a dictionary with Arabic category titles as keys.
   Future<List<ContentItem>> _loadSupplicationsFromJson() async {
@@ -337,18 +265,6 @@ class ContentInitializer {
         print(
           '[ContentInitializer] Fetched ${quranVerses.length} Quran verses',
         );
-
-      // Fetch wisdom quotes from API
-      if (kDebugMode)
-        print('[ContentInitializer] Fetching wisdom quotes from API...');
-      final wisdom = await _apiService.fetchWisdomQuotes(count: 30);
-      allContent.addAll(wisdom);
-      if (kDebugMode)
-        print('[ContentInitializer] Fetched ${wisdom.length} wisdom quotes');
-
-      // Also load bundled hadiths (API not used for hadiths)
-      final hadiths = await _loadHadithsFromJson();
-      allContent.addAll(hadiths);
     } catch (e) {
       if (kDebugMode)
         print('[ContentInitializer] Error fetching from APIs: $e');

@@ -28,7 +28,15 @@
     <!-- 7. Notifications - Required for Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     
-    <!-- 7. Internet for content APIs -->
+    <!-- 8. Location - For prayer time calculations -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    
+    <!-- 9. Schedule exact alarms - For precise prayer time notifications -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    
+    <!-- 10. Internet for content APIs -->
     <uses-permission android:name="android.permission.INTERNET" />
     
     <application
@@ -91,6 +99,19 @@
             android:enabled="true"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Prayer Overlay Service -->
+        <service
+            android:name=".PrayerOverlayService"
+            android:exported="false"
+            android:enabled="true"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Prayer Scheduler Service -->
+        <service
+            android:name=".PrayerSchedulerService"
+            android:exported="false"
+            android:enabled="true"
+            android:foregroundServiceType="dataSync" />
         
         <!-- Foreground Service for reliable background monitoring -->
         <service
@@ -108,6 +129,12 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        
+        <!-- Prayer Alarm Receiver -->
+        <receiver
+            android:name=".PrayerAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
         
     </application>
     

@@ -77,4 +77,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionNotificationSubtitle => 'Keep protection active';
+
+  @override
+  String get permissionLocation => '4. Location';
+
+  @override
+  String get permissionLocationSubtitle => 'Calculate accurate prayer times';
 }
