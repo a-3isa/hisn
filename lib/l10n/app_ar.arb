@@ -23,5 +23,15 @@
   "permissionNotification": "٣. الإشعارات",
   "permissionNotificationSubtitle": "الحفاظ على الحماية نشطة",
   "permissionLocation": "٤. الموقع",
-  "permissionLocationSubtitle": "لحساب أوقات الصلاة بدقة"
+  "permissionLocationSubtitle": "لحساب أوقات الصلاة بدقة",
+  "adhkar": "الأذكار",
+  "dailyTasks": "المهام اليومية",
+  "morningAdhkar": "أذكار الصباح",
+  "eveningAdhkar": "أذكار المساء",
+  "afterPrayer": "أذكار بعد الصلاة",
+  "beforeSleep": "أذكار النوم",
+  "counter": "العداد",
+  "tasksCompleted": "المهام المكتملة",
+  "resetCounters": "إعادة تعيين العداد",
+  "quickActions": "الأفعال السريعة"
 }

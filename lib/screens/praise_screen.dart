@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../utils/constants.dart';
-import '../utils/themes.dart';
+import '../utils/locale_helper.dart';
 import 'home_screen.dart';
 
 /// PraiseScreen rewards users for closing distracting apps.
@@ -25,7 +25,7 @@ class _PraiseScreenState extends State<PraiseScreen>
   late Animation<double> _fadeAnimation;
   Timer? _countdownTimer;
   int _countdown = 3;
-  String _praiseMessage = '';
+  Map<String, String> _praiseMessage = {};
   List<Map<String, dynamic>> _activities = [];
   final Random _random = Random();
 
@@ -141,9 +141,11 @@ class _PraiseScreenState extends State<PraiseScreen>
 
                     // Praise message
                     Text(
-                      _praiseMessage,
-                      style: const TextStyle(
-                        fontFamily: 'Inter',
+                      LocaleHelper.isArabic
+                          ? (_praiseMessage['ar'] ?? '')
+                          : (_praiseMessage['en'] ?? ''),
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -153,25 +155,19 @@ class _PraiseScreenState extends State<PraiseScreen>
                     ),
                     const SizedBox(height: 12),
 
-                    // Arabic blessing
                     Text(
-                      'بارك الله فيك',
-                      style: AppThemes.arabicMedium.copyWith(
-                        color: AppConstants.secondaryGold,
-                        fontSize: 22,
-                      ),
-                      textDirection: TextDirection.rtl,
-                    ),
-                    const SizedBox(height: 8),
-
-                    Text(
-                      'May Allah bless your discipline',
+                      LocaleHelper.isArabic
+                          ? 'بارك الله فيك، زادك الله ثباتاً'
+                          : 'May Allah bless your discipline',
                       style: TextStyle(
-                        fontFamily: 'Inter',
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: 16,
                         color: Colors.white.withValues(alpha: 0.7),
                       ),
                       textAlign: TextAlign.center,
+                      textDirection: LocaleHelper.isArabic
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                     ),
                     const SizedBox(height: 32),
 
@@ -199,21 +195,32 @@ class _PraiseScreenState extends State<PraiseScreen>
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'Instead, you could:',
+                          Text(
+                            LocaleHelper.isArabic
+                                ? 'بدلاً من ذلك، يمكنك:'
+                                : 'Instead, you could:',
                             style: TextStyle(
-                              fontFamily: 'Inter',
+                              fontFamily: LocaleHelper.isArabic
+                                  ? 'Amiri'
+                                  : 'Inter',
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
                             ),
+                            textDirection: LocaleHelper.isArabic
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
                           ),
                           const SizedBox(height: 16),
                           ..._activities.map(
                             (activity) => _buildActivityRow(
                               activity['icon'] as String,
-                              activity['title'] as String,
-                              activity['duration'] as String,
+                              LocaleHelper.isArabic
+                                  ? (activity['titleAr'] as String)
+                                  : (activity['title'] as String),
+                              LocaleHelper.isArabic
+                                  ? (activity['durationAr'] as String)
+                                  : (activity['duration'] as String),
                             ),
                           ),
                         ],
@@ -223,12 +230,17 @@ class _PraiseScreenState extends State<PraiseScreen>
 
                     // Countdown
                     Text(
-                      'Returning home in $_countdown...',
+                      LocaleHelper.isArabic
+                          ? 'العودة للرئيسية خلال $_countdown...'
+                          : 'Returning home in $_countdown...',
                       style: TextStyle(
-                        fontFamily: 'Inter',
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: 13,
                         color: Colors.white.withValues(alpha: 0.5),
                       ),
+                      textDirection: LocaleHelper.isArabic
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                     ),
                     const SizedBox(height: 16),
 
@@ -236,9 +248,11 @@ class _PraiseScreenState extends State<PraiseScreen>
                     TextButton(
                       onPressed: _navigateToHome,
                       child: Text(
-                        'Go to Home Now',
+                        LocaleHelper.isArabic
+                            ? 'الذهاب للرئيسية الآن'
+                            : 'Go to Home Now',
                         style: TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                           color: Colors.white.withValues(alpha: 0.7),
                         ),
                       ),
@@ -263,8 +277,8 @@ class _PraiseScreenState extends State<PraiseScreen>
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontFamily: 'Inter',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 15,
                 color: Colors.white,
               ),

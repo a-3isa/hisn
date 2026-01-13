@@ -13,10 +13,15 @@ import '../utils/themes.dart';
 import '../services/services.dart';
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
-import '../widgets/content_card.dart';
+import '../widgets/prayer_times_widget.dart';
+import '../utils/locale_helper.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'statistics_screen.dart';
+import 'adhkar_screen.dart';
+import 'daily_tasks_screen.dart';
+import 'quran_screen.dart';
+import 'qibla_screen.dart';
 
 /// HomeScreen is the main dashboard of the app.
 class HomeScreen extends StatefulWidget {
@@ -31,9 +36,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     'com.hesn.app/stats',
   );
 
-  late UserStatistics _stats;
-  late List<BlockedApp> _blockedApps;
+  // ignore: unused_field
+  UserStatistics _stats = UserStatistics.initial();
+  List<BlockedApp> _blockedApps = [];
+  // ignore: unused_field
+  // ignore: unused_field
   bool _isLoading = true;
+
+  // Cache for app icons to prevent repeated fetching
+  final Map<String, ApplicationWithIcon> _appIconCache = {};
 
   @override
   void initState() {
@@ -72,13 +83,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadData() async {
     if (!mounted) return;
 
-    setState(() => _isLoading = true);
-
-    _stats = StorageService.loadStatistics();
-    _blockedApps = StorageService.loadBlockedApps();
+    final stats = await StorageService.loadStatisticsAsync();
+    final blockedApps = StorageService.loadBlockedApps();
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
+
+    setState(() {
+      _stats = stats;
+      _blockedApps = blockedApps;
+      _isLoading = false;
+    });
+
+    // Load icons in background
+    _preloadAppIcons(blockedApps);
+  }
+
+  Future<void> _preloadAppIcons(List<BlockedApp> apps) async {
+    for (final app in apps) {
+      if (_appIconCache.containsKey(app.packageName)) continue;
+
+      try {
+        final application = await DeviceApps.getApp(app.packageName, true);
+        if (application is ApplicationWithIcon) {
+          if (mounted) {
+            setState(() {
+              _appIconCache[app.packageName] = application;
+            });
+          }
+        }
+      } catch (e) {
+        // Ignore errors for specific apps
+      }
+    }
   }
 
   @override
@@ -86,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: AppConstants.backgroundDark,
       appBar: _buildAppBar(),
-      body: _isLoading ? _buildLoadingState() : _buildBody(),
+      body: _buildBody(),
     );
   }
 
@@ -94,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return AppBar(
       backgroundColor: AppConstants.backgroundDark,
       elevation: 0,
+      automaticallyImplyLeading: false,
       title: Row(
         children: [
           Container(
@@ -112,34 +149,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'HESN',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
+              // const Text(
+              //   'HISN',
+              //   style: TextStyle(
+              //     fontFamily: 'Inter',
+              //     fontSize: 20,
+              //     fontWeight: FontWeight.w700,
+              //     letterSpacing: 2,
+              //     color: AppConstants.textPrimary,
+              //   ),
+              // ),
               Text(
-                TimingService().getTimeLabel(),
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11,
-                  color: AppConstants.textSecondary,
-                ),
+                LocaleHelper.isArabic
+                    ? TimingService().getGreeting()
+                    : TimingService().getGreetingEn(),
+                style: LocaleHelper.isArabic
+                    ? AppThemes.arabicSmall.copyWith(
+                        color: AppConstants.secondaryGold,
+                      )
+                    : const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppConstants.secondaryGold,
+                      ),
+                textDirection: LocaleHelper.isArabic
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
               ),
+              // Text(
+              //   TimingService().getTimeLabel(),
+              //   style: const TextStyle(
+              //     fontFamily: 'Inter',
+              //     fontSize: 11,
+              //     color: AppConstants.textSecondary,
+              //   ),
+              // ),
             ],
           ),
         ],
       ),
       actions: [
-        IconButton(
-          icon: const Icon(Icons.bar_chart_rounded),
-          color: AppConstants.primaryGreen,
-          onPressed: () => _navigateTo(const StatisticsScreen()),
-        ),
         IconButton(
           icon: const Icon(Icons.settings_outlined),
           color: AppConstants.textSecondary,
@@ -149,11 +199,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildLoadingState() {
-    return const Center(
-      child: CircularProgressIndicator(color: AppConstants.primaryGreen),
-    );
-  }
+  // Widget _buildLoadingState() {
+  //   return const Center(
+  //     child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+  //   );
+  // }
 
   Widget _buildBody() {
     return RefreshIndicator(
@@ -165,18 +215,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildWelcomeCard(),
+            const PrayerTimesWidget(),
             const SizedBox(height: 20),
-            const _PermissionStatusCard(),
-            const SizedBox(height: 20),
-            _buildStatsCard(),
-            const SizedBox(height: 24),
+            // const SizedBox(height: 10),
+            // const _PermissionStatusCard(),
+            // const SizedBox(height: 5),
             _buildProtectedAppsSection(),
-            const SizedBox(height: 24),
+            const SizedBox(height: 10),
             _buildAddAppsButton(),
-            const SizedBox(height: 24),
-            _buildRecentContentSection(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
+            _buildQuickActionsSection(),
+            // const SizedBox(height: 5),
+            // _buildRecentContentSection(),
+            const SizedBox(height: 20),
             _buildFooterText(),
           ],
         ),
@@ -184,206 +235,129 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildWelcomeCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppConstants.primaryGreen.withValues(alpha: 0.2),
-            AppConstants.backgroundMid.withValues(alpha: 0.1),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppConstants.primaryGreen.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  TimingService().getGreeting(),
-                  style: AppThemes.arabicSmall.copyWith(
-                    color: AppConstants.secondaryGold,
-                  ),
-                  textDirection: TextDirection.rtl,
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Your Spiritual Fortress',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: AppConstants.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _stats.streakMessage,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    color: AppConstants.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppConstants.primaryGreen.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              '🔥 ${_stats.currentStreak}',
-              style: const TextStyle(fontSize: 24),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatsCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: AppThemes.cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                '📊 This Week',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => _navigateTo(const StatisticsScreen()),
-                child: const Text(
-                  'See All',
-                  style: TextStyle(
-                    color: AppConstants.primaryGreen,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Interruptions
-          _buildStatRow(
-            label: 'Interruptions',
-            value: '${_stats.weeklyTotalInterruptions}',
-            progress: _stats.weeklyTotalInterruptions > 0 ? 1.0 : 0.0,
-            color: AppConstants.primaryGreen,
-          ),
-          const SizedBox(height: 12),
-
-          // Close rate
-          _buildStatRow(
-            label: 'Chose to close app',
-            value:
-                '${_stats.weeklyTimesClosedApp} (${_stats.weeklyCloseRateFormatted})',
-            progress: _stats.weeklyCloseRate / 100,
-            color: AppConstants.secondaryGold,
-          ),
-          const SizedBox(height: 12),
-
-          // Content viewed
-          _buildStatRow(
-            label: 'Content viewed',
-            value: '${_stats.weeklyUniqueContentViewed}',
-            progress: _stats.weeklyUniqueContentViewed > 0 ? 0.7 : 0.0,
-            color: AppConstants.backgroundMid,
-          ),
-
-          const SizedBox(height: 16),
-
-          // // Encouragement
-          // Container(
-          //   padding: const EdgeInsets.all(12),
-          //   decoration: BoxDecoration(
-          //     color: AppConstants.primaryGreen.withValues(alpha: 0.1),
-          //     borderRadius: BorderRadius.circular(12),
-          //   ),
-          //   child: Row(
-          //     children: [
-          //       const Text('💪', style: TextStyle(fontSize: 20)),
-          //       const SizedBox(width: 12),
-          //       Expanded(
-          //         child: Text(
-          //           _stats.encouragementMessage,
-          //           style: const TextStyle(
-          //             fontFamily: 'Inter',
-          //             fontSize: 13,
-          //             color: AppConstants.textPrimary,
-          //           ),
-          //         ),
-          //       ),
-          //     ],
-          //   ),
-          // ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatRow({
-    required String label,
-    required String value,
-    required double progress,
-    required Color color,
-  }) {
+  Widget _buildQuickActionsSection() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          LocaleHelper.isArabic ? 'إجراءات سريعة' : 'QUICK ACTIONS',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppConstants.textSecondary,
+            letterSpacing: LocaleHelper.isArabic ? 0 : 1.2,
+          ),
+        ),
+        const SizedBox(height: 15),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 13,
-                color: AppConstants.textSecondary,
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.menu_book_rounded,
+                title: 'Quran',
+                titleAr: 'القرآن',
+                color: AppConstants.success,
+                onTap: () => _navigateTo(const QuranScreen()),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.auto_awesome_rounded,
+                title: 'Adhkar',
+                titleAr: 'الأذكار',
+                color: AppConstants.primaryGreen,
+                onTap: () => _navigateTo(const AdhkarScreen()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.check_circle_outline_rounded,
+                title: 'Daily Tasks',
+                titleAr: 'المهام اليومية',
+                color: AppConstants.secondaryGold,
+                onTap: () => _navigateTo(const DailyTasksScreen()),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.stacked_bar_chart_rounded,
+                title: 'This Week\'s stats',
+                titleAr: 'إحصائيات هذا الأسبوع',
+                color: const Color.fromARGB(255, 102, 55, 212),
+                onTap: () => _navigateTo(const StatisticsScreen()),
+              ),
+            ),
+            // const Expanded(child: SizedBox()), // Placeholder for future card
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.explore_rounded,
+                title: 'Qibla',
+                titleAr: 'القبلة',
+                color: const Color(0xFFE91E63),
+                onTap: () => _navigateTo(const QiblaScreen()),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: SizedBox()), // Spacer for alignment
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickActionCard({
+    required IconData icon,
+    required String title,
+    required String titleAr,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              color.withValues(alpha: 0.15),
+              AppConstants.backgroundMid.withValues(alpha: 0.2),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 30),
+            const SizedBox(height: 12),
             Text(
-              value,
-              style: const TextStyle(
-                fontFamily: 'Inter',
+              LocaleHelper.isArabic ? titleAr : title,
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.bold,
                 color: AppConstants.textPrimary,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: progress.clamp(0, 1),
-            minHeight: 6,
-            backgroundColor: AppConstants.overlayLight,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -391,22 +365,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'PROTECTED APPS',
+        Text(
+          LocaleHelper.isArabic ? 'التطبيقات المحمية' : 'PROTECTED APPS',
           style: TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: AppConstants.textSecondary,
-            letterSpacing: 1.2,
+            letterSpacing: LocaleHelper.isArabic ? 0 : 1.2,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (_blockedApps.isEmpty)
           _buildEmptyAppsState()
         else
           SizedBox(
-            height: 100,
+            height: 90,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: _blockedApps.length,
@@ -439,11 +413,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             size: 40,
           ),
           const SizedBox(width: 16),
-          const Expanded(
+          Expanded(
             child: Text(
-              'No apps protected yet.\nAdd apps to start building your fortress!',
+              LocaleHelper.isArabic
+                  ? 'لا توجد تطبيقات محمية.\nأضف تطبيقات لتبدأ ببناء حصنك!'
+                  : 'No apps protected yet.\nAdd apps to start building your fortress!',
               style: TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 14,
                 color: AppConstants.textSecondary,
               ),
@@ -473,37 +449,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 width: 2,
               ),
             ),
-            child: FutureBuilder<Application?>(
-              future: DeviceApps.getApp(app.packageName, true),
-              builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data is ApplicationWithIcon) {
-                  return ClipRRect(
+            child: _appIconCache.containsKey(app.packageName)
+                ? ClipRRect(
                     borderRadius: BorderRadius.circular(14),
                     child: Image.memory(
-                      (snapshot.data as ApplicationWithIcon).icon,
+                      _appIconCache[app.packageName]!.icon,
                       fit: BoxFit.cover,
                     ),
-                  );
-                }
-                return const Icon(
-                  Icons.apps_rounded,
-                  color: AppConstants.textSecondary,
-                  size: 28,
-                );
-              },
-            ),
+                  )
+                : const Icon(
+                    Icons.apps_rounded,
+                    color: AppConstants.textSecondary,
+                    size: 28,
+                  ),
           ),
           const SizedBox(height: 8),
           Text(
             app.appName,
-            style: const TextStyle(
-              fontFamily: 'Inter',
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 11,
               color: AppConstants.textSecondary,
             ),
             maxLines: 2,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
+            textDirection: LocaleHelper.isArabic
+                ? TextDirection.rtl
+                : TextDirection.ltr,
           ),
         ],
       ),
@@ -516,7 +489,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: ElevatedButton.icon(
         onPressed: () => _navigateTo(const AppSelectionScreen()),
         icon: const Icon(Icons.add),
-        label: const Text('Add More Apps'),
+        label: Text(
+          LocaleHelper.isArabic ? 'إضافة المزيد من التطبيقات' : 'Add More Apps',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+          ),
+        ),
         style: ElevatedButton.styleFrom(
           backgroundColor: AppConstants.primaryGreen,
           foregroundColor: Colors.white,
@@ -526,38 +504,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildRecentContentSection() {
-    final contentManager = ContentManager();
-    final recentContent = contentManager.allContent.take(3).toList();
-
-    if (recentContent.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'LATEST CONTENT',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppConstants.textSecondary,
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 12),
-        ...recentContent.map(
-          (content) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ContentCard(content: content, compact: true),
-          ),
-        ),
-      ],
     );
   }
 
@@ -641,7 +587,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     if (_isChecking || _allPermissionsGranted) return const SizedBox.shrink();
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: AppConstants.backgroundMid.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(16),

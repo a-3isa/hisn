@@ -97,7 +97,6 @@ void main() {
         type: 'quran',
         category: 'morning_motivation',
         arabic: 'بسم الله',
-        english: 'In the name of Allah',
         reference: 'Test 1:1',
         length: 'short',
         tone: 'peaceful',

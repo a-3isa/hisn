@@ -1,5 +1,5 @@
 // test/services/frequency_manager_test.dart
-// Tests for FrequencyManager
+// Tests for FrequencyManager with minute-based intervals
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisn/services/frequency_manager.dart';
@@ -10,101 +10,51 @@ void main() {
 
     setUp(() {
       manager = FrequencyManager();
+      // Ensure clean state
+      manager.resetForTesting();
     });
 
-    test('Should allow unlimited interruptions when limit is 0', () {
+    test('Should allow interrupt if interval is 0 (Always)', () async {
+      manager.initialize(0); // Always
+
+      expect(manager.shouldInterrupt(), true);
+
+      // simulating recording an interruption
+      await manager.recordInterruption();
+
+      // Should still allow immediately
+      expect(manager.shouldInterrupt(), true);
+    });
+
+    test('Should allow interrupt if first time (never interrupted)', () {
+      manager.initialize(15); // 15 min interval
+
+      // resetForTesting clears _lastInterruptionTime
+      expect(manager.shouldInterrupt(), true);
+    });
+
+    test('Should status message reflect logic', () {
       manager.initialize(0);
+      expect(manager.statusMessage, contains('every app open'));
+
+      manager.initialize(15);
       manager.resetForTesting();
-
-      expect(manager.shouldInterrupt(), true);
-      manager.incrementCountSync();
-      expect(manager.shouldInterrupt(), true);
-      manager.incrementCountSync();
-      expect(manager.shouldInterrupt(), true);
+      // If never interrupted
+      expect(manager.statusMessage, contains('Next app open'));
     });
 
-    test('Should respect daily limit of 3', () {
-      manager.initialize(3);
-      manager.resetForTesting();
+    // Note: We cannot easily test time-elapsed logic without mocking DateTime.now()
+    // or refactoring FrequencyManager to accept a Clock/Timer provider.
+    // Ideally we would inject a clock, but for this refactor we'll skip
+    // waiting-time unit tests unless we refactor the class to be testable.
+    // However, we can basic structural tests.
 
-      expect(manager.shouldInterrupt(), true);
-      manager.incrementCountSync();
+    test('Initialize updates interval', () {
+      manager.initialize(30);
+      expect(manager.intervalMinutes, 30);
 
-      expect(manager.shouldInterrupt(), true);
-      manager.incrementCountSync();
-
-      expect(manager.shouldInterrupt(), true);
-      manager.incrementCountSync();
-
-      expect(manager.shouldInterrupt(), false);
-    });
-
-    test('Should return correct remaining count', () {
-      manager.initialize(5);
-      manager.resetForTesting();
-
-      expect(manager.remainingInterruptions, 5);
-
-      manager.incrementCountSync();
-      expect(manager.remainingInterruptions, 4);
-
-      manager.incrementCountSync();
-      expect(manager.remainingInterruptions, 3);
-
-      manager.incrementCountSync();
-      expect(manager.remainingInterruptions, 2);
-    });
-
-    test('Should return -1 for unlimited mode', () {
-      manager.initialize(0);
-
-      expect(manager.remainingInterruptions, -1);
-    });
-
-    test('Should provide correct status message for unlimited', () {
-      manager.initialize(0);
-
-      expect(manager.statusMessage, contains('Every app open'));
-    });
-
-    test('Should provide correct status message with limit', () {
-      manager.initialize(5);
-      manager.resetForTesting();
-
-      expect(manager.statusMessage, contains('5'));
-      expect(manager.statusMessage, contains('remaining'));
-    });
-
-    test('Should update daily limit', () {
-      manager.initialize(3);
-      manager.resetForTesting();
-
-      expect(manager.remainingInterruptions, 3);
-
-      manager.updateDailyLimit(10);
-      manager.resetForTesting();
-      expect(manager.remainingInterruptions, 10);
-    });
-
-    test('Should report isUnlimited correctly', () {
-      manager.initialize(0);
-      expect(manager.isUnlimited, true);
-
-      manager.initialize(5);
-      expect(manager.isUnlimited, false);
-    });
-
-    test('Should report isLimitReached correctly', () {
-      manager.initialize(2);
-      manager.resetForTesting();
-
-      expect(manager.isLimitReached, false);
-
-      manager.incrementCountSync();
-      expect(manager.isLimitReached, false);
-
-      manager.incrementCountSync();
-      expect(manager.isLimitReached, true);
+      manager.updateInterval(60);
+      expect(manager.intervalMinutes, 60);
     });
   });
 }

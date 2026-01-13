@@ -7,59 +7,59 @@ import 'package:shimmer/shimmer.dart';
 import '../utils/constants.dart';
 
 /// LoadingIndicator displays a circular progress indicator with optional message.
-class LoadingIndicator extends StatelessWidget {
-  final String? message;
-  final bool fullScreen;
-  final double size;
+// class LoadingIndicator extends StatelessWidget {
+//   final String? message;
+//   final bool fullScreen;
+//   final double size;
 
-  const LoadingIndicator({
-    super.key,
-    this.message,
-    this.fullScreen = false,
-    this.size = 40,
-  });
+//   const LoadingIndicator({
+//     super.key,
+//     this.message,
+//     this.fullScreen = false,
+//     this.size = 40,
+//   });
 
-  @override
-  Widget build(BuildContext context) {
-    final widget = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: size,
-          height: size,
-          child: CircularProgressIndicator(
-            strokeWidth: 3,
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              AppConstants.primaryGreen,
-            ),
-          ),
-        ),
-        if (message != null) ...[
-          const SizedBox(height: 16),
-          Text(
-            message!,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14,
-              color: AppConstants.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ],
-    );
+//   @override
+//   Widget build(BuildContext context) {
+//     final widget = Column(
+//       mainAxisAlignment: MainAxisAlignment.center,
+//       mainAxisSize: MainAxisSize.min,
+//       children: [
+//         SizedBox(
+//           width: size,
+//           height: size,
+//           child: CircularProgressIndicator(
+//             strokeWidth: 3,
+//             valueColor: const AlwaysStoppedAnimation<Color>(
+//               AppConstants.primaryGreen,
+//             ),
+//           ),
+//         ),
+//         if (message != null) ...[
+//           const SizedBox(height: 16),
+//           Text(
+//             message!,
+//             style: const TextStyle(
+//               fontFamily: 'Inter',
+//               fontSize: 14,
+//               color: AppConstants.textSecondary,
+//             ),
+//             textAlign: TextAlign.center,
+//           ),
+//         ],
+//       ],
+//     );
 
-    if (fullScreen) {
-      return Scaffold(
-        backgroundColor: AppConstants.backgroundDark,
-        body: Center(child: widget),
-      );
-    }
+//     if (fullScreen) {
+//       return Scaffold(
+//         backgroundColor: AppConstants.backgroundDark,
+//         body: Center(child: widget),
+//       );
+//     }
 
-    return Center(child: widget);
-  }
-}
+//     return Center(child: widget);
+//   }
+// }
 
 /// ShimmerLoading provides a shimmer effect for loading placeholders.
 class ShimmerLoading extends StatelessWidget {

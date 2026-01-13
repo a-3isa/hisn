@@ -17,20 +17,22 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   # State Management
-  provider: ^6.1.1
+  # provider: ^6.1.1  <-- Removed
 
   # Local Storage (Hive for Flutter, SharedPreferences for native bridge)
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   shared_preferences: ^2.2.2  # Required for native Kotlin code communication
+  sqflite: ^2.3.0
+  path: ^1.8.3
 
   # App Detection & Overlay (Android-specific)
-  flutter_overlay_window: ^0.5.0
+  # flutter_overlay_window: ^0.5.0 <-- Removed
   device_apps:
     path: ./packages/device_apps
-  app_usage:
-    path: ./packages/app_usage
-  android_intent_plus: ^4.0.3
+  # app_usage:                   <-- Removed
+  #   path: ./packages/app_usage <-- Removed
+  android_intent_plus: ^5.0.0
   permission_handler: ^11.3.0
 
   # Utilities
@@ -38,13 +40,18 @@ dependencies:
   http: ^1.1.2
 
   # UI Components
-  fl_chart: ^0.66.0
+  # fl_chart: ^0.66.0 <-- Removed
   shimmer: ^3.0.0
   adhan: ^2.0.0+1
+  # flutter_svg: ^2.2.3 <-- Removed
+  share_plus: ^10.1.4
+  geolocator: ^14.0.2
+  flutter_compass: ^0.8.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.13.1
   flutter_lints: ^6.0.0
   
   # Hive Code Generation
@@ -56,5 +63,12 @@ flutter:
   generate: true
 
   assets:
-    - assets/content/
     - assets/images/
+    - assets/content/
+    - assets/adhan/
+
+flutter_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/images/app_icon.png"
+  min_sdk_android: 21

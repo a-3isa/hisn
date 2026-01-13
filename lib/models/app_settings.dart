@@ -10,14 +10,18 @@ class AppSettings {
   /// Duration in seconds to display content during interruptions (default: 5)
   final int displayDuration;
 
-  /// Maximum daily interruptions (0 = unlimited)
-  final int dailyInterruptionLimit;
+  /// Interruption interval in minutes (0 = always interrupt)
+  final int interruptionIntervalMinutes;
 
   /// List of enabled content types (e.g., ['quran', 'hadith', 'wisdom'])
   final List<String> contentPreferences;
 
-  /// Language preference: 'ar_en' (both), 'ar' (Arabic only), 'en' (English only)
+  /// Language preference for CONTENT: 'ar_en' (both), 'ar' (Arabic only), 'en' (English only)
   final String language;
+
+  /// UI Language preference: 'ar' (Arabic), 'en' (English), or null (System)
+  /// Default is 'ar' as per user request.
+  final String? appLanguage;
 
   /// Theme preference: 'dark', 'light', 'auto'
   final String theme;
@@ -42,10 +46,11 @@ class AppSettings {
 
   /// Creates AppSettings with the given values or defaults
   const AppSettings({
-    this.displayDuration = 5,
-    this.dailyInterruptionLimit = 0,
+    this.displayDuration = 10,
+    this.interruptionIntervalMinutes = 10, // Default to 10 minutes
     this.contentPreferences = const ['quran'],
     this.language = 'ar_en',
+    this.appLanguage = 'ar', // Default to Arabic for UI
     this.theme = 'dark',
     this.smartTiming = true,
     this.adsEnabled = false,
@@ -58,10 +63,11 @@ class AppSettings {
   /// Creates default settings
   factory AppSettings.defaults() {
     return AppSettings(
-      displayDuration: 5,
-      dailyInterruptionLimit: 0,
+      displayDuration: 10,
+      interruptionIntervalMinutes: 10,
       contentPreferences: const ['quran'],
       language: 'ar_en',
+      appLanguage: 'ar',
       theme: 'dark',
       smartTiming: true,
       adsEnabled: false,
@@ -75,14 +81,17 @@ class AppSettings {
   /// Creates AppSettings from JSON map
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
-      displayDuration: json['displayDuration'] as int? ?? 5,
-      dailyInterruptionLimit: json['dailyInterruptionLimit'] as int? ?? 0,
+      displayDuration: json['displayDuration'] as int? ?? 10,
+      interruptionIntervalMinutes:
+          json['interruptionIntervalMinutes'] as int? ??
+          (json['dailyInterruptionLimit'] != null ? 15 : 10),
       contentPreferences:
           (json['contentPreferences'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           const ['quran'],
       language: json['language'] as String? ?? 'ar_en',
+      appLanguage: json['appLanguage'] as String? ?? 'ar',
       theme: json['theme'] as String? ?? 'dark',
       smartTiming: json['smartTiming'] as bool? ?? true,
       adsEnabled: json['adsEnabled'] as bool? ?? false,
@@ -106,9 +115,10 @@ class AppSettings {
   Map<String, dynamic> toJson() {
     return {
       'displayDuration': displayDuration,
-      'dailyInterruptionLimit': dailyInterruptionLimit,
+      'interruptionIntervalMinutes': interruptionIntervalMinutes,
       'contentPreferences': contentPreferences,
       'language': language,
+      'appLanguage': appLanguage,
       'theme': theme,
       'smartTiming': smartTiming,
       'adsEnabled': adsEnabled,
@@ -125,9 +135,10 @@ class AppSettings {
   /// Creates a copy of this AppSettings with the given fields replaced
   AppSettings copyWith({
     int? displayDuration,
-    int? dailyInterruptionLimit,
+    int? interruptionIntervalMinutes,
     List<String>? contentPreferences,
     String? language,
+    String? appLanguage,
     String? theme,
     bool? smartTiming,
     bool? adsEnabled,
@@ -138,10 +149,11 @@ class AppSettings {
   }) {
     return AppSettings(
       displayDuration: displayDuration ?? this.displayDuration,
-      dailyInterruptionLimit:
-          dailyInterruptionLimit ?? this.dailyInterruptionLimit,
+      interruptionIntervalMinutes:
+          interruptionIntervalMinutes ?? this.interruptionIntervalMinutes,
       contentPreferences: contentPreferences ?? this.contentPreferences,
       language: language ?? this.language,
+      appLanguage: appLanguage ?? this.appLanguage,
       theme: theme ?? this.theme,
       smartTiming: smartTiming ?? this.smartTiming,
       adsEnabled: adsEnabled ?? this.adsEnabled,
@@ -156,16 +168,16 @@ class AppSettings {
   /// Whether Quran content is enabled
   bool get isQuranEnabled => contentPreferences.contains('quran');
 
-  /// Whether to show Arabic text
+  /// Whether to show Arabic text (Content)
   bool get showArabic => language == 'ar_en' || language == 'ar';
 
-  /// Whether to show English text
+  /// Whether to show English text (Content)
   bool get showEnglish => language == 'ar_en' || language == 'en';
 
-  /// Whether unlimited interruptions are enabled
-  bool get isUnlimitedInterruptions => dailyInterruptionLimit == 0;
+  /// Whether to interrupt on every open
+  bool get isAlwaysInterrupt => interruptionIntervalMinutes == 0;
 
-  /// Language display name
+  /// Content Language display name
   String get languageDisplayName {
     switch (language) {
       case 'ar_en':
@@ -176,6 +188,18 @@ class AppSettings {
         return 'English only';
       default:
         return 'Arabic + English';
+    }
+  }
+
+  /// UI Language display name
+  String get appLanguageDisplayName {
+    switch (appLanguage) {
+      case 'ar':
+        return 'Arabic';
+      case 'en':
+        return 'English';
+      default:
+        return 'System';
     }
   }
 
@@ -195,7 +219,7 @@ class AppSettings {
 
   @override
   String toString() {
-    return 'AppSettings(displayDuration: $displayDuration, language: $language, theme: $theme)';
+    return 'AppSettings(displayDuration: $displayDuration, language: $language, appLanguage: $appLanguage, theme: $theme)';
   }
 
   @override
@@ -203,8 +227,11 @@ class AppSettings {
     if (identical(this, other)) return true;
     return other is AppSettings &&
         other.displayDuration == displayDuration &&
-        other.dailyInterruptionLimit == dailyInterruptionLimit &&
+        other.interruptionIntervalMinutes == interruptionIntervalMinutes &&
+        other.contentPreferences.length ==
+            contentPreferences.length && // Simple list check
         other.language == language &&
+        other.appLanguage == appLanguage &&
         other.theme == theme &&
         other.smartTiming == smartTiming &&
         other.adsEnabled == adsEnabled &&
@@ -215,12 +242,14 @@ class AppSettings {
   int get hashCode {
     return Object.hash(
       displayDuration,
-      dailyInterruptionLimit,
+      interruptionIntervalMinutes,
       language,
+      appLanguage,
       theme,
       smartTiming,
       adsEnabled,
       hasDonated,
+      // Leaving out lists/dates for simple hash or adding them if needed
     );
   }
 }

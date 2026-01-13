@@ -339,21 +339,6 @@ class UserStatistics {
     }
   }
 
-  /// Get streak message
-  String get streakMessage {
-    if (currentStreak == 0) {
-      return "Start your streak today!";
-    } else if (currentStreak == 1) {
-      return "Day 1 - Great start!";
-    } else if (currentStreak < 7) {
-      return "$currentStreak day streak! Keep going!";
-    } else if (currentStreak < 30) {
-      return "$currentStreak day streak! Amazing dedication!";
-    } else {
-      return "$currentStreak day streak! You're unstoppable!";
-    }
-  }
-
   // ========== Helper Methods ==========
 
   String _dateToKey(DateTime date) {

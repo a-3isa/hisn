@@ -43,6 +43,7 @@ class PrayerSchedulerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.d(TAG, "onStartCommand called")
         startForeground(NOTIFICATION_ID, createNotification())
         
         // Schedule prayer alarms
@@ -54,38 +55,44 @@ class PrayerSchedulerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun schedulePrayerAlarms() {
-        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         
         // Read prayer times from SharedPreferences (written by Flutter)
-        val fajrTime = prefs.getInt("flutter.prayer_time_fajr", 0)
-        val dhuhrTime = prefs.getInt("flutter.prayer_time_dhuhr", 0)
-        val asrTime = prefs.getInt("flutter.prayer_time_asr", 0)
-        val maghribTime = prefs.getInt("flutter.prayer_time_maghrib", 0)
-        val ishaTime = prefs.getInt("flutter.prayer_time_isha", 0)
+        // Note: Flutter's shared_preferences stores ints as Long on Android
+        val fajrTime = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
+        val dhuhrTime = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
+        val asrTime = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
+        val maghribTime = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+        val ishaTime = prefs.getLong(Constants.PrayerKeys.ISHA, 0L)
         
-        if (fajrTime == 0) {
+        if (fajrTime == 0L) {
             Log.w(TAG, "No prayer times found in SharedPreferences")
             return
         }
         
         // Schedule alarms for each prayer
-        scheduleAlarm("Fajr", fajrTime.toLong())
-        scheduleAlarm("Dhuhr", dhuhrTime.toLong())
-        scheduleAlarm("Asr", asrTime.toLong())
-        scheduleAlarm("Maghrib", maghribTime.toLong())
-        scheduleAlarm("Isha", ishaTime.toLong())
+        scheduleAlarm("Fajr", fajrTime)
+        scheduleAlarm("Dhuhr", dhuhrTime)
+        scheduleAlarm("Asr", asrTime)
+        scheduleAlarm("Maghrib", maghribTime)
+        scheduleAlarm("Isha", ishaTime)
         
         Log.d(TAG, "Prayer alarms scheduled for today")
     }
 
     private fun scheduleAlarm(prayerName: String, timeMillis: Long) {
-        if (timeMillis == 0L) return
+        if (timeMillis == 0L) {
+             Log.d(TAG, "Skipping $prayerName: Time is 0")
+             return
+        }
         
         val now = System.currentTimeMillis()
         
         // Only schedule if time is in the future
         if (timeMillis <= now) {
-            Log.d(TAG, "$prayerName time has already passed today")
+            // Log details about why we are skipping
+            val diff = (now - timeMillis) / 1000 / 60
+            Log.d(TAG, "Skipping $prayerName: Time has passed ($diff mins ago)")
             return
         }
         
@@ -104,22 +111,28 @@ class PrayerSchedulerService : Service() {
         )
         
         // Schedule exact alarm
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                timeMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExact(
-                AlarmManager.RTC_WAKEUP,
-                timeMillis,
-                pendingIntent
-            )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    timeMillis,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setExact(
+                    AlarmManager.RTC_WAKEUP,
+                    timeMillis,
+                    pendingIntent
+                )
+            }
+            
+            val timeFormat = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+            Log.d(TAG, "SUCCESS: $prayerName alarm scheduled for ${timeFormat.format(java.util.Date(timeMillis))}")
+        } catch (e: SecurityException) {
+            Log.e(TAG, "FAILED to schedule $prayerName: Permission denied (SCHEDULE_EXACT_ALARM)", e)
+        } catch (e: Exception) {
+            Log.e(TAG, "FAILED to schedule $prayerName: ${e.message}", e)
         }
-        
-        val timeFormat = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-        Log.d(TAG, "$prayerName alarm scheduled for ${timeFormat.format(java.util.Date(timeMillis))}")
     }
 
     private fun getPrayerRequestCode(prayerName: String): Int {
@@ -168,14 +181,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         Log.d("PrayerAlarmReceiver", "Prayer time reached: $prayerName")
         
         // Check if prayer already completed
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        // Check if prayer already completed
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         val today = java.time.LocalDate.now().toString()
-        val completionKey = "flutter.prayer_completed_${today}_${prayerName.lowercase()}"
+        val completionKey = Constants.PrayerKeys.getCompletedKey(today, prayerName)
         val isCompleted = prefs.getBoolean(completionKey, false)
         
         if (!isCompleted) {
-            // Show prayer overlay
-            PrayerOverlayService.show(context, prayerName, prayerTime)
+            // Start Adhan Service
+            Log.d("PrayerAlarmReceiver", "Prayer time reached ($prayerName), starting Adhan.")
+            AdhanService.start(context, prayerName)
         } else {
             Log.d("PrayerAlarmReceiver", "$prayerName already completed, skipping overlay")
         }

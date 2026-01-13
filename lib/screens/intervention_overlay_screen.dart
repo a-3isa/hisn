@@ -1,13 +1,15 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../services/content_manager.dart';
 import '../services/storage_service.dart';
 import '../services/content_initializer.dart';
 import '../services/content_scheduler.dart';
 import '../services/analytics_service.dart';
 import '../models/content_item.dart';
+import '../utils/constants.dart';
 import '../utils/themes.dart';
+import '../utils/locale_helper.dart';
 
 class InterventionOverlayScreen extends StatefulWidget {
   const InterventionOverlayScreen({super.key});
@@ -17,214 +19,113 @@ class InterventionOverlayScreen extends StatefulWidget {
       _InterventionOverlayScreenState();
 }
 
-class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
+class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
+    with SingleTickerProviderStateMixin {
   static const platform = MethodChannel('com.example.hisn/overlay');
 
-  // ignore: unused_field
-  late ContentManager _contentManager;
   ContentItem? _content;
-  int _displayDuration = 5;
   bool _isLoading = true;
-  String? _error;
-  String? _blockedPackage;
+
+  // Animation
+  late AnimationController _animationController;
+  late Animation<double> _fadeAnimation;
+  late Animation<double> _scaleAnimation;
+  // ignore: unused_field
+  late Animation<double> _blurAnimation;
 
   @override
   void initState() {
     super.initState();
     _log('Screen initialized');
 
-    // SAFETY: Wrap in try-catch to ensure overlay never gets stuck
+    // Setup animations
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
+    );
+
+    _scaleAnimation = Tween<double>(begin: 0.9, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutBack),
+    );
+
+    _blurAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
+    );
+
+    // Initial load logic...
+    _tryInitialLoad();
+  }
+
+  void _tryInitialLoad() {
     try {
-      // STAY & STILL: Try to load pre-cached content SYNCHRONOUSLY first
+      // Try synchronous cache first
       final scheduledContent = StorageService.getNextScheduledContent();
       if (scheduledContent != null) {
         _log('🚀 INSTANT: Using pre-cached content!');
         _content = scheduledContent;
-        _isLoading = false; // Skip loading phase entirely!
-
-        // Schedule next content in background (fire and forget)
+        _isLoading = false;
+        // Track that this content was actually displayed
+        StorageService.addToRecentlyShownIds(scheduledContent.id);
+        _animationController.forward();
         _scheduleNextContentInBackground();
       } else {
         _log('⏳ No pre-cached content, falling back to async load');
-        // Use fallback content immediately to prevent stuck overlay
-        _content = _createFallbackContent();
-        _isLoading = false;
-        // Try async load in background, but UI is already showing
+        // DO NOT show fallback immediately if we can help it, try to load fast
         _initialize();
       }
     } catch (e) {
       _log('❌ Error in initState: $e');
-      // CRITICAL: Always show fallback content so overlay can be dismissed
       _content = _createFallbackContent();
       _isLoading = false;
+      _animationController.forward();
     }
-  }
-
-  void _log(String message) {
-    if (kDebugMode) {
-      final now = DateTime.now();
-      final timeString =
-          "${now.hour}:${now.minute}:${now.second}.${now.millisecond}";
-      print('[InterventionOverlay] [$timeString] $message');
-    }
-  }
-
-  /// Schedule next content in background after displaying cached content
-  void _scheduleNextContentInBackground() {
-    // Fire and forget - schedule next content for future overlay
-    Future.microtask(() async {
-      try {
-        _log('📅 Scheduling next content in background...');
-
-        // Also get blocked package for stats
-        try {
-          _blockedPackage = await platform
-              .invokeMethod('getBlockedPackage')
-              .timeout(
-                const Duration(milliseconds: 500),
-                onTimeout: () => null,
-              );
-        } catch (e) {
-          _log('Could not get blocked package: $e');
-        }
-
-        // Clear the current scheduled content and schedule new one
-        await StorageService.clearScheduledContent();
-
-        // Load settings for preferences
-        final settings = StorageService.loadSettings();
-
-        // Schedule next content
-        await ContentScheduler().scheduleNextContent(
-          preferredTypes: settings.contentPreferences,
-          useSmartTiming: settings.smartTiming,
-        );
-
-        _log('✅ Next content scheduled for future');
-      } catch (e) {
-        _log('Error in background scheduling: $e');
-      }
-    });
   }
 
   Future<void> _initialize() async {
     try {
-      _log('Starting initialization...');
-
-      // Add a safety timeout for the entire initialization
+      // Add safety timeout
       await Future.any([
         _initSequence(),
-        Future.delayed(const Duration(seconds: 5), () {
+        Future.delayed(const Duration(seconds: 4), () {
           if (_isLoading && mounted) {
-            _log('⚠️ Total initialization timed out, forcing UI load');
-            // Creating fallback content so the user sees something
+            _log('⚠️ Initialization timeout, forcing fallback');
             _content = _createFallbackContent();
             if (mounted) {
-              setState(() {
-                _isLoading = false;
-              });
+              setState(() => _isLoading = false);
+              _animationController.forward();
             }
-            return;
           }
         }),
       ]);
-    } catch (e, stackTrace) {
+    } catch (e) {
       _log('❌ Error initializing: $e');
-      if (kDebugMode) print('Stack trace: $stackTrace');
       if (mounted) {
-        // Even on error, try to show fallback
         _content = _createFallbackContent();
-        setState(() {
-          _error = e.toString();
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
+        _animationController.forward();
       }
     }
   }
 
   Future<void> _initSequence() async {
-    // Get blocked package name with retry logic
-    _log('Getting blocked package name...');
-    for (int i = 0; i < 3; i++) {
-      try {
-        _blockedPackage = await platform
-            .invokeMethod('getBlockedPackage')
-            .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
-
-        _log('Blocked package result: $_blockedPackage');
-        if (_blockedPackage != null && _blockedPackage!.isNotEmpty) {
-          break; // Success
-        }
-      } catch (e) {
-        _log('Attempt ${i + 1} - Error getting blocked package: $e');
-      }
-      if (i < 2) {
-        await Future.delayed(const Duration(milliseconds: 200));
-      }
-    }
-
-    // Initialize storage with timeout
-    _log('Initializing storage...');
+    // 1. Get blocked package (in parallel with storage init if possible, but keeping simple)
     try {
-      await StorageService.init().timeout(
-        const Duration(seconds: 2),
-        onTimeout: () {
-          _log('⚠️ Storage init timed out, using defaults');
-        },
-      );
-      _log('Storage initialized');
-    } catch (e) {
-      _log('Storage init error (continuing): $e');
-    }
+      // _blockedPackage = await platform
+      //     .invokeMethod('getBlockedPackage')
+      //     .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+    } catch (_) {}
 
-    // Load settings with fallback
-    try {
-      _log('Loading settings...');
-      final settings = StorageService.loadSettings();
-      _displayDuration = settings.displayDuration;
-      _log('Settings loaded, duration: $_displayDuration');
+    // 2. Init Storage & Content
+    await StorageService.init();
+    // final settings = StorageService.loadSettings();
+    // _displayDuration = settings.displayDuration;
 
-      // STALE-WHILE-REVALIDATE PATTERN
-      _log('Initializing content (Fast Load)...');
-      final initializer = ContentInitializer();
-
-      // 1. Ensure local content is ready (Storage or Bundled)
-      // This handles the "empty storage" case by falling back to bundled assets
-      await initializer.loadLocalContent().timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {
-          _log('⚠️ Local content load timed out');
-          return [];
-        },
-      );
-
-      // NOTE: API sync removed - using offline content only
-
-      // Initialize Manager (loads from the storage we just verified)
-      _contentManager = ContentManager();
-      await _contentManager.initialize();
-      _log('Content manager initialized');
-
-      _content = _contentManager.getContentByDuration(
-        _displayDuration,
-        preferredTypes: settings.contentPreferences,
-        useSmartTiming: settings.smartTiming,
-      );
-
-      _log('Content loaded: ${_content?.type} - ${_content?.reference}');
-    } catch (e) {
-      _log('Error loading content (will show fallback): $e');
-      // Create a fallback content if loading fails
-      _content = _createFallbackContent();
-    }
-
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
-    }
-
-    _log('✅ Initialization complete');
+    final initializer = ContentInitializer();
+    await initializer.loadLocalContent(); // Fast lazy checks
   }
 
   ContentItem _createFallbackContent() {
@@ -233,156 +134,283 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       type: 'quran',
       category: 'general',
       arabic: 'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
-      english: 'In the name of Allah, the Most Gracious, the Most Merciful',
       reference: 'Opening of the Quran',
       length: 'short',
       tone: 'peaceful',
     );
   }
 
-  Future<void> _handleCloseApp() async {
-    _log('User chose to close app');
+  void _log(String message) {
+    if (kDebugMode) print('[InterventionOverlay] $message');
+  }
 
-    // Log analytics
-    AnalyticsService().logUserAction(
-      action: 'close_app',
-      contentId: _content?.id ?? 'unknown',
-    );
-
-    // Record statistics - recordInterruption returns NEW object (immutable)
-    final stats = StorageService.loadStatistics();
-    final updatedStats = stats.recordInterruption(
-      closedApp: true,
-      contentId: _content?.id ?? 'unknown',
-    );
-    await StorageService.saveStatistics(updatedStats);
-
-    try {
-      await platform.invokeMethod('closeApp');
-    } catch (e) {
-      _log('Error closing app: $e');
-      // Fallback: use SystemNavigator to go home
-      SystemNavigator.pop();
-    }
+  void _scheduleNextContentInBackground() {
+    Future.microtask(() async {
+      try {
+        await StorageService.clearScheduledContent();
+        await ContentScheduler().scheduleNextContent();
+      } catch (e) {
+        _log('Background schedule error: $e');
+      }
+    });
   }
 
   Future<void> _handleContinue() async {
-    _log('User chose to continue to app');
+    _log('User chose to continue');
+    // Save stats...
+    if (_content != null) {
+      AnalyticsService().logUserAction(
+        action: 'continue',
+        contentId: _content!.id,
+      );
+      final stats = StorageService.loadStatistics();
+      final updated = stats.recordInterruption(
+        closedApp: false,
+        contentId: _content!.id,
+      );
+      await StorageService.saveStatistics(updated);
+    }
 
-    // Log analytics
-    AnalyticsService().logUserAction(
-      action: 'continue',
-      contentId: _content?.id ?? 'unknown',
-    );
-
-    // Record statistics - recordInterruption returns NEW object (immutable)
-    final stats = StorageService.loadStatistics();
-    final updatedStats = stats.recordInterruption(
-      closedApp: false,
-      contentId: _content?.id ?? 'unknown',
-    );
-    await StorageService.saveStatistics(updatedStats);
-
+    // Reverse animation then close
+    await _animationController.reverse();
     try {
       await platform.invokeMethod('continueToApp');
-    } catch (e) {
-      _log('Error continuing: $e');
-      // Fallback: just close this activity
+    } catch (_) {
       SystemNavigator.pop();
     }
   }
 
   @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF004D40), // Deep emerald green
-                Color(0xFF26A69A), // Muted teal
-              ],
+    // Premium Glassmorphism UI
+    return Scaffold(
+      backgroundColor: Colors.transparent, // Important for overlay
+      body: Stack(
+        children: [
+          // 1. Background Blur & Dim (Dynamic depending on "friendliness")
+          // Use a dark gradient background that looks premium
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF0F2027), // Deep dark blue/green
+                    Color(0xFF203A43),
+                    Color(0xFF2C5364),
+                  ],
+                ),
+              ),
             ),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white30),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Loading content...',
-                style: AppThemes.caption.copyWith(color: Colors.white60),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF004D40), // Deep emerald green
-              Color(0xFF26A69A), // Muted teal
-            ],
+          // 2. Ambient background orbs
+          Positioned(
+            top: -100,
+            right: -100,
+            child: Container(
+              width: 300,
+              height: 300,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppConstants.primaryGreen.withValues(alpha: 0.15),
+              ),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                child: Container(color: Colors.transparent),
+              ),
+            ),
           ),
+
+          // 3. Main Content Card
+          Center(
+            child: _isLoading
+                ? const CircularProgressIndicator(
+                    color: AppConstants.secondaryGold,
+                  )
+                : AnimatedBuilder(
+                    animation: _animationController,
+                    builder: (context, child) {
+                      return Opacity(
+                        opacity: _fadeAnimation.value,
+                        child: Transform.scale(
+                          scale: _scaleAnimation.value,
+                          child: _buildContentCard(),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContentCard() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.1),
+          width: 1,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 40,
+            spreadRadius: 10,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32), // Clip for backdrop filter
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.error_outline,
-                color: Colors.white.withValues(alpha: 0.5),
-                size: 48,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Unable to load',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
+              // Icon
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _error ?? 'Content unavailable',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 13,
+                child: Icon(
+                  _content?.type == 'quran'
+                      ? Icons.menu_book_rounded
+                      : Icons.spa_rounded,
+                  color: AppConstants.secondaryGold,
+                  size: 32,
                 ),
-                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
-              TextButton(
-                onPressed: _handleContinue,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  backgroundColor: Colors.white.withValues(alpha: 0.1),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
+
+              // Arabic Text
+              Text(
+                _content?.arabic ?? '',
+                style: AppThemes.arabicMedium.copyWith(
+                  fontSize: 24,
+                  color: Colors.white,
+                  height: 1.6,
+                ),
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+              ),
+
+              if (_content?.transliteration != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _content!.transliteration!,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 14,
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontStyle: FontStyle.italic,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+
+              const SizedBox(height: 24),
+
+              // Reference / Footer
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _content?.reference ?? '',
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: AppConstants.secondaryGold,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                child: const Text('Continue'),
+              ),
+
+              const SizedBox(height: 24),
+
+              // Navigation Button (Go to Source)
+              if (_content != null && _content!.hasNavigationData)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: TextButton.icon(
+                    onPressed: _handleNavigateToSource,
+                    icon: const Icon(
+                      Icons.open_in_new_rounded,
+                      size: 18,
+                      color: AppConstants.secondaryGold,
+                    ),
+                    label: Text(
+                      LocaleHelper.isArabic ? 'الذهاب للمصدر' : 'Go to Source',
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 14,
+                        color: AppConstants.secondaryGold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      backgroundColor: AppConstants.secondaryGold.withValues(
+                        alpha: 0.1,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: AppConstants.secondaryGold.withValues(
+                            alpha: 0.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              const SizedBox(height: 8),
+
+              // Continue Button
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _handleContinue,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConstants.primaryGreen,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: Text(
+                    LocaleHelper.isArabic ? 'وتابع للتطبيق' : 'Continue to App',
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -390,20 +418,34 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen> {
       ),
     );
   }
-}
 
-// Extension to help with content selection since the method didn't exist in the viewed file
-extension ContentManagerExtensions on ContentManager {
-  ContentItem getContentByDuration(
-    int duration, {
-    List<String>? preferredTypes,
-    bool useSmartTiming = true,
-  }) {
-    // Just use the standard getter for now since filtering by duration logic
-    // wasn't visible in the files we checked. We can refine this later.
-    return getRandomContent(
-      preferredTypes: preferredTypes,
-      useSmartTiming: useSmartTiming,
+  Future<void> _handleNavigateToSource() async {
+    _log('User chose to navigate to source');
+    if (_content == null) return;
+
+    // Log analytics
+    AnalyticsService().logUserAction(
+      action: 'navigate_to_source',
+      contentId: _content!.id,
     );
+
+    // Prepare navigation data
+    final Map<String, dynamic> args = {'contentType': _content!.type};
+
+    if (_content!.isQuran) {
+      args['surahId'] = _content!.surahId;
+      args['ayahNum'] = _content!.ayahNum;
+    } else if (_content!.isSupplication) {
+      args['categoryName'] = _content!.categoryName;
+    }
+
+    // Call native method
+    try {
+      await platform.invokeMethod('navigateToContent', args);
+    } catch (e) {
+      _log('Error navigating to source: $e');
+      // Fallback to continue
+      _handleContinue();
+    }
   }
 }

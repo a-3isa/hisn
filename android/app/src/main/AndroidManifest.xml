@@ -13,6 +13,8 @@
     <!-- 3. Foreground service - Keep monitoring alive -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Required for media playback foreground service on Android 14+ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     
     <!-- ==================== RECOMMENDED PERMISSIONS ==================== -->
     
@@ -99,12 +101,7 @@
             android:enabled="true"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Prayer Overlay Service -->
-        <service
-            android:name=".PrayerOverlayService"
-            android:exported="false"
-            android:enabled="true"
-            android:foregroundServiceType="dataSync" />
+
 
         <!-- Prayer Scheduler Service -->
         <service
@@ -112,6 +109,13 @@
             android:exported="false"
             android:enabled="true"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Adhan Service (Media Playback) -->
+        <service
+            android:name=".AdhanService"
+            android:exported="false"
+            android:enabled="true"
+            android:foregroundServiceType="mediaPlayback" />
         
         <!-- Foreground Service for reliable background monitoring -->
         <service

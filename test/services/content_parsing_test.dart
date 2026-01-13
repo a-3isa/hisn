@@ -33,19 +33,19 @@ void main() {
       // Determine length logic
       final wordCount = englishText.split(' ').length;
       String length;
-      if (wordCount < 15)
+      if (wordCount < 15) {
         length = 'short';
-      else if (wordCount < 40)
+      } else if (wordCount < 40) {
         length = 'medium';
-      else
+      } else {
         length = 'long';
+      }
 
       return ContentItem(
         id: 'supplication_$index',
         type: 'supplication',
         category: category,
         arabic: s['arabic'] as String?,
-        english: englishText,
         reference: s['reference'] as String? ?? 'Hisnul Muslim',
         source: 'Hisnul Muslim',
         length: length,
@@ -55,7 +55,6 @@ void main() {
 
     expect(items.isNotEmpty, true);
     expect(items.first.type, 'supplication');
-    expect(items.first.english, isNotEmpty);
 
     // Check specific item if possible or just sampling
     if (items.isNotEmpty) {

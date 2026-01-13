@@ -1,0 +1,1036 @@
+import 'dart:io';
+import 'dart:collection';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart';
+import 'package:sqflite/sqflite.dart';
+import '../data/quran_pages.dart';
+import '../models/adhkar_category.dart';
+import '../models/content_item.dart';
+import '../models/quran_verse.dart';
+import '../models/surah_info.dart';
+import '../data/surah_static_data.dart';
+
+/// LRU Cache implementation using LinkedHashMap
+class LruCache<K, V> {
+  final int maxSize;
+  final LinkedHashMap<K, V> _cache = LinkedHashMap<K, V>();
+
+  // Cache statistics
+  int _hits = 0;
+  int _misses = 0;
+
+  LruCache(this.maxSize);
+
+  V? get(K key) {
+    if (_cache.containsKey(key)) {
+      // Move to end (most recently used)
+      final value = _cache.remove(key) as V;
+      _cache[key] = value;
+      _hits++;
+      return value;
+    }
+    _misses++;
+    return null;
+  }
+
+  void put(K key, V value) {
+    if (_cache.containsKey(key)) {
+      _cache.remove(key);
+    } else if (_cache.length >= maxSize) {
+      // Remove oldest entry (first key)
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[key] = value;
+  }
+
+  bool containsKey(K key) => _cache.containsKey(key);
+
+  void clear() {
+    _cache.clear();
+    _hits = 0;
+    _misses = 0;
+  }
+
+  int get length => _cache.length;
+  int get hits => _hits;
+  int get misses => _misses;
+  double get hitRate => (_hits + _misses) > 0 ? _hits / (_hits + _misses) : 0.0;
+}
+
+class DatabaseService {
+  static final DatabaseService _instance = DatabaseService._internal();
+  factory DatabaseService() => _instance;
+  DatabaseService._internal();
+
+  // Compiled Regex for text cleaning
+  final RegExp _verseCleaningRegex = RegExp(
+    r'[\s\uFD3F\uFD3E0-9٠-٩\(\)\[\]]+$',
+  );
+
+  /// Clean verse text by removing trailing numbers/brackets
+  String _cleanVerseText(String text) {
+    return text.replaceAll(_verseCleaningRegex, '').trim();
+  }
+
+  Database? _quranDatabase;
+  Database? _hisnDatabase;
+
+  // Flag to track if page column exists (checked once during init)
+  bool? _hasPageColumn;
+
+  // LRU Caches for query results
+  // Cache sizes: 50 pages for verses (covers typical reading session), 20 surahs, 20 categories
+  final LruCache<int, List<QuranVerse>> _versesPageCache = LruCache(50);
+  final LruCache<int, List<ContentItem>> _versesSurahCache = LruCache(20);
+  final LruCache<int, List<AdhkarItem>> _adhkarCategoryCache = LruCache(20);
+
+  Future<Database> get quranDatabase async {
+    if (_quranDatabase != null) return _quranDatabase!;
+    _quranDatabase = await _initDatabase('Quraan.sqlite');
+    return _quranDatabase!;
+  }
+
+  Future<Database> get hisnDatabase async {
+    if (_hisnDatabase != null) return _hisnDatabase!;
+    _hisnDatabase = await _initDatabase('hisnul_muslim.sqlite');
+    return _hisnDatabase!;
+  }
+
+  /// Ensure both databases are initialized and copied from assets if needed
+  Future<void> initialize() async {
+    await quranDatabase;
+    await hisnDatabase;
+
+    // Check if page column exists (one-time check)
+    await _checkPageColumn();
+
+    // Defer index verification to avoid blocking startup (debug only)
+    if (kDebugMode) {
+      Future.delayed(const Duration(seconds: 1), () => _verifyIndexes());
+    }
+  }
+
+  /// Check if page column exists in Quran database
+  Future<void> _checkPageColumn() async {
+    if (_hasPageColumn != null) return;
+
+    final db = await quranDatabase;
+    try {
+      final columns = await db.rawQuery('PRAGMA table_info(`ALL`)');
+      _hasPageColumn = columns.any((col) => col['name'] == 'page');
+      if (kDebugMode) {
+        print('[DatabaseService] Page column exists: $_hasPageColumn');
+      }
+      if (!_hasPageColumn!) {
+        print(
+          '[DatabaseService] ⚠️ WARNING: page column missing! '
+          'Run tools/add_page_column.py to optimize performance.',
+        );
+      }
+    } catch (e) {
+      _hasPageColumn = false;
+      if (kDebugMode) {
+        print('[DatabaseService] Error checking page column: $e');
+      }
+    }
+  }
+
+  /// Verify that indexes exist in databases (debug mode only)
+  Future<void> _verifyIndexes() async {
+    try {
+      final db = await quranDatabase;
+      final indexes = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='ALL'",
+      );
+      final indexNames = indexes.map((i) => i['name']).toList();
+
+      final expectedIndexes = ['idx_page', 'idx_sura', 'idx_sura_aya'];
+      for (final idx in expectedIndexes) {
+        if (!indexNames.contains(idx)) {
+          print('[DatabaseService] ⚠️ Missing index: $idx');
+        }
+      }
+
+      print('[DatabaseService] Indexes found: $indexNames');
+    } catch (e) {
+      print('[DatabaseService] Error verifying indexes: $e');
+    }
+  }
+
+  Future<Database> _initDatabase(String fileName) async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, fileName);
+
+    // Check if database exists
+    bool exists = await databaseExists(path);
+    bool shouldCopy = !exists;
+
+    // For Quraan.sqlite, check if we have the new Tafseer column
+    if (exists && fileName == 'Quraan.sqlite') {
+      try {
+        final db = await openDatabase(path, readOnly: true);
+        try {
+          final columns = await db.rawQuery('PRAGMA table_info(`ALL`)');
+          final hasTafseer = columns.any(
+            (col) => col['name'] == 'muyasser_text',
+          );
+          if (!hasTafseer) {
+            if (kDebugMode) {
+              print(
+                '[DatabaseService] Missing tafseer column in $fileName. Forcing update.',
+              );
+            }
+            shouldCopy = true;
+          }
+        } finally {
+          await db.close();
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          print('[DatabaseService] Error checking schema: $e. Forcing update.');
+        }
+        shouldCopy = true;
+      }
+    }
+
+    if (shouldCopy) {
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] Creating/Updating copy of $fileName from assets',
+        );
+      }
+
+      // Make sure the parent directory exists
+      try {
+        await Directory(dirname(path)).create(recursive: true);
+      } catch (_) {}
+
+      // Delete existing file if any (to ensure clean copy)
+      if (exists) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+
+      // Copy from assets
+      final data = await rootBundle.load('assets/content/$fileName');
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+
+      await File(path).writeAsBytes(bytes, flush: true);
+
+      // After copying, run migration to ensure indexes exist
+      await _runMigration(path, fileName);
+    } else {
+      // Database exists and is valid - run migration once if needed
+      await _runMigrationIfNeeded(path, fileName);
+    }
+
+    return await openDatabase(path, readOnly: true);
+  }
+
+  /// Run migration to create indexes on a newly copied database
+  Future<void> _runMigration(String path, String fileName) async {
+    if (kDebugMode) {
+      print('[DatabaseService] Running migration for $fileName');
+    }
+
+    // Open in write mode to create indexes
+    final db = await openDatabase(path, readOnly: false);
+    try {
+      if (fileName == 'Quraan.sqlite') {
+        await _createQuranIndexes(db);
+      } else if (fileName == 'hisnul_muslim.sqlite') {
+        await _createHisnIndexes(db);
+      }
+    } finally {
+      await db.close();
+    }
+  }
+
+  /// Run migration only if indexes are missing (for existing databases)
+  Future<void> _runMigrationIfNeeded(String path, String fileName) async {
+    // Use a simple in-memory flag check (will run once per app session at most)
+    if (_migrationCompleted.contains(fileName)) return;
+
+    // Open temporarily to check if indexes exist
+    final db = await openDatabase(path, readOnly: true);
+    try {
+      bool needsMigration = false;
+
+      if (fileName == 'Quraan.sqlite') {
+        final indexes = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='ALL'",
+        );
+        final indexNames = indexes.map((i) => i['name']).toSet();
+        needsMigration =
+            !indexNames.contains('idx_page') ||
+            !indexNames.contains('idx_sura') ||
+            !indexNames.contains('idx_sura_aya');
+      } else if (fileName == 'hisnul_muslim.sqlite') {
+        final indexes = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='adhkar'",
+        );
+        final indexNames = indexes.map((i) => i['name']).toSet();
+        needsMigration = !indexNames.contains('idx_category');
+      }
+
+      await db.close();
+
+      if (needsMigration) {
+        if (kDebugMode) {
+          print(
+            '[DatabaseService] Indexes missing, running migration for $fileName',
+          );
+        }
+        await _runMigration(path, fileName);
+      }
+
+      _migrationCompleted.add(fileName);
+    } catch (e) {
+      await db.close();
+      if (kDebugMode) {
+        print('[DatabaseService] Error checking migration status: $e');
+      }
+    }
+  }
+
+  /// Create indexes for Quran database
+  Future<void> _createQuranIndexes(Database db) async {
+    try {
+      // Index on page column (for getVersesForPage)
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_page ON `ALL`(page)');
+      if (kDebugMode) print('[DatabaseService] Created idx_page');
+
+      // Index on SURA_num (for getVersesForSurah)
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sura ON `ALL`(SURA_num)',
+      );
+      if (kDebugMode) print('[DatabaseService] Created idx_sura');
+
+      // Composite index for fallback queries
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sura_aya ON `ALL`(SURA_num, AYA_num)',
+      );
+      if (kDebugMode) print('[DatabaseService] Created idx_sura_aya');
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error creating Quran indexes: $e');
+      }
+    }
+  }
+
+  /// Create indexes for Hisnul Muslim database
+  Future<void> _createHisnIndexes(Database db) async {
+    try {
+      // Index on category_id in adhkar table
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_category ON adhkar(category_id)',
+      );
+      if (kDebugMode) print('[DatabaseService] Created idx_category');
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error creating Hisn indexes: $e');
+      }
+    }
+  }
+
+  // Track which databases have been migrated this session
+  static final Set<String> _migrationCompleted = {};
+
+  /// Get all Surahs (hybrid approach: static metadata + DB structure)
+  Future<List<SurahInfo>> getSurahs() async {
+    final db = await quranDatabase;
+    List<SurahInfo> surahs = [];
+
+    try {
+      // 1. Get raw structure from DB to verify counts and pages
+      // Query stats per surah: count verses, min page
+      final List<Map<String, dynamic>> dbStats = await db.rawQuery('''
+        SELECT 
+          SURA_num, 
+          MIN(page) as start_page, 
+          COUNT(*) as verse_count 
+        FROM `ALL` 
+        GROUP BY SURA_num 
+        ORDER BY SURA_num ASC
+      ''');
+
+      final Map<int, Map<String, dynamic>> dbMap = {
+        for (var s in dbStats) s['SURA_num'] as int: s,
+      };
+
+      // 2. Merge with static metadata
+      for (var staticSurah in surahStaticData) {
+        final id = staticSurah['id'] as int;
+
+        // Use DB values if available, otherwise static fallback
+        int verseCount = staticSurah['verses'] as int;
+        int startPage = staticSurah['page'] as int;
+
+        if (dbMap.containsKey(id)) {
+          final dbData = dbMap[id]!;
+          if (dbData['verse_count'] != null) {
+            verseCount = dbData['verse_count'] as int;
+          }
+          if (dbData['start_page'] != null) {
+            startPage = dbData['start_page'] as int;
+          }
+        }
+
+        surahs.add(
+          SurahInfo(
+            id: id,
+            nameAr: staticSurah['nameAr'] as String,
+            nameEn: staticSurah['nameEn'] as String,
+            verseCount: verseCount,
+            type: staticSurah['type'] as String,
+            startPage: startPage,
+          ),
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading Surahs from DB: $e');
+        print('[DatabaseService] Falling back to pure static data');
+      }
+
+      // Fallback to purely static data if DB fails
+      surahs = surahStaticData
+          .map(
+            (data) => SurahInfo(
+              id: data['id'] as int,
+              nameAr: data['nameAr'] as String,
+              nameEn: data['nameEn'] as String,
+              verseCount: data['verses'] as int,
+              type: data['type'] as String,
+              startPage: data['page'] as int,
+            ),
+          )
+          .toList();
+    }
+
+    return surahs;
+  }
+
+  /// Get SurahInfo by ID
+  Future<SurahInfo?> getSurahInfo(int surahId) async {
+    // We can use the static list in QuranScreen if available, but it's private there.
+    // Or query the DB if we had a surahs table.
+    // But since we don't have a dedicated surahs table easily accessible with names in this service
+    // (though we might), let's rely on the quran mappings if possible or use a simple lookup.
+
+    // Actually, we can query distinct SURA info from quran DB or just use hardcoded list if we move it here.
+    // For now, let's query the DB for the first verse of the surah to get the name if possible,
+    // or return a basic info with correct startPage.
+
+    final db = await quranDatabase;
+    // Use `ALL` table and `SURA_num` for accurate lookup
+    final result = await db.query(
+      '`ALL`',
+      columns: ['SURA', 'page'],
+      where: 'SURA_num = ? AND AYA_num = 1',
+      whereArgs: [surahId],
+      limit: 1,
+    );
+
+    if (result.isNotEmpty) {
+      final row = result.first;
+      return SurahInfo(
+        id: surahId,
+        nameAr: row['SURA'] as String? ?? 'سورة $surahId',
+        nameEn: 'Surah $surahId', // English name not in this DB table usually
+        verseCount: 0, // Would need count query
+        startPage: row['page'] as int? ?? 1,
+        type: '', // Meccan/Medinan not in this DB table
+      );
+    }
+    return null;
+  }
+
+  /// Get the page number for a specific ayah
+  Future<int> getPageForAyah(int surahNumber, int ayahNumber) async {
+    final db = await quranDatabase;
+
+    // 1. Try to query strictly using sura and aya columns
+    // Ensure _hasPageColumn is checked before use
+    if (_hasPageColumn == true) {
+      // Explicitly check for true
+      final result = await db.query(
+        '`ALL`', // Use `ALL` as the table name
+        columns: ['page'],
+        where: 'SURA_num = ? AND AYA_num = ?', // Use correct column names
+        whereArgs: [surahNumber, ayahNumber],
+        limit: 1,
+      );
+      if (result.isNotEmpty && result.first['page'] != null) {
+        return result.first['page'] as int;
+      }
+    }
+
+    // 2. Fallback: Estimate or use default mapping if needed
+    // For now, if no page column or not found, return a safe default (e.g. 1 or surah start)
+    // But since we migrated to ensure 'page' column, we should be good.
+    // If specific ayah not found, find start of surah
+    final startResult = await db.query(
+      '`ALL`', // Use `ALL` as the table name
+      columns: ['page'],
+      where: 'SURA_num = ?', // Use correct column name
+      whereArgs: [surahNumber],
+      orderBy: 'AYA_num ASC', // Use correct column name
+      limit: 1,
+    );
+    if (startResult.isNotEmpty && startResult.first['page'] != null) {
+      return startResult.first['page'] as int;
+    }
+
+    return 1; // Fallback to Al-Fatiha
+  }
+
+  /// Get all verses for a specific Surah (with caching)
+  Future<List<ContentItem>> getVersesForSurah(int surahId) async {
+    // Check cache first
+    final cached = _versesSurahCache.get(surahId);
+    if (cached != null) {
+      if (kDebugMode) {
+        print('[DatabaseService] Cache HIT for surah $surahId');
+      }
+      return cached;
+    }
+
+    final stopwatch = Stopwatch()..start();
+    final db = await quranDatabase;
+    try {
+      // Table is 'ALL', columns are SURA_num, AYA_num, AYA
+      // Note: ALL is a reserved SQL keyword, so we use rawQuery with escaped name
+      final List<Map<String, dynamic>> maps = await db.rawQuery(
+        'SELECT * FROM `ALL` WHERE SURA_num = ? ORDER BY AYA_num ASC',
+        [surahId],
+      );
+
+      final result = List.generate(maps.length, (i) {
+        return ContentItem(
+          id: 'quran_${surahId}_${maps[i]['AYA_num']}',
+          type: 'quran',
+          category: 'general',
+          arabic: _cleanVerseText(maps[i]['AYA'] as String),
+          reference: 'Surah $surahId:${maps[i]['AYA_num']}',
+          source: 'Noble Quran',
+          length: 'medium',
+          tone: 'peaceful',
+        );
+      });
+
+      stopwatch.stop();
+      if (kDebugMode && stopwatch.elapsedMilliseconds > 50) {
+        print(
+          '[DatabaseService] ⚠️ Slow query: getVersesForSurah($surahId) took ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
+
+      // Store in cache
+      _versesSurahCache.put(surahId, result);
+
+      return result;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error querying surah $surahId: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Total pages in Madani Mushaf
+  static const int totalQuranPages = 604;
+
+  /// Get verses for a specific Mushaf page (with caching)
+  /// Uses page column if available (faster), falls back to optimized Dart mapping
+  Future<List<QuranVerse>> getVersesForPage(int pageNumber) async {
+    if (pageNumber < 1 || pageNumber > totalQuranPages) {
+      return [];
+    }
+
+    // Check cache first
+    final cached = _versesPageCache.get(pageNumber);
+    if (cached != null) {
+      if (kDebugMode) {
+        print('[DatabaseService] Cache HIT for page $pageNumber');
+      }
+      return cached;
+    }
+
+    final stopwatch = Stopwatch()..start();
+    final db = await quranDatabase;
+    try {
+      List<QuranVerse> result;
+
+      // Lazily check if page column exists (ensures fast path is used)
+      if (_hasPageColumn == null) {
+        await _checkPageColumn();
+      }
+
+      // Use page column if available (fastest)
+      if (_hasPageColumn == true) {
+        final List<Map<String, dynamic>> maps = await db.rawQuery(
+          'SELECT * FROM `ALL` WHERE page = ? ORDER BY SURA_num, AYA_num ASC',
+          [pageNumber],
+        );
+
+        if (maps.isNotEmpty) {
+          result = maps
+              .map(
+                (map) => QuranVerse(
+                  surahNumber: map['SURA_num'] as int,
+                  surahName: map['SURA'] as String? ?? '',
+                  ayaNumber: map['AYA_num'] as int,
+                  text: _cleanVerseText(map['AYA'] as String),
+                  page: pageNumber,
+                ),
+              )
+              .toList();
+        } else {
+          // Page column exists but no results - use fallback
+          result = await _getVersesForPageFallback(db, pageNumber);
+        }
+      } else {
+        // No page column - use optimized fallback
+        result = await _getVersesForPageFallback(db, pageNumber);
+      }
+
+      stopwatch.stop();
+      if (kDebugMode && stopwatch.elapsedMilliseconds > 50) {
+        print(
+          '[DatabaseService] ⚠️ Slow query: getVersesForPage($pageNumber) took ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
+
+      // Store in cache
+      _versesPageCache.put(pageNumber, result);
+
+      return result;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error querying page $pageNumber: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get Tafseer (Muyasser) for a specific ayah
+  Future<String?> getTafseer(int surahId, int ayahId) async {
+    final db = await quranDatabase;
+    try {
+      // Query 'muyasser_text' from 'ALL' table
+      final List<Map<String, dynamic>> maps = await db.query(
+        '`ALL`',
+        columns: ['muyasser_text'],
+        where: 'SURA_num = ? AND AYA_num = ?',
+        whereArgs: [surahId, ayahId],
+        limit: 1,
+      );
+
+      if (maps.isNotEmpty) {
+        return maps.first['muyasser_text'] as String?;
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading tafseer: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Optimized fallback for getVersesForPage using single query with OR conditions
+  Future<List<QuranVerse>> _getVersesForPageFallback(
+    Database db,
+    int pageNumber,
+  ) async {
+    final boundaries = getPageBoundariesForPage(pageNumber);
+    if (boundaries == null || boundaries.isEmpty) return [];
+
+    // Build single query with OR conditions instead of multiple queries
+    final conditions = <String>[];
+    final params = <dynamic>[];
+
+    for (final boundary in boundaries) {
+      final surah = boundary['surah'] as int;
+      final startAya = boundary['startAya'] as int;
+      final endAya = boundary['endAya'] as int;
+
+      conditions.add('(SURA_num = ? AND AYA_num >= ? AND AYA_num <= ?)');
+      params.addAll([surah, startAya, endAya]);
+    }
+
+    final sql =
+        'SELECT * FROM `ALL` WHERE ${conditions.join(' OR ')} ORDER BY SURA_num, AYA_num ASC';
+
+    final List<Map<String, dynamic>> maps = await db.rawQuery(sql, params);
+
+    return maps
+        .map(
+          (map) => QuranVerse(
+            surahNumber: map['SURA_num'] as int,
+            surahName: map['SURA'] as String? ?? '',
+            ayaNumber: map['AYA_num'] as int,
+            text: _cleanVerseText(map['AYA'] as String),
+            page: pageNumber,
+          ),
+        )
+        .toList();
+  }
+
+  /// Get all supplications
+  Future<List<ContentItem>> getAllSupplications() async {
+    final db = await hisnDatabase;
+    try {
+      // Table is 'adhkar', column is 'arabic_text'
+      const tableName = 'adhkar';
+
+      final List<Map<String, dynamic>> maps = await db.query(tableName);
+
+      return List.generate(maps.length, (i) {
+        final text = maps[i]['arabic_text'] ?? '';
+
+        return ContentItem(
+          id: 'supplication_${maps[i]['id'] ?? i}',
+          type: 'supplication',
+          category: 'أذكار',
+          arabic: text.toString(),
+          reference: 'حصن المسلم',
+          source: 'Hisnul Muslim',
+          length: 'medium',
+          tone: 'reflective',
+        );
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading supplications: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get all adhkar categories with counts
+  Future<List<AdhkarCategory>> getAdhkarCategories() async {
+    final db = await hisnDatabase;
+    try {
+      // Query categories table with count from adhkar table
+      final List<Map<String, dynamic>> categories = await db.rawQuery('''
+        SELECT 
+          c.id,
+          c.name_ar,
+          c.name_en,
+          c.display_order,
+          COUNT(a.id) as count
+        FROM categories c
+        LEFT JOIN adhkar a ON c.id = a.category_id
+        GROUP BY c.id
+        ORDER BY c.display_order ASC
+      ''');
+
+      if (kDebugMode) {
+        print('[DatabaseService] Found ${categories.length} adhkar categories');
+      }
+
+      return List.generate(categories.length, (i) {
+        final row = categories[i];
+        return AdhkarCategory(
+          id: row['id'] as int? ?? i + 1,
+          nameAr: row['name_ar'] as String? ?? 'أذكار',
+          nameEn: row['name_en'] as String?,
+          adhkarCount: row['count'] as int? ?? 0,
+          sortOrder: row['display_order'] as int? ?? i,
+        );
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading adhkar categories: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get adhkar for a specific category (with caching)
+  Future<List<AdhkarItem>> getAdhkarByCategory(int categoryId) async {
+    // Check cache first
+    final cached = _adhkarCategoryCache.get(categoryId);
+    if (cached != null) {
+      if (kDebugMode) {
+        print('[DatabaseService] Cache HIT for adhkar category $categoryId');
+      }
+      return cached;
+    }
+
+    final stopwatch = Stopwatch()..start();
+    final db = await hisnDatabase;
+    try {
+      final List<Map<String, dynamic>> maps = await db.query(
+        'adhkar',
+        where: 'category_id = ?',
+        whereArgs: [categoryId],
+        orderBy: 'id ASC',
+      );
+
+      final result = List.generate(maps.length, (i) {
+        return AdhkarItem.fromDb(maps[i]);
+      });
+
+      stopwatch.stop();
+      if (kDebugMode && stopwatch.elapsedMilliseconds > 50) {
+        print(
+          '[DatabaseService] ⚠️ Slow query: getAdhkarByCategory($categoryId) took ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
+
+      // Store in cache
+      _adhkarCategoryCache.put(categoryId, result);
+
+      return result;
+    } catch (e) {
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] Error loading adhkar for category $categoryId: $e',
+        );
+      }
+      return [];
+    }
+  }
+
+  /// Get adhkar by category name (searches categories table)
+  Future<List<AdhkarItem>> getAdhkarByCategoryName(String categoryName) async {
+    final category = await getCategoryByName(categoryName);
+    if (category == null) return [];
+    return getAdhkarByCategory(category.id);
+  }
+
+  /// Get category object by name
+  Future<AdhkarCategory?> getCategoryByName(String name) async {
+    final db = await hisnDatabase;
+    try {
+      final List<Map<String, dynamic>> categoryResult = await db.query(
+        'categories',
+        where: 'name_ar LIKE ? OR name_en LIKE ?',
+        whereArgs: ['%$name%', '%$name%'],
+        limit: 1,
+      );
+
+      if (categoryResult.isEmpty) return null;
+
+      final row = categoryResult.first;
+      return AdhkarCategory(
+        id: row['id'] as int? ?? 0,
+        nameAr: row['name_ar'] as String? ?? 'أذكار',
+        nameEn: row['name_en'] as String?,
+        adhkarCount: 0, // Count not strictly needed for navigation
+        sortOrder: row['display_order'] as int? ?? 0,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error finding category "$name": $e');
+      }
+      return null;
+    }
+  }
+
+  /// Get a single adhkar by ID
+  Future<AdhkarItem?> getAdhkarById(int id) async {
+    final db = await hisnDatabase;
+    try {
+      final List<Map<String, dynamic>> maps = await db.query(
+        'adhkar',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      if (maps.isNotEmpty) {
+        return AdhkarItem.fromDb(maps.first);
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading adhkar $id: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Search adhkar by text
+  Future<List<AdhkarItem>> searchAdhkar(String query) async {
+    final db = await hisnDatabase;
+    try {
+      final List<Map<String, dynamic>> maps = await db.rawQuery(
+        '''
+        SELECT a.* FROM adhkar a
+        LEFT JOIN categories c ON a.category_id = c.id
+        WHERE a.arabic_text LIKE ? OR a.translation_en LIKE ? OR c.name_ar LIKE ? OR c.name_en LIKE ?
+        ORDER BY a.id ASC
+      ''',
+        ['%$query%', '%$query%', '%$query%', '%$query%'],
+      );
+
+      return List.generate(maps.length, (i) {
+        return AdhkarItem.fromDb(maps[i]);
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error searching adhkar: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get multiple surahs in a single query (for batched initialization)
+  Future<List<ContentItem>> getVersesForMultipleSurahs(
+    List<int> surahIds,
+  ) async {
+    if (surahIds.isEmpty) return [];
+
+    final stopwatch = Stopwatch()..start();
+    final db = await quranDatabase;
+    try {
+      // Build IN clause
+      final placeholders = surahIds.map((_) => '?').join(', ');
+      final sql =
+          'SELECT * FROM `ALL` WHERE SURA_num IN ($placeholders) ORDER BY SURA_num, AYA_num ASC';
+
+      final List<Map<String, dynamic>> maps = await db.rawQuery(sql, surahIds);
+
+      final result = List.generate(maps.length, (i) {
+        final surahId = maps[i]['SURA_num'] as int;
+        return ContentItem(
+          id: 'quran_${surahId}_${maps[i]['AYA_num']}',
+          type: 'quran',
+          category: 'general',
+          arabic: _cleanVerseText(maps[i]['AYA'] as String),
+          reference: 'Surah $surahId:${maps[i]['AYA_num']}',
+          source: 'Noble Quran',
+          length: 'medium',
+          tone: 'peaceful',
+        );
+      });
+
+      stopwatch.stop();
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] getVersesForMultipleSurahs(${surahIds.length} surahs) took ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
+
+      return result;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error querying multiple surahs: $e');
+      }
+      return [];
+    }
+  }
+
+  // ============== Cache Management Methods ==============
+
+  /// Clear all caches
+  void clearCache() {
+    _versesPageCache.clear();
+    _versesSurahCache.clear();
+    _adhkarCategoryCache.clear();
+    if (kDebugMode) {
+      print('[DatabaseService] All caches cleared');
+    }
+  }
+
+  /// Clear page cache only
+  void clearPageCache() {
+    _versesPageCache.clear();
+    if (kDebugMode) {
+      print('[DatabaseService] Page cache cleared');
+    }
+  }
+
+  /// Clear surah cache only
+  void clearSurahCache() {
+    _versesSurahCache.clear();
+    if (kDebugMode) {
+      print('[DatabaseService] Surah cache cleared');
+    }
+  }
+
+  /// Clear adhkar cache only
+  void clearAdhkarCache() {
+    _adhkarCategoryCache.clear();
+    if (kDebugMode) {
+      print('[DatabaseService] Adhkar cache cleared');
+    }
+  }
+
+  /// Get cache statistics for monitoring
+  Map<String, dynamic> getCacheStats() {
+    return {
+      'pageCache': {
+        'size': _versesPageCache.length,
+        'maxSize': 50,
+        'hits': _versesPageCache.hits,
+        'misses': _versesPageCache.misses,
+        'hitRate': '${(_versesPageCache.hitRate * 100).toStringAsFixed(1)}%',
+      },
+      'surahCache': {
+        'size': _versesSurahCache.length,
+        'maxSize': 20,
+        'hits': _versesSurahCache.hits,
+        'misses': _versesSurahCache.misses,
+        'hitRate': '${(_versesSurahCache.hitRate * 100).toStringAsFixed(1)}%',
+      },
+      'adhkarCache': {
+        'size': _adhkarCategoryCache.length,
+        'maxSize': 20,
+        'hits': _adhkarCategoryCache.hits,
+        'misses': _adhkarCategoryCache.misses,
+        'hitRate':
+            '${(_adhkarCategoryCache.hitRate * 100).toStringAsFixed(1)}%',
+      },
+    };
+  }
+
+  /// Print cache statistics (debug mode only)
+  void printCacheStats() {
+    if (!kDebugMode) return;
+
+    final stats = getCacheStats();
+    print('[DatabaseService] Cache Statistics:');
+    print('  Page Cache: ${stats['pageCache']}');
+    print('  Surah Cache: ${stats['surahCache']}');
+    print('  Adhkar Cache: ${stats['adhkarCache']}');
+  }
+
+  // Helper to inspect schema for debugging
+  Future<void> debugSchema() async {
+    final db =
+        await quranDatabase; // Changed from 'database' to 'quranDatabase'
+    final tables = await db.rawQuery(
+      'SELECT name FROM sqlite_master WHERE type="table"',
+    );
+    print('[DatabaseService] Tables: $tables');
+    for (var table in tables) {
+      final tableName = table['name'] as String;
+      final columns = await db.rawQuery('PRAGMA table_info($tableName)');
+      print('[DatabaseService] Columns for $tableName: $columns');
+    }
+  }
+
+  /// Debug hisnul muslim schema
+  Future<void> debugHisnSchema() async {
+    final db = await hisnDatabase;
+    final tables = await db.rawQuery(
+      'SELECT name FROM sqlite_master WHERE type="table"',
+    );
+    print('[DatabaseService] Hisn Tables: $tables');
+    for (var table in tables) {
+      final tableName = table['name'] as String;
+      final columns = await db.rawQuery('PRAGMA table_info($tableName)');
+      print('[DatabaseService] Columns for $tableName: $columns');
+    }
+  }
+}

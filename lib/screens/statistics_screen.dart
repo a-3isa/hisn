@@ -2,11 +2,11 @@
 // Detailed statistics and progress tracking screen
 
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart';
 
 import '../utils/constants.dart';
 import '../models/user_statistics.dart';
 import '../services/storage_service.dart';
+import '../utils/locale_helper.dart';
 
 /// StatisticsScreen shows detailed user progress and statistics.
 class StatisticsScreen extends StatefulWidget {
@@ -17,7 +17,7 @@ class StatisticsScreen extends StatefulWidget {
 }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
-  late UserStatistics _stats;
+  UserStatistics _stats = UserStatistics.initial();
   bool _isLoading = true;
 
   @override
@@ -26,11 +26,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     _loadStats();
   }
 
-  void _loadStats() {
-    setState(() {
-      _stats = StorageService.loadStatistics();
-      _isLoading = false;
-    });
+  Future<void> _loadStats() async {
+    final stats = await StorageService.loadStatisticsAsync();
+    if (mounted) {
+      print(stats);
+      setState(() {
+        _stats = stats;
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -44,10 +48,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
-          'Your Progress',
+        title: Text(
+          LocaleHelper.isArabic ? 'تقدمك' : 'Your Progress',
           style: TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
@@ -67,12 +71,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   const SizedBox(height: 20),
                   _buildWeeklyStatsCard(),
                   const SizedBox(height: 20),
-                  _buildStreakCard(),
-                  const SizedBox(height: 20),
-                  _buildWeeklyChart(),
-                  const SizedBox(height: 20),
-                  _buildInsightsCard(),
-                  const SizedBox(height: 40),
                 ],
               ),
             ),
@@ -129,10 +127,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           color: AppConstants.textPrimary,
                         ),
                       ),
-                      const Text(
-                        'Close Rate',
+                      Text(
+                        LocaleHelper.isArabic ? 'معدل الإغلاق' : 'Close Rate',
                         style: TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                           fontSize: 12,
                           color: AppConstants.textSecondary,
                         ),
@@ -182,14 +180,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Text('📊', style: TextStyle(fontSize: 20)),
-              SizedBox(width: 8),
+              const Text('📊', style: TextStyle(fontSize: 20)),
+              const SizedBox(width: 8),
               Text(
-                'This Week',
+                LocaleHelper.isArabic ? 'هذا الأسبوع' : 'This Week',
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
                   color: AppConstants.textPrimary,
@@ -201,19 +199,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Row(
             children: [
               _buildStatItem(
-                'Total',
+                LocaleHelper.isArabic ? 'الإجمالي' : 'Total',
                 '${_stats.totalInterruptions}',
                 Icons.notifications_active_outlined,
                 AppConstants.primaryGreen,
               ),
               _buildStatItem(
-                'Closed',
+                LocaleHelper.isArabic ? 'أغلق' : 'Closed',
                 '${_stats.timesClosedApp}',
                 Icons.check_circle_outline,
                 AppConstants.success,
               ),
               _buildStatItem(
-                'Continued',
+                LocaleHelper.isArabic ? 'اكمل' : 'Continued',
                 '${_stats.timesContinued}',
                 Icons.arrow_forward,
                 AppConstants.textSecondary,
@@ -223,10 +221,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 16),
           const Divider(color: AppConstants.overlayMedium),
           const SizedBox(height: 16),
-          const Text(
-            'Content Breakdown',
+          Text(
+            LocaleHelper.isArabic ? 'تفاصيل المحتوى' : 'Content Breakdown',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppConstants.textSecondary,
@@ -292,8 +290,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        _buildContentType('📖 Quran', quranCount),
-        _buildContentType('🤲 Dua', supplicationCount),
+        _buildContentType(
+          LocaleHelper.isArabic ? '📖 قرآن' : '📖 Quran',
+          quranCount,
+        ),
+        _buildContentType(
+          LocaleHelper.isArabic ? '🤲 دعاء' : '🤲 Dua',
+          supplicationCount,
+        ),
       ],
     );
   }
@@ -312,271 +316,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ),
         Text(
           label,
-          style: const TextStyle(
-            fontFamily: 'Inter',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 12,
             color: AppConstants.textSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStreakCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppConstants.secondaryGold.withValues(alpha: 0.2),
-            AppConstants.secondaryGold.withValues(alpha: 0.05),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppConstants.secondaryGold.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: AppConstants.secondaryGold.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Center(
-              child: Text('🔥', style: TextStyle(fontSize: 32)),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Current Streak',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    color: AppConstants.textSecondary,
-                  ),
-                ),
-                Text(
-                  '${_stats.currentStreak} days',
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            children: [
-              const Text('🏆', style: TextStyle(fontSize: 20)),
-              const SizedBox(height: 4),
-              Text(
-                '${_stats.longestStreak}',
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.secondaryGold,
-                ),
-              ),
-              const Text(
-                'Best',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11,
-                  color: AppConstants.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWeeklyChart() {
-    final weeklyData = _stats.weeklyChartData;
-    final maxValue = weeklyData.reduce((a, b) => a > b ? a : b);
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppConstants.overlayLight,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Text('📈', style: TextStyle(fontSize: 20)),
-              SizedBox(width: 8),
-              Text(
-                'Weekly Activity',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 160,
-            child: BarChart(
-              BarChartData(
-                alignment: BarChartAlignment.spaceAround,
-                maxY: maxValue > 0 ? maxValue.toDouble() + 2 : 10,
-                barTouchData: BarTouchData(enabled: false),
-                titlesData: FlTitlesData(
-                  show: true,
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (value, meta) {
-                        const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            days[value.toInt() % 7],
-                            style: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 12,
-                              color: AppConstants.textSecondary,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  leftTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                ),
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                barGroups: List.generate(
-                  7,
-                  (index) => BarChartGroupData(
-                    x: index,
-                    barRods: [
-                      BarChartRodData(
-                        toY: weeklyData[index].toDouble(),
-                        color: AppConstants.primaryGreen,
-                        width: 20,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInsightsCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppConstants.overlayLight,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Text('💡', style: TextStyle(fontSize: 20)),
-              SizedBox(width: 8),
-              Text(
-                'Insights',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _buildInsightItem(
-            '💪',
-            'Your strength is growing!',
-            _stats.closeRate > 50
-                ? 'You close apps more than half the time.'
-                : 'Keep trying, every choice matters.',
-          ),
-          const SizedBox(height: 12),
-          if (_stats.totalTimeSavedSeconds > 0)
-            _buildInsightItem(
-              '⏰',
-              'Time saved: ${_stats.totalTimeSavedFormatted}',
-              'That\'s time you can spend on what matters.',
-            ),
-          const SizedBox(height: 12),
-          _buildInsightItem(
-            '📚',
-            '${_stats.uniqueContentViewed} unique pieces of content',
-            'You\'re building a treasury of knowledge.',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInsightItem(String emoji, String title, String subtitle) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(emoji, style: const TextStyle(fontSize: 24)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  color: AppConstants.textSecondary,
-                ),
-              ),
-            ],
           ),
         ),
       ],

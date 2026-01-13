@@ -1,0 +1,532 @@
+// lib/screens/adhkar_detail_screen.dart
+// Screen for displaying individual adhkar with counter functionality
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/adhkar_category.dart';
+import '../services/adhkar_service.dart';
+import '../utils/constants.dart';
+
+/// AdhkarDetailScreen displays adhkar items from a category with counters.
+class AdhkarDetailScreen extends StatefulWidget {
+  final AdhkarCategory category;
+
+  const AdhkarDetailScreen({super.key, required this.category});
+
+  @override
+  State<AdhkarDetailScreen> createState() => _AdhkarDetailScreenState();
+}
+
+class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
+  final AdhkarService _adhkarService = AdhkarService();
+  final PageController _pageController = PageController();
+  List<AdhkarItem> _adhkarList = [];
+  bool _isLoading = true;
+  int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdhkar();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAdhkar() async {
+    try {
+      final adhkar = await _adhkarService.getAdhkarForCategory(
+        widget.category.id,
+      );
+      if (adhkar.isEmpty) {
+        // Try by category name as fallback
+        final adhkarByName = await _adhkarService.getAdhkarForCategoryName(
+          widget.category.nameAr,
+        );
+        if (mounted) {
+          setState(() {
+            _adhkarList = adhkarByName;
+            _isLoading = false;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _adhkarList = adhkar;
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundDark,
+      appBar: _buildAppBar(),
+      body: _buildBody(),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: AppConstants.backgroundDark,
+      elevation: 0,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_ios_rounded),
+        color: AppConstants.textPrimary,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.category.nameAr,
+            style: const TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppConstants.textPrimary,
+            ),
+            textDirection: TextDirection.rtl,
+          ),
+          if (!_isLoading && _adhkarList.isNotEmpty)
+            Text(
+              '${_currentIndex + 1} / ${_adhkarList.length}',
+              style: const TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12,
+                color: AppConstants.textSecondary,
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        if (!_isLoading && _adhkarList.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            color: AppConstants.textSecondary,
+            onPressed: _resetCurrentCounter,
+            tooltip: 'Reset counter',
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+      );
+    }
+
+    if (_adhkarList.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.auto_awesome_rounded,
+              size: 64,
+              color: AppConstants.textSecondary.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'لا توجد أذكار في هذا القسم',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 18,
+                color: AppConstants.textSecondary,
+              ),
+              textDirection: TextDirection.rtl,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // Progress indicator
+        _buildProgressIndicator(),
+        // Page view for adhkar
+        Expanded(
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: _adhkarList.length,
+            onPageChanged: (index) {
+              setState(() {
+                _currentIndex = index;
+              });
+            },
+            itemBuilder: (context, index) {
+              return _buildAdhkarCard(_adhkarList[index]);
+            },
+          ),
+        ),
+        // Navigation dots
+        _buildNavigationDots(),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _buildProgressIndicator() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: LinearProgressIndicator(
+        value: _adhkarList.isEmpty
+            ? 0
+            : (_currentIndex + 1) / _adhkarList.length,
+        backgroundColor: AppConstants.overlayLight,
+        valueColor: const AlwaysStoppedAnimation<Color>(
+          AppConstants.primaryGreen,
+        ),
+        minHeight: 4,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+
+  Widget _buildAdhkarCard(AdhkarItem adhkar) {
+    // Responsive text sizing based on content length
+    final arabicTextLength = adhkar.arabic.length;
+    double arabicFontSize;
+    if (arabicTextLength > 500) {
+      arabicFontSize = 20;
+    } else if (arabicTextLength > 200) {
+      arabicFontSize = 20;
+    } else {
+      arabicFontSize = 24;
+    }
+
+    return GestureDetector(
+      onTap: () => _incrementCounter(adhkar),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppConstants.backgroundMid.withValues(alpha: 0.5),
+              AppConstants.backgroundDark.withValues(alpha: 0.8),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            // Counter display
+            _buildCounterSection(adhkar),
+            const Divider(color: AppConstants.overlayLight, height: 1),
+            // Arabic text
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                child:
+                    // LocaleHelper.isArabic
+                    Text(
+                      adhkar.arabic,
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: arabicFontSize,
+                        height: 2,
+                        color: AppConstants.textPrimary,
+                      ),
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                    ),
+
+                // Column(
+                //   children: [
+                //     Text(
+                //       adhkar.arabic,
+                //       style: TextStyle(
+                //         fontFamily: 'Amiri',
+                //         fontSize: arabicFontSize,
+                //         height: 1.8,
+                //         color: AppConstants.textPrimary,
+                //       ),
+                //       textAlign: TextAlign.center,
+                //       textDirection: TextDirection.rtl,
+                //     ),
+                //     if (!LocaleHelper.isArabic &&
+                //         adhkar.transliteration != null) ...[
+                //       const SizedBox(height: 16),
+                //       Text(
+                //         adhkar.transliteration!,
+                //         style: TextStyle(
+                //           fontFamily: 'Inter',
+                //           fontSize: 13,
+                //           fontStyle: FontStyle.italic,
+                //           color: AppConstants.textSecondary.withValues(
+                //             alpha: 0.8,
+                //           ),
+                //         ),
+                //         textAlign: TextAlign.center,
+                //       ),
+                //     ],
+                //     if (!LocaleHelper.isArabic &&
+                //         adhkar.translation != null) ...[
+                //       const SizedBox(height: 12),
+                //       Text(
+                //         adhkar.translation!,
+                //         style: const TextStyle(
+                //           fontFamily: 'Inter',
+                //           fontSize: 13,
+                //           color: AppConstants.textSecondary,
+                //         ),
+                //         textAlign: TextAlign.center,
+                //       ),
+                //     ],
+                //     if (adhkar.virtue != null) ...[
+                //       const SizedBox(height: 16),
+                //       Container(
+                //         padding: const EdgeInsets.all(10),
+                //         decoration: BoxDecoration(
+                //           color: AppConstants.secondaryGold.withValues(
+                //             alpha: 0.1,
+                //           ),
+                //           borderRadius: BorderRadius.circular(12),
+                //         ),
+                //         child: Row(
+                //           children: [
+                //             const Icon(
+                //               Icons.star_rounded,
+                //               color: AppConstants.secondaryGold,
+                //               size: 16,
+                //             ),
+                //             const SizedBox(width: 8),
+                //             Expanded(
+                //               child: Text(
+                //                 adhkar.virtue!,
+                //                 style: const TextStyle(
+                //                   fontFamily: 'Amiri',
+                //                   fontSize: 13,
+                //                   color: AppConstants.secondaryGold,
+                //                 ),
+                //                 textDirection: TextDirection.rtl,
+                //               ),
+                //             ),
+                //           ],
+                //         ),
+                //       ),
+                //     ],
+                //   ],
+                // ),
+              ),
+            ),
+            // Tap to count hint
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(
+                'اضغط للعد • Tap to count',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11,
+                  color: AppConstants.textSecondary.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCounterSection(AdhkarItem adhkar) {
+    final isComplete = adhkar.isComplete;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // Counter circle
+          Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: isComplete
+                  ? LinearGradient(
+                      colors: [
+                        AppConstants.primaryGreen.withValues(alpha: 0.3),
+                        AppConstants.primaryGreen.withValues(alpha: 0.1),
+                      ],
+                    )
+                  : null,
+              color: isComplete ? null : AppConstants.overlayLight,
+              border: Border.all(
+                color: isComplete
+                    ? AppConstants.primaryGreen
+                    : AppConstants.textSecondary.withValues(alpha: 0.3),
+                width: 2,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Progress ring
+                SizedBox(
+                  width: 76,
+                  height: 76,
+                  child: CircularProgressIndicator(
+                    value: adhkar.progress,
+                    strokeWidth: 4,
+                    backgroundColor: Colors.transparent,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      isComplete
+                          ? AppConstants.primaryGreen
+                          : AppConstants.secondaryGold,
+                    ),
+                  ),
+                ),
+                // Count display
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${adhkar.currentCount}',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: isComplete
+                            ? AppConstants.primaryGreen
+                            : AppConstants.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '/ ${adhkar.repeatCount}',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        color: AppConstants.textSecondary.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (isComplete) ...[
+            const SizedBox(width: 16),
+            const Icon(
+              Icons.check_circle_rounded,
+              color: AppConstants.primaryGreen,
+              size: 32,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavigationDots() {
+    return SizedBox(
+      height: 20,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(_adhkarList.length, (index) {
+            final isActive = index == _currentIndex;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: isActive ? 24 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? AppConstants.primaryGreen
+                    : AppConstants.textSecondary.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  void _incrementCounter(AdhkarItem adhkar) {
+    if (!adhkar.isComplete) {
+      HapticFeedback.lightImpact();
+      _adhkarService.incrementCounter(adhkar);
+      setState(() {});
+
+      // Show completion animation
+      if (adhkar.isComplete) {
+        HapticFeedback.heavyImpact();
+        _showCompletionFeedback();
+
+        // Auto-advance to next if available
+        if (_currentIndex < _adhkarList.length - 1) {
+          Future.delayed(const Duration(milliseconds: 500), () {
+            _pageController.nextPage(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+            );
+          });
+        }
+      }
+    }
+  }
+
+  void _resetCurrentCounter() {
+    if (_adhkarList.isNotEmpty) {
+      HapticFeedback.mediumImpact();
+      _adhkarService.resetCounter(_adhkarList[_currentIndex]);
+      setState(() {});
+    }
+  }
+
+  void _showCompletionFeedback() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.white),
+            SizedBox(width: 12),
+            Text(
+              'ما شاء الله! تم الانتهاء',
+              style: TextStyle(fontFamily: 'Amiri', fontSize: 16),
+            ),
+          ],
+        ),
+        backgroundColor: AppConstants.primaryGreen,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+}

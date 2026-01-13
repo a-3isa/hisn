@@ -1,0 +1,382 @@
+// lib/screens/adhkar_screen.dart
+// Screen for browsing adhkar categories and content
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/adhkar_category.dart';
+import '../services/adhkar_service.dart';
+import '../utils/constants.dart';
+import '../utils/locale_helper.dart';
+import 'adhkar_detail_screen.dart';
+
+/// AdhkarScreen displays adhkar categories in a beautiful grid layout.
+class AdhkarScreen extends StatefulWidget {
+  const AdhkarScreen({super.key});
+
+  @override
+  State<AdhkarScreen> createState() => _AdhkarScreenState();
+}
+
+class _AdhkarScreenState extends State<AdhkarScreen> {
+  final AdhkarService _adhkarService = AdhkarService();
+  List<AdhkarCategory> _categories = [];
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      await _adhkarService.initialize();
+      final categories = await _adhkarService.getCategories();
+      if (mounted) {
+        setState(() {
+          _categories = categories;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundDark,
+      appBar: _buildAppBar(),
+      body: _buildBody(),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: AppConstants.backgroundDark,
+      elevation: 0,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_ios_rounded),
+        color: AppConstants.textPrimary,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      title: Text(
+        LocaleHelper.isArabic ? 'الأذكـار' : 'ADHKAR',
+        style: TextStyle(
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: LocaleHelper.isArabic ? 0 : 2,
+          color: AppConstants.textPrimary,
+        ),
+      ),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.search_rounded),
+          color: AppConstants.textSecondary,
+          onPressed: _showSearchDialog,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 48,
+              color: AppConstants.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Error loading adhkar',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 16,
+                color: AppConstants.textPrimary.withValues(alpha: 0.8),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _isLoading = true;
+                  _error = null;
+                });
+                _loadCategories();
+              },
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_categories.isEmpty) {
+      return const Center(
+        child: Text(
+          'No adhkar categories found',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 16,
+            color: AppConstants.textSecondary,
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadCategories,
+      color: AppConstants.primaryGreen,
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                childAspectRatio: 0.85,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _buildCategoryCard(_categories[index]),
+                childCount: _categories.length,
+              ),
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryCard(AdhkarCategory category) {
+    return GestureDetector(
+      onTap: () => _navigateToCategory(category),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppConstants.primaryGreen.withValues(alpha: 0.15),
+              AppConstants.backgroundMid.withValues(alpha: 0.3),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            children: [
+              // Background pattern
+              Positioned(
+                right: -20,
+                top: -20,
+                child: Icon(
+                  _getCategoryIcon(category),
+                  size: 100,
+                  color: AppConstants.primaryGreen.withValues(alpha: 0.08),
+                ),
+              ),
+              // Content
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Icon
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        _getCategoryIcon(category),
+                        color: AppConstants.primaryGreen,
+                        size: 24,
+                      ),
+                    ),
+                    const Spacer(),
+                    // Category name
+                    Text(
+                      // LocaleHelper.isArabic
+                      category.nameAr,
+                      // : (category.nameEn ?? category.nameAr),
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: LocaleHelper.isArabic ? 18 : 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppConstants.textPrimary,
+                      ),
+                      textDirection: LocaleHelper.isArabic
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    // Count badge
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppConstants.secondaryGold.withValues(
+                              alpha: 0.2,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            LocaleHelper.isArabic
+                                ? '${category.adhkarCount} أذكار'
+                                : '${category.adhkarCount} items',
+                            style: TextStyle(
+                              fontFamily: LocaleHelper.isArabic
+                                  ? 'Amiri'
+                                  : 'Inter',
+                              fontSize: 12,
+                              color: AppConstants.secondaryGold,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _getCategoryIcon(AdhkarCategory category) {
+    final iconName = category.suggestedIcon;
+    switch (iconName) {
+      case 'wb_sunny':
+        return Icons.wb_sunny_rounded;
+      case 'nights_stay':
+        return Icons.nights_stay_rounded;
+      case 'bedtime':
+        return Icons.bedtime_rounded;
+      case 'mosque':
+        return Icons.mosque_rounded;
+      case 'restaurant':
+        return Icons.restaurant_rounded;
+      case 'flight':
+        return Icons.flight_rounded;
+      default:
+        return Icons.auto_awesome_rounded;
+    }
+  }
+
+  void _navigateToCategory(AdhkarCategory category) {
+    HapticFeedback.lightImpact();
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AdhkarDetailScreen(category: category)),
+    );
+  }
+
+  void _showSearchDialog() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppConstants.backgroundMid,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppConstants.textSecondary.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              autofocus: true,
+              style: const TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 18,
+                color: AppConstants.textPrimary,
+              ),
+              textDirection: LocaleHelper.isArabic
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              decoration: InputDecoration(
+                hintText: LocaleHelper.isArabic
+                    ? 'ابحث في الأذكار...'
+                    : 'Search Adhkar...',
+                hintStyle: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  color: AppConstants.textSecondary.withValues(alpha: 0.5),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppConstants.textSecondary,
+                ),
+                filled: true,
+                fillColor: AppConstants.backgroundDark,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onSubmitted: (query) {
+                Navigator.pop(context);
+                // TODO: Implement search results screen
+              },
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}

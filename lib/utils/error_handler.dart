@@ -37,12 +37,6 @@ class ErrorHandler {
       if (error != null) print('Details: $error');
       if (stackTrace != null) print('Stack: $stackTrace');
     }
-
-    // In production, send to crash reporting service
-    // FirebaseCrashlytics.instance.log(message);
-    // if (error != null) {
-    //   FirebaseCrashlytics.instance.recordError(error, stackTrace);
-    // }
   }
 
   /// Log a warning message
@@ -64,8 +58,6 @@ class ErrorHandler {
     if (kDebugMode) {
       print('📊 EVENT: $event ${parameters ?? ""}');
     }
-    // Log to Firebase Analytics if needed
-    // FirebaseAnalytics.instance.logEvent(name: event, parameters: parameters);
   }
 
   /// Log a performance metric

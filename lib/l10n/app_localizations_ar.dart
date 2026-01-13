@@ -82,4 +82,34 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get permissionLocationSubtitle => 'لحساب أوقات الصلاة بدقة';
+
+  @override
+  String get adhkar => 'الأذكار';
+
+  @override
+  String get dailyTasks => 'المهام اليومية';
+
+  @override
+  String get morningAdhkar => 'أذكار الصباح';
+
+  @override
+  String get eveningAdhkar => 'أذكار المساء';
+
+  @override
+  String get afterPrayer => 'أذكار بعد الصلاة';
+
+  @override
+  String get beforeSleep => 'أذكار النوم';
+
+  @override
+  String get counter => 'العداد';
+
+  @override
+  String get tasksCompleted => 'المهام المكتملة';
+
+  @override
+  String get resetCounters => 'إعادة تعيين العداد';
+
+  @override
+  String get quickActions => 'الأفعال السريعة';
 }

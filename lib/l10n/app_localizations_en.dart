@@ -83,4 +83,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionLocationSubtitle => 'Calculate accurate prayer times';
+
+  @override
+  String get adhkar => 'Adhkar';
+
+  @override
+  String get dailyTasks => 'Daily Tasks';
+
+  @override
+  String get morningAdhkar => 'Morning Remembrance';
+
+  @override
+  String get eveningAdhkar => 'Evening Remembrance';
+
+  @override
+  String get afterPrayer => 'After Prayer';
+
+  @override
+  String get beforeSleep => 'Before Sleep';
+
+  @override
+  String get counter => 'Counter';
+
+  @override
+  String get tasksCompleted => 'Tasks Completed';
+
+  @override
+  String get resetCounters => 'Reset Counters';
+
+  @override
+  String get quickActions => 'Quick Actions';
 }

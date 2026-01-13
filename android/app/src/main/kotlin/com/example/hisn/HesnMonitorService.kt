@@ -21,7 +21,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private val TAG = "HesnMonitorService"
     private val CHANNEL_ID = "hesn_monitor_channel"
     private val NOTIFICATION_ID = 1001
-    private val POLL_INTERVAL_MS = 1000L
+    private val POLL_INTERVAL_MS = 3000L
     
     private var isRunning = false
     private val handler = Handler(Looper.getMainLooper())
@@ -31,10 +31,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var overlayView: android.view.View? = null
     
     companion object {
-        const val SHARED_PREFS_NAME = "FlutterSharedPreferences"
-        const val KEY_BLOCKED_APPS = "flutter.blocked_apps_list"
-        const val KEY_LAST_OVERLAY_SHOWN = "flutter.last_overlay_shown_time"
-        const val OVERLAY_THROTTLE_MS = 10 * 60 * 1000L // 10 minutes in milliseconds
+        const val SHARED_PREFS_NAME = Constants.PREFS_NAME
+        const val KEY_BLOCKED_APPS = Constants.PrefKeys.BLOCKED_APPS_LIST
+        const val KEY_LAST_OVERLAY_SHOWN = Constants.PrefKeys.LAST_OVERLAY_SHOWN_TIME
+        const val KEY_INTERRUPTION_INTERVAL = Constants.PrefKeys.INTERRUPTION_INTERVAL_MINUTES
+        // OLD: const val OVERLAY_THROTTLE_MS = 10 * 60 * 1000L 
     }
     
     override fun onCreate() {
@@ -46,8 +47,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         loadBlockedApps()
         
-        // Preload overlay content in background for instant display
-        OverlayService.preloadContent(applicationContext)
+        
+        // Content is now loaded on-demand from SQLite, no preloading needed
+        // OverlayService.preloadContent(applicationContext)
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,27 +93,48 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     }
     
     private fun startMonitoring() {
-        if (isRunning) return
+        if (isRunning) {
+             Log.d(TAG, "startMonitoring called but already running")
+             return
+        }
+        Log.d(TAG, "Starting monitoring loop...")
         isRunning = true
         
         handler.post(object : Runnable {
             override fun run() {
-                if (!isRunning) return
+                if (!isRunning) {
+                     Log.d(TAG, "Monitoring loop stopped because isRunning is false")
+                     return
+                }
+                
+                // Log.d(TAG, "Monitoring loop tick...") // Commented out to avoid spam, uncomment if needed
+
                 
                 val foregroundApp = getForegroundApp()
                 
                 // Case 1: User opened a blocked app
                 if (foregroundApp != null && blockedPackages.contains(foregroundApp)) {
+                    Log.d(TAG, "Foreground app IS blocked: $foregroundApp")
                     if (!overlayShowing || lastBlockedPackage != foregroundApp) {
-                        Log.d(TAG, "Blocked app detected: $foregroundApp")
+                        Log.d(TAG, "Blocked app detected: $foregroundApp. overlayShowing=$overlayShowing, lastBlocked=$lastBlockedPackage")
                         lastBlockedPackage = foregroundApp
                         showOverlay()
+                    } else {
+                         Log.d(TAG, "Overlay already showing for $foregroundApp")
                     }
                 }
                 // Case 2: User left the blocked app (home button, switched app, etc.)
                 else if (foregroundApp != null && overlayShowing) {
-                    Log.d(TAG, "User left blocked app, dismissing overlay")
-                    dismissOverlay()
+                    val isBlocked = blockedPackages.contains(foregroundApp)
+                    Log.d(TAG, "User left blocked app? Current: $foregroundApp, IsBlocked: $isBlocked, OverlayShowing: $overlayShowing")
+                    
+                    // Only dismiss if we moved to a NON-blocked app
+                    if (!isBlocked) {
+                         Log.d(TAG, "Dismissing overlay because current app $foregroundApp is not blocked")
+                         dismissOverlay()
+                    }
+                } else if (foregroundApp != null) {
+                    // Log.v(TAG, "App in foreground: $foregroundApp (Not Blocked)")
                 }
                 
                 handler.postDelayed(this, POLL_INTERVAL_MS)
@@ -172,24 +195,81 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         val currentTime = System.currentTimeMillis()
         val timeSinceLastShown = currentTime - lastShownTime
         
-        return timeSinceLastShown >= OVERLAY_THROTTLE_MS
+        // Get dynamic interval from prefs (default 15 min)
+        // Key matches what we set in StorageService
+        // Fix: content might be stored as Long by Flutter, so we need to handle that
+        val intervalMinutes = try {
+            val value = prefs.getInt(KEY_INTERRUPTION_INTERVAL, 10)
+            // Log.d(TAG, "Read interval from prefs (int): $value")
+            value
+        } catch (e: ClassCastException) {
+            val value = prefs.getLong(KEY_INTERRUPTION_INTERVAL, 10L).toInt()
+            // Log.d(TAG, "Read interval from prefs (long): $value")
+            value
+        }
+        
+        Log.d(TAG, "Checking throttle: LastShown=$lastShownTime, Current=$currentTime, Diff=$timeSinceLastShown, IntervalMin=$intervalMinutes")
+
+        // If interval is 0, it means "Always"
+        if (intervalMinutes == 0) {
+            Log.d(TAG, "Interval is 0 (Always show), allowing overlay.")
+            return true
+        }
+        
+        val throttleMs = intervalMinutes * 60 * 1000L
+        
+        val shouldShow = timeSinceLastShown >= throttleMs
+        if (!shouldShow) {
+            val remainingMin = (throttleMs - timeSinceLastShown) / 1000 / 60
+            Log.d(TAG, "Overlay throttled. Interval: ${intervalMinutes}m, Remaining: ~${remainingMin}m")
+        }
+        
+        return shouldShow
     }
     
     private fun showOverlay() {
+        Log.d(TAG, "Attempting to show overlay...")
         if (!Settings.canDrawOverlays(this)) {
-            Log.e(TAG, "Missing overlay permission")
+            Log.e(TAG, "Missing overlay permission - cannot show overlay")
             return
         }
         
         // Check if we should throttle the overlay display
         if (!shouldShowOverlay()) {
-            Log.d(TAG, "Overlay throttled - shown too recently")
+            Log.d(TAG, "Overlay throttled by time interval")
             return
         }
         
+        Log.d(TAG, "Showing overlay now! (Permission OK, Throttle OK)")
+        
         try {
-            Log.d(TAG, "Showing overlay for: $lastBlockedPackage")
-            OverlayService.show(this, lastBlockedPackage)
+            // New Feature: Prayer Check
+            // Check if ANY prayer times have passed and not been completed
+            val missedPrayers = checkForIncompletePrayers()
+            
+            val intent = Intent(this, OverlayService::class.java).apply {
+                putExtra("package_name", lastBlockedPackage)
+                if (missedPrayers.isNotEmpty()) {
+                    // Convert list to JSON string
+                    val jsonArray = org.json.JSONArray()
+                    for ((name, time) in missedPrayers) {
+                        val obj = org.json.JSONObject()
+                        obj.put("name", name)
+                        obj.put("time", time)
+                        jsonArray.put(obj)
+                    }
+                    putExtra("missed_prayers_json", jsonArray.toString())
+                    
+                    Log.d(TAG, "Attached ${missedPrayers.size} missed prayers")
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            
             overlayShowing = true
             
             // Save the current time as last shown time
@@ -198,6 +278,61 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show overlay", e)
         }
+    }
+    
+    private fun checkForIncompletePrayers(): List<Pair<String, Long>> {
+        val missedPrayers = mutableListOf<Pair<String, Long>>()
+        try {
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            val today = java.time.LocalDate.now().toString()
+            
+            // Read prayer times
+            val prayerTimes = mapOf(
+                "Fajr" to prefs.getLong(Constants.PrayerKeys.FAJR, 0L),
+                "Dhuhr" to prefs.getLong(Constants.PrayerKeys.DHUHR, 0L),
+                "Asr" to prefs.getLong(Constants.PrayerKeys.ASR, 0L),
+                "Maghrib" to prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L),
+                "Isha" to prefs.getLong(Constants.PrayerKeys.ISHA, 0L)
+            )
+            
+            val now = System.currentTimeMillis()
+            
+            // Iterate through prayers to find ALL passed prayers that were not completed
+            
+            // Filter only passed prayers
+            val passedPrayers = prayerTimes.filter { it.value > 0 && it.value < now }
+            
+            // Sort by time ascending (earliest first) or descending?
+            // Usually usually list them in order: Fajr, Dhuhr... 
+            // Let's sort by time ascending.
+            val sortedPrayers = passedPrayers.entries.sortedBy { it.value }
+            
+            for ((name, time) in sortedPrayers) {
+                // Check if time matches today
+                val timeDate = java.time.Instant.ofEpochMilli(time)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString()
+                
+                // Log.d(TAG, "Checking prayer: $name ($timeDate) vs Today ($today). Completed? Key=$completionKey")
+                
+                if (timeDate != today) {
+                    Log.d(TAG, "Skipping $name because date $timeDate != $today")
+                    continue
+                }
+
+                // Check if completed
+                val completionKey = Constants.PrayerKeys.getCompletedKey(today, name)
+                val isCompleted = prefs.getBoolean(completionKey, false)
+                
+                if (!isCompleted) {
+                    missedPrayers.add(Pair(name, time))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error checking prayer status", e)
+        }
+        return missedPrayers
     }
     
     private fun dismissOverlay() {

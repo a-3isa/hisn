@@ -9,6 +9,7 @@ import 'home_screen.dart';
 
 import '../utils/constants.dart';
 import '../models/blocked_app.dart';
+import '../utils/locale_helper.dart';
 
 /// AppSelectionScreen allows users to select apps to protect.
 class AppSelectionScreen extends StatefulWidget {
@@ -131,13 +132,20 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppConstants.backgroundDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          '🔒 Free Tier Limit',
-          style: TextStyle(color: AppConstants.textPrimary),
+        title: Text(
+          LocaleHelper.isArabic
+              ? '🔒 حد الباقة المجانية'
+              : '🔒 Free Tier Limit',
+          style: const TextStyle(color: AppConstants.textPrimary),
         ),
-        content: const Text(
-          'Free tier allows protecting up to 3 apps.\n\nUpgrade to Premium for unlimited app protection!',
-          style: TextStyle(color: AppConstants.textSecondary),
+        content: Text(
+          LocaleHelper.isArabic
+              ? 'تسمح الباقة المجانية بحماية ما يصل إلى 3 تطبيقات.\n\nقم بالترقية للباقة المميزة لحماية غير محدودة!'
+              : 'Free tier allows protecting up to 3 apps.\n\nUpgrade to Premium for unlimited app protection!',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            color: AppConstants.textSecondary,
+          ),
         ),
         actions: [
           TextButton(
@@ -187,16 +195,17 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
     );
 
-    if (mounted) {
-      if (widget.isOnboarding) {
-        // Complete onboarding and go to Home
-        await StorageService.setOnboardingComplete(true);
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
-      } else {
-        Navigator.of(context).pop();
-      }
+    if (!mounted) return;
+
+    if (widget.isOnboarding) {
+      // Complete onboarding and go to Home
+      await StorageService.setOnboardingComplete(true);
+      if (!mounted) return;
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
@@ -221,9 +230,11 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               ),
         automaticallyImplyLeading: !widget.isOnboarding,
         title: Text(
-          widget.isOnboarding ? 'Protect Apps' : 'Choose Apps',
-          style: const TextStyle(
-            fontFamily: 'Inter',
+          widget.isOnboarding
+              ? (LocaleHelper.isArabic ? 'حماية التطبيقات' : 'Protect Apps')
+              : (LocaleHelper.isArabic ? 'اختر التطبيقات' : 'Choose Apps'),
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
@@ -232,9 +243,10 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,
-              child: const Text(
-                'Save',
+              child: Text(
+                LocaleHelper.isArabic ? 'حفظ' : 'Save',
                 style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   color: AppConstants.primaryGreen,
                   fontWeight: FontWeight.w600,
                 ),
@@ -247,9 +259,12 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ? FloatingActionButton.extended(
               onPressed: _saveAndPop,
               backgroundColor: AppConstants.primaryGreen,
-              label: const Text(
-                'Complete Setup',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              label: Text(
+                LocaleHelper.isArabic ? 'إكمال الإعداد' : 'Complete Setup',
+                style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               icon: const Icon(Icons.check),
             )
@@ -274,8 +289,13 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             onChanged: _filterApps,
             style: const TextStyle(color: AppConstants.textPrimary),
             decoration: InputDecoration(
-              hintText: 'Search apps...',
-              hintStyle: const TextStyle(color: AppConstants.textSecondary),
+              hintText: LocaleHelper.isArabic
+                  ? 'بحث في التطبيقات...'
+                  : 'Search apps...',
+              hintStyle: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                color: AppConstants.textSecondary,
+              ),
               prefixIcon: const Icon(
                 Icons.search,
                 color: AppConstants.textSecondary,
@@ -311,9 +331,11 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Free tier: ${_selectedPackages.length}/$_maxFreeApps apps selected',
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
+                  LocaleHelper.isArabic
+                      ? 'الباقة المجانية: ${_selectedPackages.length}/$_maxFreeApps تطبيقات محددة'
+                      : 'Free tier: ${_selectedPackages.length}/$_maxFreeApps apps selected',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                     fontSize: 13,
                     color: AppConstants.primaryGreen,
                   ),
@@ -363,9 +385,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'No apps found',
+            LocaleHelper.isArabic ? 'لا توجد تطبيقات' : 'No apps found',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 16,
               color: AppConstants.textSecondary.withValues(alpha: 0.7),
             ),
@@ -440,7 +462,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             Text(
               app.name,
               style: TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 11,
                 color: isSelected
                     ? AppConstants.textPrimary

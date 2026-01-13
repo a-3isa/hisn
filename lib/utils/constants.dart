@@ -13,7 +13,7 @@ class AppConstants {
 
   // ========== App Info ==========
 
-  static const String appName = 'Hesn';
+  static const String appName = 'Hisn';
   static const String appNameArabic = 'حصن';
   static const String appTagline = 'Your Spiritual Fortress';
   static const String appTaglineArabic = 'حصنك الروحي';
@@ -53,6 +53,7 @@ class AppConstants {
 
   /// Border color
   static const Color borderColor = Color(0x1A0D7C66); // 10% primary
+  static const Color divider = Color(0xFF2C3E50);
 
   /// Gradient colors
   static const List<Color> primaryGradient = [primaryGreen, backgroundMid];
@@ -73,7 +74,9 @@ class AppConstants {
   /// Hive box names
   static const String hiveContentBox = 'content_box';
   static const String hiveSettingsBox = 'settings_box';
-  static const String hiveStatsBox = 'stats_box';
+  // ignore: unused_field - kept for potential future use
+  static const String hiveStatsBox =
+      'stats_box'; // Deprecated: stats now in SharedPreferences
 
   // ========== Time Categories ==========
 
@@ -126,20 +129,45 @@ class AppConstants {
 
   // ========== Praise Messages ==========
 
+  // ========== Praise Messages ==========
   /// Encouraging messages shown when user closes an app
-  static const List<String> praiseMessages = [
-    "ماشاء الله! Excellent choice. Your soul thanks you.",
-    "Barakallahu feek! Another step towards mindfulness.",
-    "SubhanAllah! You chose what's better. Keep going!",
-    "Allahu Akbar! Your willpower is growing stronger.",
-    "MashaAllah! You're building beautiful habits.",
-    "Alhamdulillah! Every choice counts. Well done!",
-    "JazakAllah khair! You're investing in your akhirah.",
-    "TabarakAllah! Your fortress grows stronger each day.",
+  static const List<Map<String, String>> praiseMessages = [
+    {
+      'ar': 'ما شاء الله! خيار ممتاز، روحك تشكرك.',
+      'en': 'MashaAllah! Excellent choice. Your soul thanks you.',
+    },
+    {
+      'ar': 'بارك الله فيك! خطوة أخرى نحو اليقظة.',
+      'en': 'Barakallahu feek! Another step towards mindfulness.',
+    },
+    {
+      'ar': 'سبحان الله! اخترت الأفضل. استمر!',
+      'en': 'SubhanAllah! You chose what\'s better. Keep going!',
+    },
+    {
+      'ar': 'الله أكبر! إرادتك تزداد قوة.',
+      'en': 'Allahu Akbar! Your willpower is growing stronger.',
+    },
+    {
+      'ar': 'ما شاء الله! أنت تبني عادات جميلة.',
+      'en': 'MashaAllah! You\'re building beautiful habits.',
+    },
+    {
+      'ar': 'الحمد لله! كل خيار يحتسب. أحسنت!',
+      'en': 'Alhamdulillah! Every choice counts. Well done!',
+    },
+    {
+      'ar': 'جزاك الله خيراً! أنت تستثمر في آخرتك.',
+      'en': 'JazakAllah khair! You\'re investing in your akhirah.',
+    },
+    {
+      'ar': 'تبارك الله! حصنك يزداد قوة كل يوم.',
+      'en': 'TabarakAllah! Your fortress grows stronger each day.',
+    },
   ];
 
   /// Get a random praise message
-  static String getRandomPraiseMessage() {
+  static Map<String, String> getRandomPraiseMessage() {
     final random =
         DateTime.now().millisecondsSinceEpoch % praiseMessages.length;
     return praiseMessages[random];
@@ -154,48 +182,56 @@ class AppConstants {
       'titleAr': 'اقرأ القرآن',
       'icon': Icons.menu_book_rounded,
       'duration': '10 min',
+      'durationAr': '١٠ دقائق',
     },
     {
       'title': 'Make Dhikr',
       'titleAr': 'اذكر الله',
       'icon': Icons.favorite_rounded,
       'duration': '5 min',
+      'durationAr': '٥ دقائق',
     },
     {
       'title': 'Pray 2 Rakaat',
       'titleAr': 'صلِّ ركعتين',
       'icon': Icons.mosque_rounded,
       'duration': '5 min',
+      'durationAr': '٥ دقائق',
     },
     {
       'title': 'Call Family',
       'titleAr': 'تواصل مع أهلك',
       'icon': Icons.phone_rounded,
       'duration': '15 min',
+      'durationAr': '١٥ دقيقة',
     },
     {
       'title': 'Go for a Walk',
       'titleAr': 'امشِ قليلاً',
       'icon': Icons.directions_walk_rounded,
       'duration': '20 min',
+      'durationAr': '٢٠ دقيقة',
     },
     {
       'title': 'Read a Book',
       'titleAr': 'اقرأ كتاباً',
       'icon': Icons.auto_stories_rounded,
       'duration': '15 min',
+      'durationAr': '١٥ دقيقة',
     },
     {
       'title': 'Drink Water',
       'titleAr': 'اشرب ماءً',
       'icon': Icons.water_drop_rounded,
       'duration': '1 min',
+      'durationAr': 'دقيقة',
     },
     {
       'title': 'Stretch',
       'titleAr': 'تمدّد',
       'icon': Icons.self_improvement_rounded,
       'duration': '5 min',
+      'durationAr': '٥ دقائق',
     },
   ];
 

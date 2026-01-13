@@ -44,10 +44,6 @@ class ContentItem extends HiveObject {
   @HiveField(4)
   final String? transliteration;
 
-  /// English translation/meaning
-  @HiveField(5)
-  final String english;
-
   /// Reference for the content (e.g., "Surah Al-Baqarah 2:286")
   @HiveField(6)
   final String reference;
@@ -71,7 +67,6 @@ class ContentItem extends HiveObject {
     required this.category,
     this.arabic,
     this.transliteration,
-    required this.english,
     required this.reference,
     this.source,
     required this.length,
@@ -86,7 +81,6 @@ class ContentItem extends HiveObject {
       category: json['category'] as String,
       arabic: json['arabic'] as String?,
       transliteration: json['transliteration'] as String?,
-      english: json['english'] as String,
       reference: json['reference'] as String,
       source: json['source'] as String?,
       length: json['length'] as String? ?? 'medium',
@@ -102,7 +96,6 @@ class ContentItem extends HiveObject {
       'category': category,
       'arabic': arabic,
       'transliteration': transliteration,
-      'english': english,
       'reference': reference,
       'source': source,
       'length': length,
@@ -129,7 +122,6 @@ class ContentItem extends HiveObject {
       category: category ?? this.category,
       arabic: arabic ?? this.arabic,
       transliteration: transliteration ?? this.transliteration,
-      english: english ?? this.english,
       reference: reference ?? this.reference,
       source: source ?? this.source,
       length: length ?? this.length,
@@ -179,6 +171,52 @@ class ContentItem extends HiveObject {
       default:
         return ContentLength.medium;
     }
+  }
+
+  // ============================================
+  // Navigation Helper Getters
+  // ============================================
+
+  /// Check if this is Quran content
+  bool get isQuran => type.toLowerCase() == 'quran';
+
+  /// Check if this is supplication/adhkar content
+  bool get isSupplication =>
+      type.toLowerCase() == 'supplication' || type.toLowerCase() == 'adhkar';
+
+  /// Parse surah ID from Quran content ID (format: quran_{surahId}_{ayahNum})
+  /// Returns null if not a valid Quran content ID
+  int? get surahId {
+    if (!isQuran) return null;
+    final parts = id.split('_');
+    if (parts.length >= 2) {
+      return int.tryParse(parts[1]);
+    }
+    return null;
+  }
+
+  /// Parse ayah number from Quran content ID (format: quran_{surahId}_{ayahNum})
+  /// Returns null if not a valid Quran content ID
+  int? get ayahNum {
+    if (!isQuran) return null;
+    final parts = id.split('_');
+    if (parts.length >= 3) {
+      return int.tryParse(parts[2]);
+    }
+    return null;
+  }
+
+  /// Get category name for navigation (uses category field for adhkar)
+  String get categoryName => category;
+
+  /// Check if this content has valid navigation data
+  bool get hasNavigationData {
+    if (isQuran) {
+      return surahId != null;
+    } else if (isSupplication) {
+      return category.isNotEmpty && category != 'general';
+    }
+    return false;
   }
 
   @override

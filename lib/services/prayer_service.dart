@@ -36,15 +36,6 @@ class PrayerService {
       final params = _getCalculationParameters(settings);
       final prayerTimes = PrayerTimes.today(coordinates, params);
 
-      if (kDebugMode) {
-        print('[PrayerService] Today\'s prayer times calculated:');
-        print('  Fajr: ${DateFormat.jm().format(prayerTimes.fajr)}');
-        print('  Dhuhr: ${DateFormat.jm().format(prayerTimes.dhuhr)}');
-        print('  Asr: ${DateFormat.jm().format(prayerTimes.asr)}');
-        print('  Maghrib: ${DateFormat.jm().format(prayerTimes.maghrib)}');
-        print('  Isha: ${DateFormat.jm().format(prayerTimes.isha)}');
-      }
-
       return prayerTimes;
     } catch (e) {
       if (kDebugMode) {

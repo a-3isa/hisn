@@ -69,6 +69,19 @@ class TimingService {
     }
   }
 
+  /// Get English greeting based on time of day
+  String getGreetingEn() {
+    final hour = DateTime.now().hour;
+
+    if (hour >= 5 && hour < 12) {
+      return 'Good Morning';
+    } else if (hour >= 12 && hour < 17) {
+      return 'Good Afternoon';
+    } else {
+      return 'Good Evening';
+    }
+  }
+
   /// Check if it's prayer time (approximate)
   ///
   /// Returns the name of the upcoming or current prayer, if applicable.

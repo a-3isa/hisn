@@ -60,7 +60,6 @@ class ApiService {
             type: 'quran',
             category: timeCategory,
             arabic: arabicData['text'] as String,
-            english: englishData['text'] as String,
             reference: '${surah['englishName']} $surahNumber:$verseNumber',
             source: note ?? 'Quran $surahNumber:$verseNumber',
             length: _determineLength(englishData['text'] as String),
@@ -69,8 +68,9 @@ class ApiService {
         }
       }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[ApiService] Error fetching Quran verse $ayahRef: $e');
+      }
     }
     return null;
   }
@@ -125,7 +125,6 @@ class ApiService {
                 id: 'wisdom_$i',
                 type: 'wisdom',
                 category: _randomTimeCategory(),
-                english: text,
                 reference: author ?? 'Unknown',
                 source: author ?? 'Unknown',
                 length: _determineLength(text),

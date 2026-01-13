@@ -8,3 +8,7 @@ export 'app_selection_screen.dart';
 export 'statistics_screen.dart';
 // export 'content_display_screen.dart';
 export 'praise_screen.dart';
+export 'adhkar_screen.dart';
+export 'adhkar_detail_screen.dart';
+export 'daily_tasks_screen.dart';
+export 'bookmarks_screen.dart';

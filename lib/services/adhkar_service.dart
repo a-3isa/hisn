@@ -1,0 +1,243 @@
+// lib/services/adhkar_service.dart
+// Business logic for adhkar management
+
+import 'package:flutter/foundation.dart';
+import '../models/adhkar_category.dart';
+import 'database_service.dart';
+import 'storage_service.dart';
+
+/// AdhkarService handles all adhkar-related business logic.
+///
+/// Provides methods for fetching categories, individual adhkar,
+/// managing counters, and tracking daily progress.
+class AdhkarService {
+  static final AdhkarService _instance = AdhkarService._internal();
+  factory AdhkarService() => _instance;
+  AdhkarService._internal();
+
+  final DatabaseService _dbService = DatabaseService();
+
+  /// Cache for categories
+  List<AdhkarCategory>? _categoriesCache;
+
+  /// Cache for adhkar by category
+  final Map<int, List<AdhkarItem>> _adhkarCache = {};
+
+  /// Adhkar counters (persisted daily)
+  Map<String, int> _counters = {};
+
+  /// Last reset date for counters
+  DateTime? _lastResetDate;
+
+  /// Initialize the service
+  Future<void> initialize() async {
+    await _loadCounters();
+    _checkDailyReset();
+  }
+
+  /// Get all adhkar categories
+  Future<List<AdhkarCategory>> getCategories() async {
+    if (_categoriesCache != null) {
+      return _categoriesCache!;
+    }
+
+    try {
+      _categoriesCache = await _dbService.getAdhkarCategories();
+      if (kDebugMode) {
+        print('[AdhkarService] Loaded ${_categoriesCache!.length} categories');
+      }
+      return _categoriesCache!;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error loading categories: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get adhkar for a specific category
+  Future<List<AdhkarItem>> getAdhkarForCategory(int categoryId) async {
+    if (_adhkarCache.containsKey(categoryId)) {
+      return _adhkarCache[categoryId]!;
+    }
+
+    try {
+      final adhkar = await _dbService.getAdhkarByCategory(categoryId);
+
+      // Apply saved counters
+      for (final item in adhkar) {
+        final savedCount = _counters[item.id];
+        if (savedCount != null) {
+          item.currentCount = savedCount;
+        }
+      }
+
+      _adhkarCache[categoryId] = adhkar;
+      if (kDebugMode) {
+        print(
+          '[AdhkarService] Loaded ${adhkar.length} adhkar for category $categoryId',
+        );
+      }
+      return adhkar;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error loading adhkar: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Get adhkar by category name (fallback)
+  Future<List<AdhkarItem>> getAdhkarForCategoryName(String categoryName) async {
+    try {
+      final adhkar = await _dbService.getAdhkarByCategoryName(categoryName);
+
+      // Apply saved counters
+      for (final item in adhkar) {
+        final savedCount = _counters[item.id];
+        if (savedCount != null) {
+          item.currentCount = savedCount;
+        }
+      }
+
+      return adhkar;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error loading adhkar by name: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Search adhkar
+  Future<List<AdhkarItem>> searchAdhkar(String query) async {
+    if (query.isEmpty) return [];
+
+    try {
+      return await _dbService.searchAdhkar(query);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error searching adhkar: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Increment counter for an adhkar
+  Future<void> incrementCounter(AdhkarItem adhkar) async {
+    adhkar.increment();
+    _counters[adhkar.id] = adhkar.currentCount;
+    await _saveCounters();
+  }
+
+  /// Reset counter for a specific adhkar
+  Future<void> resetCounter(AdhkarItem adhkar) async {
+    adhkar.reset();
+    _counters.remove(adhkar.id);
+    await _saveCounters();
+  }
+
+  /// Reset all counters (daily reset)
+  Future<void> resetAllCounters() async {
+    _counters.clear();
+    _lastResetDate = DateTime.now();
+
+    // Reset cached adhkar counters
+    for (final adhkarList in _adhkarCache.values) {
+      for (final adhkar in adhkarList) {
+        adhkar.reset();
+      }
+    }
+
+    await _saveCounters();
+    if (kDebugMode) {
+      print('[AdhkarService] All counters reset');
+    }
+  }
+
+  /// Get overall progress for today
+  double getOverallProgress() {
+    if (_adhkarCache.isEmpty) return 0.0;
+
+    int totalCompleted = 0;
+    int totalItems = 0;
+
+    for (final adhkarList in _adhkarCache.values) {
+      for (final adhkar in adhkarList) {
+        if (adhkar.isComplete) {
+          totalCompleted++;
+        }
+        totalItems++;
+      }
+    }
+
+    return totalItems > 0 ? totalCompleted / totalItems : 0.0;
+  }
+
+  /// Get progress for a specific category
+  double getCategoryProgress(int categoryId) {
+    final adhkarList = _adhkarCache[categoryId];
+    if (adhkarList == null || adhkarList.isEmpty) return 0.0;
+
+    int completed = 0;
+    for (final adhkar in adhkarList) {
+      if (adhkar.isComplete) completed++;
+    }
+
+    return completed / adhkarList.length;
+  }
+
+  /// Load counters from storage
+  Future<void> _loadCounters() async {
+    try {
+      _counters = StorageService.loadAdhkarCounters();
+      _lastResetDate = StorageService.getAdhkarLastResetDate();
+      if (kDebugMode) {
+        print('[AdhkarService] Loaded ${_counters.length} saved counters');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error loading counters: $e');
+      }
+      _counters = {};
+    }
+  }
+
+  /// Save counters to storage
+  Future<void> _saveCounters() async {
+    try {
+      await StorageService.saveAdhkarCounters(_counters);
+      await StorageService.saveAdhkarLastResetDate(
+        _lastResetDate ?? DateTime.now(),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error saving counters: $e');
+      }
+    }
+  }
+
+  /// Check if we need to reset counters (new day)
+  void _checkDailyReset() {
+    if (_lastResetDate == null) {
+      _lastResetDate = DateTime.now();
+      return;
+    }
+
+    final now = DateTime.now();
+    final lastDate = _lastResetDate!;
+
+    // Reset if it's a new day
+    if (now.day != lastDate.day ||
+        now.month != lastDate.month ||
+        now.year != lastDate.year) {
+      resetAllCounters();
+    }
+  }
+
+  /// Clear all caches
+  void clearCache() {
+    _categoriesCache = null;
+    _adhkarCache.clear();
+  }
+}

@@ -12,12 +12,18 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'utils/constants.dart';
 import 'utils/themes.dart';
+import 'utils/performance_logger.dart';
 import 'services/services.dart';
+import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
+import 'models/app_settings.dart';
 import 'models/content_item.dart';
+
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
+import 'screens/surah_detail_screen.dart';
+import 'screens/adhkar_detail_screen.dart';
 
 /// Entrypoint for intervention overlay
 @pragma('vm:entry-point')
@@ -34,22 +40,26 @@ void interventionMain() async {
       Hive.registerAdapter(ContentItemAdapter());
     }
 
-    if (kDebugMode) print('[interventionMain] Hive initialized successfully');
+    if (kDebugMode) {
+      print('[interventionMain] Hive initialized successfully');
+    }
   } catch (e) {
-    if (kDebugMode) print('[interventionMain] Error initializing Hive: $e');
+    if (kDebugMode) {
+      print('[interventionMain] Error initializing Hive: $e');
+    }
   }
 
   // Initialize StorageService for pre-cached content access
   try {
+    // StorageService.init() handles necessary Hive box opening
     await StorageService.init();
     if (kDebugMode) {
-      print(
-        '[interventionMain] StorageService initialized for pre-cached content',
-      );
+      print('[interventionMain] StorageService initialized');
     }
   } catch (e) {
-    if (kDebugMode)
-      print('[interventionMain] StorageService init error (falling back): $e');
+    if (kDebugMode) {
+      print('[interventionMain] StorageService init error: $e');
+    }
   }
 
   runApp(const InterventionApp());
@@ -61,7 +71,7 @@ class InterventionApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Hesn Intervention',
+      title: 'Hisn Intervention',
       theme: AppThemes.darkTheme,
       home: const InterventionOverlayScreen(),
       debugShowCheckedModeBanner: false,
@@ -98,7 +108,7 @@ void main() async {
     ),
   );
 
-  // Initialize Hive for local storage (needed for both main app and overlay)
+  // Initialize Hive for local storage
   await Hive.initFlutter();
 
   // Register Hive adapters
@@ -108,20 +118,21 @@ void main() async {
 
   // Check if this is an overlay launch
   bool isOverlay = await _checkIfOverlay();
-  if (kDebugMode) print('[Main] Is overlay launch: $isOverlay');
+  if (kDebugMode) {
+    print('[Main] Is overlay launch: $isOverlay');
+  }
 
   if (isOverlay) {
-    // Run the overlay app (lightweight, but needs Hive for content)
     runApp(const OverlayApp());
   } else {
-    // Run the full app with all initializations
+    // CRITICAL: Initialize StorageService before app runs
+    // This allows us to check onboarding status and load settings immediately
+    try {
+      await StorageService.init();
+    } catch (e) {
+      if (kDebugMode) print('[Main] Critical StorageService init failed: $e');
+    }
 
-    // Open Hive boxes (settings and stats boxes)
-    // Note: Content box is opened by ContentManager/StorageService on demand
-    await Hive.openBox(AppConstants.hiveSettingsBox);
-    await Hive.openBox(AppConstants.hiveStatsBox);
-
-    // Run the app with error handling
     runApp(const HesnAppLoader());
   }
 }
@@ -131,17 +142,12 @@ void main() async {
 Future<bool> _checkIfOverlay() async {
   const channel = MethodChannel('com.example.hisn/overlay');
 
-  // Retry up to 5 times with increasing delays
-  for (int attempt = 0; attempt < 5; attempt++) {
+  // Retry up to 2 times with short timeout (optimized from 5 retries)
+  for (int attempt = 0; attempt < 2; attempt++) {
     try {
-      // Small delay to allow native method channel to be set up
-      if (attempt > 0) {
-        await Future.delayed(Duration(milliseconds: 100 * attempt));
-      }
-
       final blockedPackage = await channel
           .invokeMethod('getBlockedPackage')
-          .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+          .timeout(const Duration(milliseconds: 200), onTimeout: () => null);
 
       if (kDebugMode) {
         print(
@@ -160,7 +166,9 @@ Future<bool> _checkIfOverlay() async {
     }
   }
 
-  if (kDebugMode) print('[Main] Not an overlay launch after all attempts');
+  if (kDebugMode) {
+    print('[Main] Not an overlay launch after all attempts');
+  }
   return false;
 }
 
@@ -171,7 +179,7 @@ class OverlayApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Hesn Overlay',
+      title: 'Hisn Overlay',
       theme: AppThemes.darkTheme,
       home: const InterventionOverlayScreen(),
       debugShowCheckedModeBanner: false,
@@ -187,7 +195,8 @@ class OverlayApp extends StatelessWidget {
   }
 }
 
-/// Initial loader widget that handles service initialization
+/// Initial loader widget that handles background service initialization
+/// Renders the main app IMMEDIATELY without waiting
 class HesnAppLoader extends StatefulWidget {
   const HesnAppLoader({super.key});
 
@@ -196,106 +205,69 @@ class HesnAppLoader extends StatefulWidget {
 }
 
 class _HesnAppLoaderState extends State<HesnAppLoader> {
-  bool _isInitialized = false;
-  bool _onboardingComplete = false;
-  String _loadingStatus = 'Initializing...';
-  String? _errorMessage;
+  // We can determine this immediately since StorageService is already init in main()
+  late final bool _showOnboarding;
 
   @override
   void initState() {
     super.initState();
-    _initializeServices();
+    _showOnboarding = !StorageService.isOnboardingComplete();
+    _initializeBackgroundServices();
   }
 
-  Future<void> _initializeServices() async {
+  Future<void> _initializeBackgroundServices() async {
+    final perfLogger = PerformanceLogger();
+    perfLogger.startPhase('Background Init');
+
     try {
-      // Phase 1: Initialize storage (must be first)
-      setState(() => _loadingStatus = 'Loading storage...');
-      await StorageService.init();
+      // Initialize Database (needed for content)
+      await DatabaseService().initialize();
 
-      // Phase 2: Parallel initialization of independent services
-      setState(() => _loadingStatus = 'Loading content...');
-
+      // Load Content
       final initializer = ContentInitializer();
+      await initializer.loadLocalContent();
 
-      // Run these in parallel - they don't depend on each other
-      await Future.wait([
-        initializer.loadLocalContent(),
-        ContentManager().initialize(),
-      ]);
-
-      // Phase 3: Load settings and initialize dependent services
-      setState(() => _loadingStatus = 'Loading settings...');
-
-      // Check onboarding status
-      _onboardingComplete = StorageService.isOnboardingComplete();
-
+      // Load settings and blocked apps
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
 
-      // Initialize frequency manager and app monitor in parallel
+      // Initialize dependent services
       await Future.wait([
         Future(
-          () => FrequencyManager().initialize(settings.dailyInterruptionLimit),
+          () => FrequencyManager().initialize(
+            settings.interruptionIntervalMinutes,
+          ),
         ),
         AppMonitorService().initialize(blockedApps),
       ]);
 
-      // Phase 4: Pre-schedule content for instant overlay display
-      setState(() => _loadingStatus = 'Scheduling content...');
-      await ContentScheduler().ensureContentScheduled(
-        preferredTypes: settings.contentPreferences,
-        useSmartTiming: settings.smartTiming,
-      );
+      perfLogger.endPhase('Background Init');
 
-      setState(() {
-        _isInitialized = true;
-        _loadingStatus = 'Ready!';
-      });
+      // Post-init tasks
+      if (mounted) {
+        // Ensure content is scheduled for overlays
+        await ContentScheduler().ensureContentScheduled();
+
+        // Start monitoring if there are blocked apps
+        if (blockedApps.isNotEmpty) {
+          await AppMonitorService().startMonitoring();
+        }
+      }
 
       if (kDebugMode) {
-        print('[Main] All services initialized successfully');
-        print('[Main] Onboarding complete: $_onboardingComplete');
+        print('[Main] Background services initialized successfully');
       }
-    } catch (e, stackTrace) {
+    } catch (e) {
       if (kDebugMode) {
-        print('[Main] Error during initialization: $e');
-        print('[Main] Stack trace: $stackTrace');
+        print('[Main] Background init error: $e');
       }
-      setState(() {
-        _errorMessage = e.toString();
-      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_errorMessage != null) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppThemes.darkTheme,
-        home: _ErrorScreen(
-          message: _errorMessage!,
-          onRetry: () {
-            setState(() {
-              _errorMessage = null;
-              _loadingStatus = 'Retrying...';
-            });
-            _initializeServices();
-          },
-        ),
-      );
-    }
-
-    if (!_isInitialized) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppThemes.darkTheme,
-        home: _LoadingScreen(status: _loadingStatus),
-      );
-    }
-
-    return HesnApp(showOnboarding: !_onboardingComplete);
+    // Show App IMMEDIATELY
+    return HesnApp(showOnboarding: _showOnboarding);
   }
 }
 
@@ -311,199 +283,203 @@ class HesnApp extends StatefulWidget {
 
 class _HesnAppState extends State<HesnApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  static const platform = MethodChannel('com.hesn.app/monitor');
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: _navigatorKey,
-      // App configuration
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-
-      // Theme configuration
-      theme: AppThemes.lightTheme,
-      darkTheme: AppThemes.darkTheme,
-      themeMode: ThemeMode.dark, // Default to dark theme
-      // Localization - follow system language
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-
-      // Navigate based on onboarding status
-      home: widget.showOnboarding
-          ? const OnboardingScreen()
-          : const HomeScreen(),
-    );
+  void initState() {
+    super.initState();
+    _setupMethodChannel();
   }
-}
 
-/// Loading screen shown while services initialize
-class _LoadingScreen extends StatelessWidget {
-  final String status;
+  void _setupMethodChannel() {
+    // Register callback with AppMonitorService which manages the MethodChannel
+    AppMonitorService().onNavigationRequested = (args) {
+      _handleNavigation(args);
+    };
 
-  const _LoadingScreen({required this.status});
+    // Note: We don't set a separate handler here because AppMonitorService
+    // already sets one for the 'com.hesn.app/monitor' channel.
+    // Setting another one would overwrite it (or be overwritten).
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // App icon
-            Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                color: AppConstants.primaryGreen.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: AppConstants.primaryGreen, width: 2),
-              ),
-              child: const Icon(
-                Icons.shield_rounded,
-                size: 60,
-                color: AppConstants.primaryGreen,
-              ),
-            ),
-
-            const SizedBox(height: 32),
-
-            // App name
-            const Text(
-              'HESN',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 40,
-                fontWeight: FontWeight.w300,
-                letterSpacing: 8,
-                color: AppConstants.textPrimary,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Arabic name
-            Text(
-              AppConstants.appNameArabic,
-              style: AppThemes.arabicMedium.copyWith(
-                color: AppConstants.secondaryGold,
-              ),
-              textDirection: TextDirection.rtl,
-            ),
-
-            const SizedBox(height: 48),
-
-            // Loading indicator
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppConstants.secondaryGold,
-                ),
-                backgroundColor: AppConstants.primaryGreen.withValues(
-                  alpha: 0.2,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Loading status
-            Text(
-              status,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14,
-                color: AppConstants.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    // Check for pending navigation (Cold Start)
+    _checkPendingNavigation();
   }
-}
 
-/// Error screen shown when initialization fails
-class _ErrorScreen extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
+  Future<void> _checkPendingNavigation() async {
+    try {
+      // Small delay to ensure DB is initialized if cold start
+      // Although DatabaseService().initialize() is waited in HesnAppLoader,
+      // extra safety doesn't hurt.
+      final args = await platform.invokeMethod('checkPendingNavigation');
+      if (args != null && args is Map) {
+        if (kDebugMode) {
+          print('[Main] Found pending navigation args: $args');
+        }
+        final navArgs = Map<String, dynamic>.from(args);
+        // Wait a bit for the navigator to be surely ready if needed,
+        // though 'home' is synchronous.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _handleNavigation(navArgs);
+        });
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[Main] Error checking pending navigation: $e');
+      }
+    }
+  }
 
-  const _ErrorScreen({required this.message, required this.onRetry});
+  void _handleNavigation(Map<String, dynamic> args) async {
+    // Show debug info
+    if (kDebugMode) {
+      print('[Main] Handling navigation: $args');
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Error icon
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: AppConstants.error.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  size: 40,
-                  color: AppConstants.error,
+    // Add delay to ensure UI is stable (fix for "just the app" issue)
+    await Future.delayed(const Duration(milliseconds: 500));
+
+    // Ensure we are in a valid state to push
+    if (!mounted) return;
+
+    final contentType = args['contentType'] as String?;
+
+    // Safety check - if navigator not ready
+    if (_navigatorKey.currentState == null) {
+      if (kDebugMode) print('[Main] Navigator state is null, cannot navigate');
+      return;
+    }
+
+    if (contentType == 'quran') {
+      final surahId = args['surahId'] as int?;
+      final ayahNum = args['ayahNum'] as int?;
+
+      if (surahId != null && surahId > 0) {
+        try {
+          // Get reliable SurahInfo
+          final surahInfo = await DatabaseService().getSurahInfo(surahId);
+
+          if (surahInfo != null) {
+            // Calculate target page for specific ayah if provided
+            int? targetPage;
+            if (ayahNum != null && ayahNum > 0) {
+              targetPage = await DatabaseService().getPageForAyah(
+                surahId,
+                ayahNum,
+              );
+            }
+
+            if (kDebugMode) {
+              print('Navigating to Quran: Surah $surahId, Page $targetPage');
+            }
+
+            _navigatorKey.currentState?.push(
+              MaterialPageRoute(
+                builder: (context) => SurahDetailScreen(
+                  surah: surahInfo,
+                  // If target page found, override surah.startPage
+                  initialPage: targetPage,
+                  initialAyah: ayahNum,
+                  highlightAyah: ayahNum,
                 ),
               ),
+            );
+          } else {
+            if (kDebugMode) print('Could not find SurahInfo for id $surahId');
+            if (_navigatorKey.currentContext != null) {
+              ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+                SnackBar(content: Text('Error: Surah $surahId not found')),
+              );
+            }
+          }
+        } catch (e) {
+          if (kDebugMode) print('Navigation error: $e');
+        }
+      }
+    } else if (contentType == 'supplication' ||
+        contentType == 'adhkar' ||
+        contentType == 'hisn') {
+      // Check for 'hisn' and 'adhkar' too
+      final categoryName = args['categoryName'] as String?;
+      if (categoryName != null) {
+        try {
+          if (kDebugMode) print('Searching for category: $categoryName');
 
-              const SizedBox(height: 24),
+          final category = await DatabaseService().getCategoryByName(
+            categoryName,
+          );
 
-              // Error title
-              const Text(
-                'Initialization Error',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
-                ),
+          if (category != null && _navigatorKey.currentState != null) {
+            _navigatorKey.currentState?.push(
+              MaterialPageRoute(
+                builder: (context) => AdhkarDetailScreen(category: category),
               ),
-
-              const SizedBox(height: 16),
-
-              // Error message
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 14,
-                  color: AppConstants.textSecondary,
+            );
+          } else {
+            if (kDebugMode) print('Category not found: $categoryName');
+            if (_navigatorKey.currentContext != null) {
+              ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+                SnackBar(
+                  content: Text('Category "$categoryName" not found'),
+                  backgroundColor: Colors.red,
                 ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // Retry button
-              ElevatedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppConstants.primaryGreen,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                ),
-              ),
-            ],
+              );
+            }
+          }
+        } catch (e) {
+          if (kDebugMode) print('Navigation error: $e');
+        }
+      } else {
+        if (_navigatorKey.currentContext != null) {
+          ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+            const SnackBar(
+              content: Text('Error: No category name provided'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } else {
+      // Unknown content type
+      if (kDebugMode) print('Unknown content type: $contentType');
+      if (_navigatorKey.currentContext != null) {
+        ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+          SnackBar(
+            content: Text('Unknown content type: $contentType'),
+            backgroundColor: Colors.orange,
           ),
-        ),
-      ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppSettings>(
+      valueListenable: StorageService.settingsNotifier,
+      builder: (context, settings, _) {
+        return MaterialApp(
+          navigatorKey: _navigatorKey,
+          // App configuration
+          title: AppConstants.appName,
+          debugShowCheckedModeBanner: false,
+
+          // Theme configuration
+          theme: AppThemes.lightTheme,
+          darkTheme: AppThemes.darkTheme,
+          themeMode: ThemeMode.dark, // Default to dark theme
+          // Localization - follow settings
+          locale: settings.appLanguage != null
+              ? Locale(settings.appLanguage!)
+              : null,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+
+          // Navigate based on onboarding status
+          home: widget.showOnboarding
+              ? const OnboardingScreen()
+              : const HomeScreen(),
+        );
+      },
     );
   }
 }

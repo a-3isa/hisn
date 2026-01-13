@@ -18,6 +18,12 @@ class AppMonitorService extends ChangeNotifier {
   factory AppMonitorService() => _instance;
   AppMonitorService._internal();
 
+  /// Initialization state tracking
+  bool _isInitialized = false;
+
+  /// Check if app monitor service is initialized
+  bool get isInitialized => _isInitialized;
+
   /// Platform channel for native communication
   static const MethodChannel _channel = MethodChannel('com.hesn.app/monitor');
 
@@ -31,7 +37,16 @@ class AppMonitorService extends ChangeNotifier {
   Function(String packageName)? onBlockedAppDetected;
 
   /// Initialize the service with blocked apps
+  /// Returns early if already initialized to prevent redundant setup.
   Future<void> initialize(List<BlockedApp> blockedApps) async {
+    // Early return if already initialized
+    if (_isInitialized) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Already initialized, skipping');
+      }
+      return;
+    }
+
     _blockedApps = blockedApps;
     if (kDebugMode) {
       print(
@@ -42,9 +57,13 @@ class AppMonitorService extends ChangeNotifier {
     // Set up method call handler to receive calls from native service
     // showInterruptionOverlay calls from the AccessibilityService at any time
     _channel.setMethodCallHandler(_handleMethodCall);
-    if (kDebugMode) print('[AppMonitorService] Method call handler set up');
+    if (kDebugMode) {
+      print('[AppMonitorService] Method call handler set up');
+    }
 
     await _syncToNative();
+
+    _isInitialized = true;
   }
 
   /// Update the blocked apps list
@@ -72,8 +91,9 @@ class AppMonitorService extends ChangeNotifier {
       final bool granted = await _channel.invokeMethod(
         'requestUsageStatsPermission',
       );
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Usage stats permission: $granted');
+      }
       return granted;
     } on PlatformException catch (e) {
       if (kDebugMode) {
@@ -84,8 +104,9 @@ class AppMonitorService extends ChangeNotifier {
       return false;
     } on MissingPluginException {
       // Platform channel not implemented (iOS or desktop)
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
       return false;
     }
   }
@@ -98,8 +119,9 @@ class AppMonitorService extends ChangeNotifier {
       );
       return hasPermission;
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error checking permission: ${e.message}');
+      }
       return false;
     } on MissingPluginException {
       return false;
@@ -134,20 +156,25 @@ class AppMonitorService extends ChangeNotifier {
         );
       }
     } on MissingPluginException {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
     }
   }
 
   /// Start monitoring for blocked apps
   Future<void> startMonitoring() async {
     if (_isMonitoring) {
-      if (kDebugMode) print('[AppMonitorService] Already monitoring');
+      if (kDebugMode) {
+        print('[AppMonitorService] Already monitoring');
+      }
       return;
     }
 
     if (_blockedApps.isEmpty) {
-      if (kDebugMode) print('[AppMonitorService] No apps to monitor');
+      if (kDebugMode) {
+        print('[AppMonitorService] No apps to monitor');
+      }
       return;
     }
 
@@ -159,7 +186,9 @@ class AppMonitorService extends ChangeNotifier {
           .toList();
 
       if (enabledPackages.isEmpty) {
-        if (kDebugMode) print('[AppMonitorService] No enabled apps to monitor');
+        if (kDebugMode) {
+          print('[AppMonitorService] No enabled apps to monitor');
+        }
         return;
       }
 
@@ -177,31 +206,39 @@ class AppMonitorService extends ChangeNotifier {
       // Set up method call handler for callbacks from native
       _channel.setMethodCallHandler(_handleMethodCall);
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error starting monitoring: ${e.message}');
+      }
     } on MissingPluginException {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
     }
   }
 
   /// Stop monitoring for blocked apps
   Future<void> stopMonitoring() async {
     if (!_isMonitoring) {
-      if (kDebugMode) print('[AppMonitorService] Not currently monitoring');
+      if (kDebugMode) {
+        print('[AppMonitorService] Not currently monitoring');
+      }
       return;
     }
 
     try {
       await _channel.invokeMethod('stopMonitoring');
       _isMonitoring = false;
-      if (kDebugMode) print('[AppMonitorService] Stopped monitoring');
+      if (kDebugMode) {
+        print('[AppMonitorService] Stopped monitoring');
+      }
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error stopping monitoring: ${e.message}');
+      }
     } on MissingPluginException {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
     }
   }
 
@@ -214,15 +251,17 @@ class AppMonitorService extends ChangeNotifier {
   /// Setter for the interruption callback that also processes any pending requests
   set onInterruptionRequested(Function()? callback) {
     _onInterruptionRequested = callback;
-    if (kDebugMode)
+    if (kDebugMode) {
       print(
         '[AppMonitorService] Interruption callback set: ${callback != null}',
       );
+    }
 
     // Process pending interruption if callback was just set
     if (callback != null && _hasPendingInterruption) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Processing pending interruption request');
+      }
       _hasPendingInterruption = false;
       // Use a small delay to ensure the UI is ready
       Future.delayed(const Duration(milliseconds: 300), () {
@@ -231,29 +270,55 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
+  /// Callback for when content navigation is requested by native service
+  Function(Map<String, dynamic>)? onNavigationRequested;
+
   /// Handle method calls from native code
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onBlockedAppOpened':
         final String packageName = call.arguments['packageName'];
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[AppMonitorService] Blocked app detected: $packageName');
+        }
         onBlockedAppDetected?.call(packageName);
         break;
       case 'showInterruptionOverlay':
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[AppMonitorService] Show interruption overlay requested');
+        }
         if (_onInterruptionRequested != null) {
           _onInterruptionRequested!();
         } else {
-          if (kDebugMode)
+          if (kDebugMode) {
             print('[AppMonitorService] Callback not set, queuing interruption');
+          }
           _hasPendingInterruption = true;
         }
         break;
+      case 'navigateToContent':
+        if (kDebugMode) {
+          print('[AppMonitorService] Navigation requested: ${call.arguments}');
+        }
+        if (onNavigationRequested != null) {
+          try {
+            final args = Map<String, dynamic>.from(call.arguments);
+            onNavigationRequested!(args);
+          } catch (e) {
+            if (kDebugMode) {
+              print('[AppMonitorService] Error parsing nav args: $e');
+            }
+          }
+        } else {
+          if (kDebugMode) {
+            print('[AppMonitorService] Navigation callback not set');
+          }
+        }
+        break;
       default:
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[AppMonitorService] Unknown method: ${call.method}');
+        }
     }
   }
 
@@ -320,13 +385,17 @@ class AppMonitorService extends ChangeNotifier {
         'reference': reference,
         'duration': displayDuration,
       });
-      if (kDebugMode) print('[AppMonitorService] Overlay shown');
+      if (kDebugMode) {
+        print('[AppMonitorService] Overlay shown');
+      }
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error showing overlay: ${e.message}');
+      }
     } on MissingPluginException {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
     }
   }
 
@@ -334,13 +403,17 @@ class AppMonitorService extends ChangeNotifier {
   Future<void> hideOverlay() async {
     try {
       await _channel.invokeMethod('hideOverlay');
-      if (kDebugMode) print('[AppMonitorService] Overlay hidden');
+      if (kDebugMode) {
+        print('[AppMonitorService] Overlay hidden');
+      }
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error hiding overlay: ${e.message}');
+      }
     } on MissingPluginException {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
     }
   }
 
@@ -352,28 +425,78 @@ class AppMonitorService extends ChangeNotifier {
       );
       return packageName;
     } on PlatformException catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[AppMonitorService] Error getting foreground app: ${e.message}');
+      }
       return null;
     } on MissingPluginException {
       return null;
     }
   }
 
-  /// Get list of installed apps
-  Future<List<Application>> getInstalledApps() async {
-    try {
-      final apps = await DeviceApps.getInstalledApplications(
-        includeAppIcons: true,
-        includeSystemApps: false,
-        onlyAppsWithLaunchIntent: true,
-      );
-      return apps;
-    } catch (e) {
-      if (kDebugMode)
-        print('[AppMonitorService] Error getting installed apps: $e');
-      return [];
+  /// Cached list of installed apps for faster UI loading
+  List<Application>? _cachedInstalledApps;
+
+  /// Future for deduplicating fetch requests
+  Future<List<Application>>? _fetchFuture;
+
+  /// Preload installed apps in the background
+  /// Call this early (e.g., during onboarding) to populate the cache
+  Future<void> preloadInstalledApps() async {
+    // Trigger fetch to populate cache
+    // We don't need the result here
+    await getInstalledApps();
+  }
+
+  /// Get list of installed apps (uses cache if available)
+  Future<List<Application>> getInstalledApps() {
+    // Return cached apps if available
+    if (_cachedInstalledApps != null) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Returning ${_cachedInstalledApps!.length} cached apps',
+        );
+      }
+      return Future.value(_cachedInstalledApps!);
     }
+
+    // Return pending future if already fetching
+    if (_fetchFuture != null) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Joining existing app fetch request');
+      }
+      return _fetchFuture!;
+    }
+
+    if (kDebugMode) {
+      print('[AppMonitorService] Starting fresh app fetch');
+    }
+
+    _fetchFuture =
+        DeviceApps.getInstalledApplications(
+              includeAppIcons: true,
+              includeSystemApps: false,
+              onlyAppsWithLaunchIntent: true,
+            )
+            .then((apps) {
+              _cachedInstalledApps = apps;
+              _fetchFuture = null; // Clear future references
+              if (kDebugMode) {
+                print(
+                  '[AppMonitorService] Fetched and cached ${apps.length} apps',
+                );
+              }
+              return apps;
+            })
+            .catchError((e) {
+              if (kDebugMode) {
+                print('[AppMonitorService] Error getting installed apps: $e');
+              }
+              _fetchFuture = null; // Clear future on error so we can retry
+              return <Application>[]; // Return empty list on error
+            });
+
+    return _fetchFuture!;
   }
 
   /// Check if currently monitoring

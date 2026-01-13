@@ -15,6 +15,11 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.File
+import java.util.Random
 
 class OverlayService : Service() {
 
@@ -22,143 +27,7 @@ class OverlayService : Service() {
         private const val TAG = "OverlayService"
         private const val CHANNEL_ID = "overlay_channel"
         private const val NOTIFICATION_ID = 2001
-        
-        // Static cache for content items - loaded once, reused forever
-        private var cachedContent: List<Pair<String, String>>? = null
-        private var isPreloading = false
-        
-        /**
-         * Preload content in background thread. Call this when monitor service starts.
-         */
-        fun preloadContent(context: Context) {
-            if (cachedContent != null || isPreloading) return
-            isPreloading = true
-            
-            Thread {
-                try {
-                    Log.d(TAG, "Preloading content in background...")
-                    val startTime = System.currentTimeMillis()
-                    val allTexts = mutableListOf<Pair<String, String>>()
-                    
-                    // Load from hisnulmuslim.json
-                    try {
-                        val hisnStream = context.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
-                        val hisnJson = hisnStream.bufferedReader().use { it.readText() }
-                        val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
-                        val textItemPattern = Regex("\"([^\"]+)\"")
-                        
-                        textArrayPattern.findAll(hisnJson).forEach { match ->
-                            val textArrayContent = match.groupValues[1]
-                            textItemPattern.findAll(textArrayContent).forEach { textMatch ->
-                                val arabicText = textMatch.groupValues[1]
-                                if (arabicText.isNotBlank() && arabicText.length > 10) {
-                                    allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error preloading hisnulmuslim.json", e)
-                    }
-                    
-                    // Load from quran.json
-                    try {
-                        val quranStream = context.assets.open("flutter_assets/assets/content/quran.json")
-                        val quranJson = quranStream.bufferedReader().use { it.readText() }
-                        val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
-                        
-                        versePattern.findAll(quranJson).forEach { verseMatch ->
-                            val verseText = verseMatch.groupValues[1]
-                            if (verseText.isNotBlank() && verseText.length > 5 && 
-                                verseText.any { it in '\u0600'..'\u06FF' }) {
-                                allTexts.add(Pair(verseText, "Quran"))
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error preloading quran.json", e)
-                    }
-                    
-                    cachedContent = allTexts
-                    val elapsed = System.currentTimeMillis() - startTime
-                    Log.d(TAG, "Preloaded ${allTexts.size} items in ${elapsed}ms")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error during preload", e)
-                } finally {
-                    isPreloading = false
-                }
-            }.start()
-        }
-        
-        /**
-         * Get content for display from cache. Called by HesnMonitorService.
-         * Returns Pair(arabicText, reference)
-         */
-        fun getContentForDisplay(context: Context): Pair<String, String> {
-            // Ensure content is loaded
-            if (cachedContent == null || cachedContent!!.isEmpty()) {
-                // Synchronous fallback if not preloaded
-                Log.d(TAG, "Content not preloaded, loading synchronously...")
-                preloadContentSync(context)
-            }
-            
-            if (cachedContent != null && cachedContent!!.isNotEmpty()) {
-                // Get index from SharedPreferences
-                val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val currentIndex = prefs.getLong("flutter.content_index", 0L).toInt()
-                val safeIndex = currentIndex % cachedContent!!.size
                 
-                // Increment index for next time
-                prefs.edit().putLong("flutter.content_index", (currentIndex + 1).toLong()).apply()
-                
-                Log.d(TAG, "Returning content at index $safeIndex")
-                return cachedContent!![safeIndex]
-            }
-            
-            return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "Fallback")
-        }
-        
-        /**
-         * Synchronous content loading for fallback.
-         */
-        private fun preloadContentSync(context: Context) {
-            try {
-                val allTexts = mutableListOf<Pair<String, String>>()
-                
-                // Load from hisnulmuslim.json
-                val hisnStream = context.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
-                val hisnJson = hisnStream.bufferedReader().use { it.readText() }
-                val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
-                val textItemPattern = Regex("\"([^\"]+)\"")
-                
-                textArrayPattern.findAll(hisnJson).forEach { match ->
-                    val textArrayContent = match.groupValues[1]
-                    textItemPattern.findAll(textArrayContent).forEach { textMatch ->
-                        val arabicText = textMatch.groupValues[1]
-                        if (arabicText.isNotBlank() && arabicText.length > 10) {
-                            allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
-                        }
-                    }
-                }
-                
-                // Load from quran.json
-                val quranStream = context.assets.open("flutter_assets/assets/content/quran.json")
-                val quranJson = quranStream.bufferedReader().use { it.readText() }
-                val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
-                
-                versePattern.findAll(quranJson).forEach { verseMatch ->
-                    val verseText = verseMatch.groupValues[1]
-                    if (verseText.isNotBlank() && verseText.length > 5 && 
-                        verseText.any { it in '\u0600'..'\u06FF' }) {
-                        allTexts.add(Pair(verseText, "Quran"))
-                    }
-                }
-                
-                cachedContent = allTexts
-                Log.d(TAG, "Sync loaded ${allTexts.size} items")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error in sync load", e)
-            }
-        }
-        
         fun show(context: Context, packageName: String) {
             val intent = Intent(context, OverlayService::class.java).apply {
                 putExtra("package_name", packageName)
@@ -182,6 +51,7 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.d(TAG, "OverlayService onCreate")
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     }
@@ -190,66 +60,91 @@ class OverlayService : Service() {
      * Record user interaction with overlay and update statistics.
      * @param closedApp true if user chose to close the app, false if they continued
      */
-    private fun recordInteraction(closedApp: Boolean, contentId: String = "unknown") {
+    /**
+     * Record user interaction with overlay and update statistics.
+     * @param closedApp true if user chose to close the app, false if they continued
+     */
+    private fun recordInteraction(closedApp: Boolean) {
         try {
+            val contentId = if (currentContentType == "quran") {
+                "q_${currentSurahId}_${currentAyahNum}"
+            } else {
+                // Sanitize category name for ID
+                "s_${currentCategoryName.replace(Regex("[^a-zA-Z0-9]"), "")}"
+            }
+
             val prefs = applicationContext.getSharedPreferences(
-                "FlutterSharedPreferences", Context.MODE_PRIVATE
+                Constants.PREFS_NAME, Context.MODE_PRIVATE
             )
             
             // Load current stats from JSON stored in SharedPreferences
-            val statsJson = prefs.getString("flutter.user_stats", null)
-            val stats = if (statsJson != null) {
-                parseStatsFromJson(statsJson)
+            val statsJsonStr = prefs.getString(Constants.PrefKeys.USER_STATS, null)
+            val statsJson = if (statsJsonStr != null) {
+                try {
+                    JSONObject(statsJsonStr)
+                } catch (e: Exception) {
+                    JSONObject()
+                }
             } else {
-                // Create initial stats
-                mutableMapOf(
-                    "totalInterruptions" to 0,
-                    "timesClosedApp" to 0,
-                    "timesContinued" to 0,
-                    "weeklyData" to mutableMapOf<String, Int>(),
-                    "weeklyClosedData" to mutableMapOf<String, Int>()
-                )
+                JSONObject()
             }
             
-            // Update stats
-            val totalInterruptions = (stats["totalInterruptions"] as? Int ?: 0) + 1
-            val timesClosedApp = if (closedApp) {
-                (stats["timesClosedApp"] as? Int ?: 0) + 1
-            } else {
-                stats["timesClosedApp"] as? Int ?: 0
-            }
-            val timesContinued = if (!closedApp) {
-                (stats["timesContinued"] as? Int ?: 0) + 1
-            } else {
-                stats["timesContinued"] as? Int ?: 0
-            }
+            // 1. Update Basic Metrics
+            val currentTotal = statsJson.optInt("totalInterruptions", 0)
+            statsJson.put("totalInterruptions", currentTotal + 1)
             
-            // Update weekly data
-            val todayKey = getTodayKey()
-            @Suppress("UNCHECKED_CAST")
-            val weeklyData = (stats["weeklyData"] as? Map<String, Int>)?.toMutableMap() ?: mutableMapOf()
-            weeklyData[todayKey] = (weeklyData[todayKey] ?: 0) + 1
-            
-            @Suppress("UNCHECKED_CAST")
-            val weeklyClosedData = (stats["weeklyClosedData"] as? Map<String, Int>)?.toMutableMap() ?: mutableMapOf()
             if (closedApp) {
-                weeklyClosedData[todayKey] = (weeklyClosedData[todayKey] ?: 0) + 1
+                val currentClosed = statsJson.optInt("timesClosedApp", 0)
+                statsJson.put("timesClosedApp", currentClosed + 1)
+                
+                // Add estimated time saved (default 300s = 5m)
+                val currentTimeSaved = statsJson.optInt("totalTimeSavedSeconds", 0)
+                statsJson.put("totalTimeSavedSeconds", currentTimeSaved + 300)
+            } else {
+                val currentContinued = statsJson.optInt("timesContinued", 0)
+                statsJson.put("timesContinued", currentContinued + 1)
             }
+            
+            // 2. Update Weekly Data
+            val todayKey = getTodayKey()
+            
+            val weeklyData = statsJson.optJSONObject("weeklyData") ?: JSONObject()
+            val todayTotal = weeklyData.optInt(todayKey, 0)
+            weeklyData.put(todayKey, todayTotal + 1)
+            statsJson.put("weeklyData", weeklyData)
+            
+            val weeklyClosedData = statsJson.optJSONObject("weeklyClosedData") ?: JSONObject()
+            if (closedApp) {
+                val todayClosed = weeklyClosedData.optInt(todayKey, 0)
+                weeklyClosedData.put(todayKey, todayClosed + 1)
+            }
+            statsJson.put("weeklyClosedData", weeklyClosedData)
+            
+            // 3. Update Content Viewed (Fixing the missing feature)
+            val contentViewed = statsJson.optJSONObject("contentViewed") ?: JSONObject()
+            val currentViewCount = contentViewed.optInt(contentId, 0)
+            contentViewed.put(contentId, currentViewCount + 1)
+            statsJson.put("contentViewed", contentViewed)
+            
+            // 4. Update Activity Date
+            val now = System.currentTimeMillis()
+            // Store as ISO 8601 string for Flutter compatibility
+            // But Flutter side expects String that DateTime.parse() can handle
+            // Simple approach: Use standard ISO format
+            statsJson.put("lastActivityDate", java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(now)))
+            
+            // 5. Update Streak (Simple logic, complex logic lives in Flutter usually, 
+            // but we can do basic increments here if needed. 
+            // For now, let's rely on Flutter to recalculate complex streak logic on next load,
+            // or we could implement it if critical. 
+            // Let's just update lastActivityDate which is the most critical part for streak calc.)
             
             // Save updated stats back to SharedPreferences
-            val updatedStats = mapOf(
-                "totalInterruptions" to totalInterruptions,
-                "timesClosedApp" to timesClosedApp,
-                "timesContinued" to timesContinued,
-                "weeklyData" to weeklyData,
-                "weeklyClosedData" to weeklyClosedData,
-                "lastActivityDate" to System.currentTimeMillis()
-            )
+            // Note: "flutter." prefix is automatically handled when using FlutterSharedPreferences file? 
+            // No, the file name is FlutterSharedPreferences, keys usually have "flutter." prefix.
+            prefs.edit().putString(Constants.PrefKeys.USER_STATS, statsJson.toString()).apply()
             
-            val updatedJson = statsToJson(updatedStats)
-            prefs.edit().putString("flutter.user_stats", updatedJson).apply()
-            
-            Log.d(TAG, "Stats updated: closedApp=$closedApp, total=$totalInterruptions, closed=$timesClosedApp")
+            Log.d(TAG, "Stats updated: closedApp=$closedApp, total=${currentTotal + 1}, content=$contentId")
             
             // Notify Flutter to refresh UI (via method channel invocation)
             notifyFlutterStatsUpdated()
@@ -270,62 +165,7 @@ class OverlayService : Service() {
             calendar.get(java.util.Calendar.DAY_OF_MONTH)
         )
     }
-    
-    /**
-     * Parse statistics from JSON string (simple parser for our needs)
-     */
-    @Suppress("UNCHECKED_CAST")
-    private fun parseStatsFromJson(json: String): MutableMap<String, Any> {
-        // Simple JSON parsing - in production, use Gson or similar
-        val stats = mutableMapOf<String, Any>()
-        
-        // Extract basic integers
-        "totalInterruptions" to "(\\d+)".toRegex().find(json)?.let {
-            stats["totalInterruptions"] = it.groupValues[1].toInt()
-        }
-        "timesClosedApp" to "(\\d+)".toRegex().find(json)?.let {
-            stats["timesClosedApp"] = it.groupValues[1].toInt()
-        }
-        "timesContinued" to "(\\d+)".toRegex().find(json)?.let {
-            stats["timesContinued"] = it.groupValues[1].toInt()
-        }
-        
-        // For maps, just pass empty - we'll update them directly
-        stats["weeklyData"] = mutableMapOf<String, Int>()
-        stats["weeklyClosedData"] = mutableMapOf<String, Int>()
-        
-        return stats
-    }
-    
-    /**
-     * Convert statistics map to JSON string
-     */
-    private fun statsToJson(stats: Map<String, Any>): String {
-        val weeklyData = stats["weeklyData"] as? Map<*, *> ?: emptyMap<String, Int>()
-        val weeklyClosedData = stats["weeklyClosedData"] as? Map<*, *> ?: emptyMap<String, Int>()
-        
-        val weeklyDataJson = weeklyData.entries.joinToString(",") { 
-            "\"${it.key}\":${it.value}"
-        }
-        val weeklyClosedDataJson = weeklyClosedData.entries.joinToString(",") {
-            "\"${it.key}\":${it.value}"
-        }
-        
-        return """{
-            "totalInterruptions":${stats["totalInterruptions"]},
-            "timesClosedApp":${stats["timesClosedApp"]},
-            "timesContinued":${stats["timesContinued"]},
-            "weeklyData":{$weeklyDataJson},
-            "weeklyClosedData":{$weeklyClosedDataJson},
-            "contentViewed":{},
-            "currentStreak":0,
-            "longestStreak":0,
-            "lastResetDate":"${java.time.Instant.now()}",
-            "totalTimeSavedSeconds":0,
-            "lastActivityDate":"${java.time.Instant.now()}"
-        }""".replace("\n", "").replace(" ", "")
-    }
-    
+
     /**
      * Notify Flutter that stats have been updated (sends message via MethodChannel)
      * Note: This sends a broadcast intent that MainActivity can forward to Flutter
@@ -340,21 +180,73 @@ class OverlayService : Service() {
         }
     }
 
+    // Store missed prayer info
+    private var missedPrayersList: ArrayList<Pair<String, Long>> = ArrayList()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, createNotification())
         
         val packageName = intent?.getStringExtra("package_name")
+        
+        // Capture missed prayer info if present
+        if (intent?.hasExtra("missed_prayers_json") == true) {
+            val jsonStr = intent.getStringExtra("missed_prayers_json")
+            try {
+                val jsonArray = JSONArray(jsonStr)
+                missedPrayersList.clear()
+                for (i in 0 until jsonArray.length()) {
+                    val obj = jsonArray.getJSONObject(i)
+                    missedPrayersList.add(Pair(obj.getString("name"), obj.getLong("time")))
+                }
+                Log.d(TAG, "Received ${missedPrayersList.size} missed prayers")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error parsing missed prayers json", e)
+            }
+        } else if (intent?.hasExtra("missed_prayer_name") == true) {
+             // Backward compatibility or fallback
+             val name = intent.getStringExtra("missed_prayer_name")
+             val time = intent.getLongExtra("missed_prayer_time", 0L)
+             if (name != null) {
+                 missedPrayersList.clear()
+                 missedPrayersList.add(Pair(name, time))
+             }
+        } else {
+             if (packageName != null) {
+                // reset if new show request, but no missed prayers passed (means all completed or none passed)
+                // However, be careful not to clear if this is just an update.
+                // Assuming if HesnMonitor checks every time, it sends the current state.
+                // So if "missed_prayers_json" is missing, likely no missed prayers?
+                // Or HesnMonitor sends it ONLY if not empty? 
+                // HesnMonitor code: if (missedPrayers.isNotEmpty()) putExtra...
+                // So if not present, it means empty.
+                if (!intent.hasExtra("missed_prayers_json")) {
+                    missedPrayersList.clear()
+                }
+             }
+        }
+
+        Log.d(TAG, "OverlayService onStartCommand: package=$packageName")
         if (packageName != null) {
+            // Dismiss current overlay if any (to refresh with new data/prayer status)
+            if (overlayView != null) {
+                dismiss()
+            }
             showOverlay()
         }
         
         return START_NOT_STICKY
     }
 
+    // Store current content metadata for navigation
+    private var currentContentType: String = ""
+    private var currentSurahId: Int = 0
+    private var currentAyahNum: Int = 0
+    private var currentCategoryName: String = ""
+
     private fun showOverlay() {
         if (overlayView != null) return
         
-        // Simple container with back button handling
+        // Container with back button handling
         val container = object : android.widget.FrameLayout(applicationContext) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
@@ -365,153 +257,11 @@ class OverlayService : Service() {
                 return super.dispatchKeyEvent(event)
             }
         }.apply {
-            // Gradient background
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    android.graphics.Color.parseColor("#004D40"),
-                    android.graphics.Color.parseColor("#26A69A")
-                )
-            )
-            
             isFocusable = true
             isFocusableInTouchMode = true
         }
         
-        // Get content from storage
-        val contentData = getContentFromStorage()
-        val arabicText = contentData.first
-        val referenceText = contentData.second
-        
-        // Determine content type
-        val isQuran = referenceText.contains("Quran", ignoreCase = true)
-        
-        // Dynamic colors based on content type
-        val primaryColor = if (isQuran) "#1565C0" else "#004D40"  // Blue for Quran, Teal for Hisn
-        val secondaryColor = if (isQuran) "#42A5F5" else "#26A69A"
-        val accentColor = if (isQuran) "#90CAF9" else "#80CBC4"
-        
-        // Dynamic icon based on content type
-        val iconResource = if (isQuran) R.drawable.ic_overlay_quran else R.drawable.ic_overlay_moon
-        
-        // Dynamic text sizing based on content length
-        val textLength = arabicText.length
-        val dynamicTextSize = when {
-            textLength < 50 -> 26f      // Short text - larger
-            textLength < 150 -> 22f     // Medium text - default
-            textLength < 300 -> 18f     // Long text - smaller
-            else -> 16f                  // Very long text - smallest
-        }
-        
-        // Update gradient background dynamically
-        container.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                android.graphics.Color.parseColor(primaryColor),
-                android.graphics.Color.parseColor(secondaryColor)
-            )
-        )
-        
-        // Content layout
-        val content = android.widget.LinearLayout(applicationContext).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
-        }
-        
-        // Icon - dynamic based on content type
-        content.addView(android.widget.ImageView(applicationContext).apply {
-            setImageResource(iconResource)
-            layoutParams = android.widget.LinearLayout.LayoutParams(120, 120).apply {
-                gravity = Gravity.CENTER
-                bottomMargin = 32
-                topMargin = 16
-            }
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        })
-        
-        // Arabic text (from stored content) - dynamic sizing
-        content.addView(android.widget.TextView(applicationContext).apply {
-            text = arabicText
-            setTextColor(android.graphics.Color.parseColor("#F5F5F5"))
-            textSize = dynamicTextSize
-            gravity = Gravity.CENTER
-            textDirection = android.view.View.TEXT_DIRECTION_RTL
-            typeface = android.graphics.Typeface.SERIF
-            setPadding(24, 0, 24, 12)
-            // Add scrolling for very long text
-            if (textLength > 300) {
-                maxLines = 8
-                setVerticalScrollBarEnabled(true)
-            }
-        })
-        
-        // Reference text (category/source) - with dynamic accent color
-        content.addView(android.widget.TextView(applicationContext).apply {
-            text = referenceText
-            setTextColor(android.graphics.Color.parseColor("#80FFFFFF"))
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 32)
-            // Highlight the source type
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        })
-        
-        // Close button - dynamic colors
-        content.addView(android.widget.Button(applicationContext).apply {
-            text = "Close and return to calm"
-            setTextColor(android.graphics.Color.parseColor("#E0F2F1"))
-            textSize = 15f
-            isAllCaps = false
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                120
-            )
-            
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.parseColor("${primaryColor}CC")) // Add alpha for transparency
-                cornerRadius = 100f
-                setStroke(2, android.graphics.Color.parseColor("#1AFFFFFF"))
-            }
-            
-            setOnClickListener {
-                // User chose to close the app - record this as a successful intervention
-                recordInteraction(closedApp = true)
-                
-                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_HOME)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                startActivity(homeIntent)
-                dismiss()
-            }
-        })
-        
-        // Spacer
-        content.addView(android.widget.Space(applicationContext).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 32
-            )
-        })
-        
-        // Continue button
-        content.addView(android.widget.TextView(applicationContext).apply {
-            text = "Continue anyway"
-            setTextColor(android.graphics.Color.parseColor("#66FFFFFF"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-            isClickable = true
-            setPadding(24, 12, 24, 12)
-            setOnClickListener {
-                // User chose to continue - record this
-                recordInteraction(closedApp = false)
-                dismiss()
-            }
-        })
-        
-        container.addView(content)
-        
-        // Window parameters - SIMPLE and CORRECT
+        // Window parameters
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -519,137 +269,406 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else
                 WindowManager.LayoutParams.TYPE_PHONE,
-            0, // No special flags - just let it work normally
+            0,
             PixelFormat.TRANSLUCENT
         )
         
+        // Show container immediately but invisible first
         overlayView = container
+        container.alpha = 0f
         windowManager?.addView(container, params)
         
-        // Request focus after adding
-        container.post {
-            container.requestFocus()
-        }
+        // Animate fade in
+        container.animate()
+            .alpha(1f)
+            .setDuration(500)
+            .start()
         
-        Log.d(TAG, "Overlay shown")
+        // 2. Load Data in Background Thread
+        Thread {
+            try {
+                // Get content from storage with metadata (Heavy I/O)
+                val contentData = getContentFromStorageWithMetadata()
+                
+                // 3. Update UI on Main Thread
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (overlayView == null) return@post // Service might have been stopped
+                    
+                    // Render the actual content using our helper
+                    renderOverlayContent(container, contentData)
+                    
+                    container.post {
+                        container.requestFocus()
+                    }
+                    Log.d(TAG, "Enhanced overlay shown - contentType=${contentData.contentType}")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error loading overlay data", e)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    dismiss()
+                }
+            }
+        }.start()
+        
+        // Return immediately as the rest is handled async
+        return
     }
-
-    /**
-     * Load content directly from bundled JSON assets using stored index.
-     * Returns Pair(arabicText, reference)
-     */
-    private fun getContentFromStorage(): Pair<String, String> {
-        try {
-            // Get current index from SharedPreferences
-            val prefs = applicationContext.getSharedPreferences(
-                "FlutterSharedPreferences", Context.MODE_PRIVATE
-            )
-            val currentIndex = prefs.getLong("flutter.content_index", 0L).toInt()
-            
-            // Load content from bundled hisnulmuslim.json
-            val content = loadContentFromAssets(currentIndex)
-            
-            // Increment index for next time
-            val nextIndex = currentIndex + 1
-            prefs.edit().putLong("flutter.content_index", nextIndex.toLong()).apply()
-            Log.d(TAG, "Content index: $currentIndex -> $nextIndex")
-            
-            return content
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading content", e)
-        }
         
-        // Fallback content
-        return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
+
+    
+    /**
+     * Data class to hold content with metadata for navigation
+     */
+    private data class ContentWithMetadata(
+        val arabicText: String,
+        val reference: String,
+        val contentType: String, // "quran" or "hisn"
+        val surahId: Int = 0,
+        val ayahNum: Int = 0,
+        val categoryName: String = ""
+    )
+    
+    /**
+     * Navigate to the content detail screen in the main app
+     */
+    private fun navigateToContent() {
+        try {
+            val intent = Intent(applicationContext, MainActivity::class.java).apply {
+                action = "navigateToContent"
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                // Use singleTop to reuse activity, but ensure we trigger onNewIntent
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                
+                // Add unique data to prevent Android from coalescing intents
+                data = android.net.Uri.parse("hisn://navigation/${System.currentTimeMillis()}")
+                
+                putExtra("contentType", currentContentType)
+                if (currentContentType == "quran") {
+                    putExtra("surahId", currentSurahId)
+                    putExtra("ayahNum", currentAyahNum)
+                } else {
+                    putExtra("categoryName", currentCategoryName)
+                }
+            }
+            
+            Log.d(TAG, "Navigating with: type=$currentContentType, cat=$currentCategoryName, surah=$currentSurahId")
+            
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error navigating to content", e)
+        }
     }
     
     /**
-     * Load content from bundled JSON by index.
-     * Uses static cache - loads once, reused forever for instant display.
+     * Get content from storage with metadata for navigation
      */
-    private fun loadContentFromAssets(index: Int): Pair<String, String> {
-        // Use cached content if available
-        if (cachedContent != null && cachedContent!!.isNotEmpty()) {
-            val safeIndex = index % cachedContent!!.size
-            Log.d(TAG, "Using cached content (${cachedContent!!.size} items), index: $safeIndex")
-            return cachedContent!![safeIndex]
+    private fun getContentFromStorageWithMetadata(): ContentWithMetadata {
+        return try {
+            getContentFromDatabaseWithMetadata(applicationContext)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error loading content from DB", e)
+            ContentWithMetadata(
+                arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                reference = "In the name of Allah",
+                contentType = "hisn"
+            )
         }
+    }
+    
+    /**
+     * Get content from SQLite databases with metadata.
+     */
+    private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val random = Random()
         
-        // First time - load and cache all content
-        Log.d(TAG, "Loading content for first time...")
-        val allTexts = mutableListOf<Pair<String, String>>()
+        val useQuran = random.nextBoolean()
         
-        try {
-            // Load from hisnulmuslim.json - new format: [{text: [...]}, ...]
-            val hisnStream = applicationContext.assets.open("flutter_assets/assets/content/hisnulmuslim.json")
-            val hisnJson = hisnStream.bufferedReader().use { it.readText() }
+        if (useQuran) {
+            val quranIndex = prefs.getLong("flutter.quran_content_index", 0L).toInt()
             
-            // Parse new hisnulmuslim format: array of objects with "text" arrays
-            val textArrayPattern = Regex("\"text\"\\s*:\\s*\\[([^\\]]+)\\]")
-            val textItemPattern = Regex("\"([^\"]+)\"")
-            
-            textArrayPattern.findAll(hisnJson).forEach { match ->
-                val textArrayContent = match.groupValues[1]
-                textItemPattern.findAll(textArrayContent).forEach { textMatch ->
-                    val arabicText = textMatch.groupValues[1]
-                    if (arabicText.isNotBlank() && arabicText.length > 10) {
-                        allTexts.add(Pair(arabicText, "Hisn ul-Muslim"))
+            val quranDb = context.getDatabasePath("Quraan.sqlite")
+            if (quranDb.exists()) {
+                try {
+                    val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                    val tableName = "`ALL`"
+
+                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
+                    var totalVerses = 0
+                    if (countCursor.moveToFirst()) {
+                        totalVerses = countCursor.getInt(0)
                     }
+                    countCursor.close()
+
+                    if (totalVerses > 0) {
+                        val safeIndex = quranIndex % totalVerses
+                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
+                        
+                        if (cursor.moveToFirst()) {
+                            val textCol = cursor.getColumnIndex("AYA")
+                            val suraCol = cursor.getColumnIndex("SURA_num")
+                            val ayahCol = cursor.getColumnIndex("AYA_num")
+                            
+                            if (textCol != -1) {
+                                val text = cursor.getString(textCol)
+                                val surahId = if (suraCol != -1) cursor.getInt(suraCol) else 0
+                                val verseId = if (ayahCol != -1) cursor.getInt(ayahCol) else 0
+                                
+                                cursor.close()
+                                db.close()
+                                
+                                prefs.edit().putLong("flutter.quran_content_index", (quranIndex + 1).toLong()).apply()
+                                
+                                return ContentWithMetadata(
+                                    arabicText = text,
+                                    reference = "Surah $surahId : Ayah $verseId",
+                                    contentType = "quran",
+                                    surahId = surahId,
+                                    ayahNum = verseId
+                                )
+                            }
+                        }
+                        cursor.close()
+                    }
+                    db.close()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error reading Quraan.sqlite", e)
                 }
             }
-            Log.d(TAG, "Loaded ${allTexts.size} items from hisnulmuslim.json")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error reading hisnulmuslim.json", e)
-        }
-        
-        try {
-            // Load from quran.json - simpler approach: just extract all verse texts
-            val quranStream = applicationContext.assets.open("flutter_assets/assets/content/quran.json")
-            val quranJson = quranStream.bufferedReader().use { it.readText() }
+        } else {
+            val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
             
-            val quranCountBefore = allTexts.size
-            
-            // Simple parse: extract all "text" values that look like Arabic verses
-            // Pattern: "text":"Arabic text here"
-            val versePattern = Regex("\"text\"\\s*:\\s*\"([^\"]+)\"")
-            
-            versePattern.findAll(quranJson).forEach { verseMatch ->
-                val verseText = verseMatch.groupValues[1]
-                // Filter for Arabic text (has Arabic characters and reasonable length)
-                if (verseText.isNotBlank() && verseText.length > 5 && 
-                    verseText.any { it in '\u0600'..'\u06FF' }) {
-                    allTexts.add(Pair(verseText, "Quran"))
+            val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite")
+            if (hisnDb.exists()) {
+                try {
+                    val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                    val tableName = "adhkar"
+
+                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
+                    var totalSupplications = 0
+                    if (countCursor.moveToFirst()) {
+                        totalSupplications = countCursor.getInt(0)
+                    }
+                    countCursor.close()
+
+                    if (totalSupplications > 0) {
+                        val safeIndex = hisnIndex % totalSupplications
+                        // JOIN with categories to get the correct category name (name_ar)
+                        // Assuming categories table has id and name_ar
+                        val query = """
+                            SELECT a.arabic_text, c.name_ar 
+                            FROM adhkar a 
+                            LEFT JOIN categories c ON a.category_id = c.id 
+                            LIMIT 1 OFFSET $safeIndex
+                        """
+                        val cursor = db.rawQuery(query, null)
+                        
+                        if (cursor.moveToFirst()) {
+                            val textIdx = cursor.getColumnIndex("arabic_text")
+                            val categoryIdx = cursor.getColumnIndex("name_ar")
+                            val text = if (textIdx != -1) cursor.getString(textIdx) else ""
+                            val category = if (categoryIdx != -1) cursor.getString(categoryIdx) ?: "أذكار" else "أذكار"
+
+                            cursor.close()
+                            db.close()
+                            
+                            if (text.isNotEmpty()) {
+                                prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
+                                
+                                return ContentWithMetadata(
+                                    arabicText = text,
+                                    reference = "Hisn ul-Muslim",
+                                    contentType = "hisn",
+                                    categoryName = category
+                                )
+                            }
+                        }
+                        cursor.close()
+                    }
+                    db.close()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error reading hisnul_muslim.sqlite", e)
                 }
             }
-            
-            val quranCount = allTexts.size - quranCountBefore
-            Log.d(TAG, "Loaded $quranCount items from quran.json, total: ${allTexts.size}")
+        }
+        
+        return ContentWithMetadata(
+            arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+            reference = "In the name of Allah",
+            contentType = "hisn"
+        )
+    }
+
+    /**
+     * Load content directly from SQLite databases using stored index.
+     * Returns Pair(arabicText, reference)
+     */
+    private fun getContentFromStorage(): Pair<String, String> {
+        return try {
+            getContentFromDatabase(applicationContext)
         } catch (e: Exception) {
-            Log.e(TAG, "Error reading quran.json", e)
+            Log.e(TAG, "Error loading content from DB", e)
+            Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
+        }
+    }
+
+    /**
+     * Get content from SQLite databases.
+     * Randomly chooses between Quran and Hisn, but fetches content sequentially within each.
+     */
+    private fun getContentFromDatabase(context: Context): Pair<String, String> {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val random = Random()
+        
+        // Randomly choose between Quran (true) and Hisn (false)
+        val useQuran = random.nextBoolean()
+        
+        if (useQuran) {
+            // Get Quran-specific index
+            val quranIndex = try {
+                 prefs.getLong("flutter.quran_content_index", 0L).toInt()
+            } catch (e: ClassCastException) {
+                 prefs.getInt("flutter.quran_content_index", 0)
+            }
+            
+            val quranDb = context.getDatabasePath("Quraan.sqlite")
+            if (quranDb.exists()) {
+                try {
+                    val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                    
+                    // Table is 'ALL', columns are SURA_num, AYA_num, AYA
+                    // Note: ALL is a reserved SQL keyword, so we escape it with backticks
+                    val tableName = "`ALL`"
+
+                    // Get total count
+                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
+                    var totalVerses = 0
+                    if (countCursor.moveToFirst()) {
+                        totalVerses = countCursor.getInt(0)
+                    }
+                    countCursor.close()
+
+                    if (totalVerses > 0) {
+                        // Get verse at current index (using modulo to wrap around)
+                        val safeIndex = quranIndex % totalVerses
+                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
+                        
+                        if (cursor.moveToFirst()) {
+                            val textCol = cursor.getColumnIndex("AYA")
+                            val suraCol = cursor.getColumnIndex("SURA_num")
+                            val ayahCol = cursor.getColumnIndex("AYA_num")
+                            
+                            if (textCol != -1) {
+                                val text = cursor.getString(textCol)
+                                val surahId = if (suraCol != -1) cursor.getInt(suraCol) else 0
+                                val verseId = if (ayahCol != -1) cursor.getInt(ayahCol) else 0
+                                
+                                val ref = "Surah $surahId:$verseId"
+                                
+                                cursor.close()
+                                db.close()
+                                
+                                // Increment Quran index for next time
+                                prefs.edit().putLong("flutter.quran_content_index", (quranIndex + 1).toLong()).apply()
+                                
+                                return Pair(text, "$ref (Quran)")
+                            }
+                        }
+                        cursor.close()
+                    }
+                    db.close()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error reading Quraan.sqlite", e)
+                }
+            } else {
+                 Log.w(TAG, "Quraan.sqlite not found at ${quranDb.path}")
+            }
+        } else {
+            // Get Hisn-specific index
+            val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
+            
+            val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite")
+            if (hisnDb.exists()) {
+                 try {
+                    val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                    
+                    // Table is 'adhkar', column is 'arabic_text'
+                    val tableName = "adhkar"
+
+                    // Get total count
+                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
+                    var totalSupplications = 0
+                    if (countCursor.moveToFirst()) {
+                        totalSupplications = countCursor.getInt(0)
+                    }
+                    countCursor.close()
+
+                    if (totalSupplications > 0) {
+                        val safeIndex = hisnIndex % totalSupplications
+                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
+                        
+                        if (cursor.moveToFirst()) {
+                            val textIdx = cursor.getColumnIndex("arabic_text")
+                            val text = if (textIdx != -1) cursor.getString(textIdx) else ""
+
+                            cursor.close()
+                            db.close()
+                            
+                            if (text.isNotEmpty()) {
+                                // Increment Hisn index for next time
+                                prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
+                                
+                                return Pair(text, "Hisn ul-Muslim")
+                            }
+                        }
+                        cursor.close()
+                    }
+                    db.close()
+                 } catch (e: Exception) {
+                     Log.e(TAG, "Error reading hisnul_muslim.sqlite", e)
+                 }
+            } else {
+                Log.w(TAG, "hisnul_muslim.sqlite not found at ${hisnDb.path}")
+            }
         }
         
-        // Cache the content for future use
-        cachedContent = allTexts
-        
-        if (allTexts.isNotEmpty()) {
-            // Use modulo to wrap around
-            val safeIndex = index % allTexts.size
-            return allTexts[safeIndex]
-        }
-        
-        return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "Fallback")
+        return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
     }
 
     private fun dismiss() {
         try {
-            if (overlayView != null) {
-                windowManager?.removeView(overlayView)
+            val view = overlayView
+            if (view != null) {
+                // Animate fade out
+                view.animate()
+                    .alpha(0f)
+                    .setDuration(500)
+                    .withEndAction {
+                        try {
+                            windowManager?.removeView(view)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error removing overlay view", e)
+                        }
+                    }
+                    .start()
                 overlayView = null
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error removing overlay", e)
+            Log.e(TAG, "Error triggering dismiss animation", e)
+            try {
+                if (overlayView != null) {
+                    windowManager?.removeView(overlayView)
+                    overlayView = null
+                }
+            } catch (e2: Exception) {
+                Log.e(TAG, "Error force removing overlay", e2)
+            }
         }
-        stopSelf()
+        
+        // Delay stopping service slightly to allow animation to finish visually
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            stopSelf()
+        }, 550)
     }
 
     private fun createNotificationChannel() {
@@ -670,6 +689,349 @@ class OverlayService : Service() {
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
+
+    private fun renderOverlayContent(container: android.widget.FrameLayout, contentData: ContentWithMetadata) {
+        val arabicText = contentData.arabicText
+        val referenceText = contentData.reference
+        currentContentType = contentData.contentType
+        currentSurahId = contentData.surahId
+        currentAyahNum = contentData.ayahNum
+        currentCategoryName = contentData.categoryName
+        
+        // Determine content type
+        val isQuran = currentContentType == "quran"
+        
+        // Dynamic colors based on content type
+        val primaryColor = if (isQuran) "#1A237E" else "#004D40"
+        val secondaryColor = if (isQuran) "#303F9F" else "#00695C"
+        val accentColor = if (isQuran) "#7986CB" else "#4DB6AC"
+        val cardBgColor = if (isQuran) "#1E3A5F" else "#0D3B35"
+        
+        // Dynamic icon based on content type
+        val iconResource = if (isQuran) R.drawable.ic_overlay_quran else R.drawable.ic_overlay_moon
+        
+        // Dynamic text sizing based on content length
+        val textLength = arabicText.length
+        val dynamicTextSize = when {
+            textLength < 50 -> 28f
+            textLength < 100 -> 24f
+            textLength < 200 -> 20f
+            textLength < 350 -> 17f
+            else -> 15f
+        }
+        
+        // Gradient background
+        container.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                android.graphics.Color.parseColor(primaryColor),
+                android.graphics.Color.parseColor(secondaryColor)
+            )
+        )
+        
+        // Main ScrollView for content
+        val scrollView = android.widget.ScrollView(applicationContext).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            isFillViewport = true
+        }
+        
+        // Content layout
+        val content = android.widget.LinearLayout(applicationContext).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(40, 64, 40, 48)
+        }
+        
+        // ===== HEADER SECTION =====
+        // Decorative top line
+        content.addView(android.view.View(applicationContext).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(80, 4).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = 32
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#40FFFFFF"))
+                cornerRadius = 4f
+            }
+        })
+        
+        // Icon with glow effect container
+        val iconContainer = android.widget.FrameLayout(applicationContext).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(160, 160).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = 24
+            }
+        }
+        
+        // Icon glow background
+        iconContainer.addView(android.view.View(applicationContext).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(160, 160).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = 24
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.parseColor("#20FFFFFF"))
+            }
+        })
+        
+        // Icon
+        iconContainer.addView(android.widget.ImageView(applicationContext).apply {
+            setImageResource(iconResource)
+            layoutParams = android.widget.FrameLayout.LayoutParams(100, 100).apply {
+                gravity = Gravity.CENTER
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        })
+        
+        content.addView(iconContainer)
+        
+        // Title text
+        val titleText = if (isQuran) "آية من القرآن" else "ذكرٌ من حصن المسلم"
+        content.addView(android.widget.TextView(applicationContext).apply {
+            text = titleText
+            setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
+            textSize = 18f
+            gravity = Gravity.CENTER
+            textDirection = android.view.View.TEXT_DIRECTION_RTL
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, 24)
+        })
+        
+        // ===== CONTENT CARD =====
+        val cardContainer = android.widget.LinearLayout(applicationContext).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 24
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor(cardBgColor))
+                cornerRadius = 24f
+                setStroke(1, android.graphics.Color.parseColor("#20FFFFFF"))
+            }
+        }
+        
+        // Arabic text
+        cardContainer.addView(android.widget.TextView(applicationContext).apply {
+            text = arabicText
+            setTextColor(android.graphics.Color.parseColor("#F5F5F5"))
+            textSize = dynamicTextSize
+            gravity = Gravity.CENTER
+            textDirection = android.view.View.TEXT_DIRECTION_RTL
+            typeface = android.graphics.Typeface.SERIF
+            setPadding(16, 16, 16, 20)
+            setLineSpacing(8f, 1.3f)
+        })
+        
+        // Decorative divider
+        cardContainer.addView(android.view.View(applicationContext).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(120, 2).apply {
+                gravity = Gravity.CENTER
+                topMargin = 8
+                bottomMargin = 16
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor(accentColor))
+                cornerRadius = 2f
+            }
+        })
+        
+        // Reference text
+        cardContainer.addView(android.widget.TextView(applicationContext).apply {
+            text = referenceText
+            setTextColor(android.graphics.Color.parseColor(accentColor))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        })
+        
+        content.addView(cardContainer)
+        
+        // ===== PRAYER CHECK SECTION =====
+        // ===== PRAYER CHECK SECTION =====
+        if (missedPrayersList.isNotEmpty()) {
+            val prayersContainer = android.widget.LinearLayout(applicationContext).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 24
+                }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.parseColor("#44FFD700")) // Goldish background
+                    cornerRadius = 16f
+                    setStroke(2, android.graphics.Color.parseColor("#FFD700"))
+                }
+                setPadding(24, 16, 24, 16)
+            }
+
+            // Header for prayers section
+            // Header for prayers section
+            val isArabic = java.util.Locale.getDefault().language == "ar"
+            val headerText = if (isArabic) "صلوات فائتة" else "Missed Prayers"
+            
+            prayersContainer.addView(android.widget.TextView(applicationContext).apply {
+                text = headerText
+                setTextColor(android.graphics.Color.parseColor("#FFD700"))
+                textSize = 14f
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, 16)
+            })
+
+            val prefs = applicationContext.getSharedPreferences(
+                "FlutterSharedPreferences", Context.MODE_PRIVATE
+            )
+            val today = java.time.LocalDate.now().toString()
+            
+            val arabicNames = mapOf(
+                "Fajr" to "الفجر",
+                "Dhuhr" to "الظهر",
+                "Asr" to "العصر",
+                "Maghrib" to "المغرب",
+                "Isha" to "العشاء"
+            )
+
+            for ((pName, pTime) in missedPrayersList) {
+                val displayName = if (isArabic) {
+                    val arName = arabicNames[pName] ?: pName
+                    "صليت $arName"
+                } else {
+                    "I prayed $pName"
+                }
+            
+                val pCheckBox = android.widget.CheckBox(applicationContext).apply {
+                    text = displayName
+                    setTextColor(android.graphics.Color.WHITE)
+                    textSize = 16f
+                    buttonTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#FFD700"))
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = 8
+                    }
+                    
+                    setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked) {
+                            try {
+                                val key = "flutter.prayer_completed_${today}_${pName.lowercase()}"
+                                prefs.edit().putBoolean(key, true).apply()
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error marking prayer complete", e)
+                            }
+                        }
+                    }
+                }
+                prayersContainer.addView(pCheckBox)
+            }
+            
+            content.addView(prayersContainer)
+        }
+        
+        // ===== BUTTONS SECTION =====
+        // Spacer before buttons
+        content.addView(android.widget.Space(applicationContext).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 16
+            )
+        })
+        
+        // Continue in App button (NEW - navigation feature)
+        content.addView(android.widget.Button(applicationContext).apply {
+            text = getString(R.string.keep_reading)
+            setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
+            textSize = 15f
+            isAllCaps = false
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                130
+            ).apply {
+                bottomMargin = 12
+            }
+            
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor(accentColor))
+                cornerRadius = 65f
+            }
+            
+            setOnClickListener {
+                recordInteraction(closedApp = true)
+                navigateToContent()
+                dismiss()
+            }
+        })
+        
+        // Close and return button
+        content.addView(android.widget.Button(applicationContext).apply {
+            text = getString(R.string.close_and_return)
+            setTextColor(android.graphics.Color.parseColor("#E8F5E9"))
+            textSize = 15f
+            isAllCaps = false
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                130
+            ).apply {
+                bottomMargin = 16
+            }
+            
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#2E7D32"))
+                cornerRadius = 65f
+                setStroke(2, android.graphics.Color.parseColor("#1AFFFFFF"))
+            }
+            
+            setOnClickListener {
+                recordInteraction(closedApp = true)
+                
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(homeIntent)
+                dismiss()
+            }
+        })
+        
+        // Decorative divider
+        content.addView(android.view.View(applicationContext).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1
+            ).apply {
+                setMargins(48, 8, 48, 16)
+            }
+            setBackgroundColor(android.graphics.Color.parseColor("#20FFFFFF"))
+        })
+        
+        // Continue anyway link
+        content.addView(android.widget.TextView(applicationContext).apply {
+            text = getString(R.string.continue_anyway)
+            setTextColor(android.graphics.Color.parseColor("#60FFFFFF"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            isClickable = true
+            setPadding(32, 16, 32, 16)
+            
+            setOnClickListener {
+                recordInteraction(closedApp = false)
+                dismiss()
+            }
+        })
+        
+        scrollView.addView(content)
+        container.addView(scrollView)
     }
 
     override fun onDestroy() {

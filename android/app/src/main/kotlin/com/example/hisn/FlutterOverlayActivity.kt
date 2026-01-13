@@ -91,6 +91,32 @@ class FlutterOverlayActivity : FlutterActivity() {
                             Log.d(TAG, "Handling getBlockedPackage request, returning: $currentBlockedPackage")
                             result.success(currentBlockedPackage)
                         }
+                        "navigateToContent" -> {
+                            Log.d(TAG, "Handling navigateToContent request")
+                            // 1. Dismiss overlay service
+                            OverlayService.dismiss(context)
+
+                            // 2. Prepare intent for MainActivity
+                            val homeIntent = Intent(context, MainActivity::class.java).apply {
+                                action = "navigateToContent"
+                                addCategory(Intent.CATEGORY_LAUNCHER)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                
+                                // 3. Add extras from arguments
+                                val args = call.arguments as? Map<String, Any>
+                                if (args != null) {
+                                    args["contentType"]?.let { putExtra("contentType", it as String) }
+                                    args["surahId"]?.let { putExtra("surahId", it as Int) }
+                                    args["ayahNum"]?.let { putExtra("ayahNum", it as Int) }
+                                    args["categoryName"]?.let { putExtra("categoryName", it as String) }
+                                }
+                            }
+
+                            // 4. Start activity
+                            Log.d(TAG, "Starting MainActivity with navigation extras")
+                            context.startActivity(homeIntent)
+                            result.success(true)
+                        }
                         else -> {
                             Log.d(TAG, "Unimplemented method: ${call.method}")
                             result.notImplemented()

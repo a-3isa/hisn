@@ -23,5 +23,15 @@
   "permissionNotification": "3. Notifications",
   "permissionNotificationSubtitle": "Keep protection active",
   "permissionLocation": "4. Location",
-  "permissionLocationSubtitle": "Calculate accurate prayer times"
+  "permissionLocationSubtitle": "Calculate accurate prayer times",
+  "adhkar": "Adhkar",
+  "dailyTasks": "Daily Tasks",
+  "morningAdhkar": "Morning Remembrance",
+  "eveningAdhkar": "Evening Remembrance",
+  "afterPrayer": "After Prayer",
+  "beforeSleep": "Before Sleep",
+  "counter": "Counter",
+  "tasksCompleted": "Tasks Completed",
+  "resetCounters": "Reset Counters",
+  "quickActions": "Quick Actions"
 }

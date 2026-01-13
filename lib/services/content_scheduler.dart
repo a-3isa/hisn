@@ -1,10 +1,13 @@
 // lib/services/content_scheduler.dart
 // Content scheduling service for "Stay & Still" instant content display
+// Simplified version with reduced redundancy
 
 import 'package:flutter/foundation.dart';
 
 import '../models/content_item.dart';
 import 'storage_service.dart';
+
+import 'content_manager.dart';
 
 /// ContentScheduler pre-selects content to be displayed on the next overlay.
 /// This enables instant content display without any async loading delay.
@@ -14,75 +17,43 @@ class ContentScheduler {
   factory ContentScheduler() => _instance;
   ContentScheduler._internal();
 
-  /// Recently shown content IDs to avoid repetition
-  List<String> _recentlyShown = [];
-  static const int _recentlyShownLimit = 10;
-  bool _initialized = false;
-
-  /// Load recently shown IDs from storage
-  Future<void> _ensureInitialized() async {
-    if (_initialized) return;
-    try {
-      _recentlyShown = StorageService.getRecentlyShownIds();
-      if (kDebugMode) {
-        print(
-          '[ContentScheduler] Loaded ${_recentlyShown.length} recently shown IDs',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode)
-        print('[ContentScheduler] Error loading recently shown: $e');
-    }
-    _initialized = true;
-  }
-
-  /// Save recently shown IDs to storage
-  Future<void> _saveRecentlyShown() async {
-    try {
-      await StorageService.saveRecentlyShownIds(_recentlyShown);
-    } catch (e) {
-      if (kDebugMode)
-        print('[ContentScheduler] Error saving recently shown: $e');
-    }
-  }
+  /// Recently shown content IDs to avoid repetition (loaded lazily)
+  List<String>? _recentlyShown;
 
   /// Schedule the next content to be displayed.
   /// Should be called after each overlay display or during app initialization.
-  Future<void> scheduleNextContent({
-    List<String>? preferredTypes,
-    bool useSmartTiming = true,
-  }) async {
+  ///
+  /// [force] - If true, schedules new content even if content already exists.
+  Future<void> scheduleNextContent({bool force = false}) async {
+    // Skip if content already scheduled (unless forced)
+    if (!force && hasScheduledContent()) {
+      if (kDebugMode) {
+        print('[ContentScheduler] Content already scheduled, skipping.');
+      }
+      return;
+    }
+
     if (kDebugMode) print('[ContentScheduler] 📅 Scheduling next content...');
 
-    // Ensure we have loaded the recently shown list
-    await _ensureInitialized();
+    // Lazy load recently shown IDs
+    _recentlyShown ??= _loadRecentlyShown();
 
     try {
-      // Load all available content from storage
-      final allContent = StorageService.loadContentItems();
+      // Use cached content from ContentManager (populated from DB)
+      final allContent = ContentManager().allContent;
 
       if (allContent.isEmpty) {
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[ContentScheduler] ⚠️ No content available to schedule');
+        }
         return;
       }
 
-      // Select content using smart criteria
-      final selected = _selectContent(
-        allContent,
-        preferredTypes: preferredTypes,
-        useSmartTiming: useSmartTiming,
-      );
+      // Select content using sequential criteria
+      final selected = _selectContent(allContent);
 
       // Save to storage for instant access
       await StorageService.saveNextScheduledContent(selected);
-
-      // Track as recently shown (and persist it)
-      _recentlyShown.add(selected.id);
-      if (_recentlyShown.length > _recentlyShownLimit) {
-        _recentlyShown.removeAt(0);
-      }
-      await _saveRecentlyShown();
 
       if (kDebugMode) {
         print(
@@ -90,18 +61,31 @@ class ContentScheduler {
         );
       }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[ContentScheduler] ❌ Error scheduling content: $e');
+      }
+    }
+  }
+
+  /// Load recently shown IDs from storage (called once)
+  List<String> _loadRecentlyShown() {
+    try {
+      final ids = StorageService.getRecentlyShownIds();
+      if (kDebugMode) {
+        print('[ContentScheduler] Loaded ${ids.length} recently shown IDs');
+      }
+      return ids;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[ContentScheduler] Error loading recently shown: $e');
+      }
+      return [];
     }
   }
 
   /// Select content sequentially based on stored index.
   /// Content is selected in order from the list, wrapping around when complete.
-  ContentItem _selectContent(
-    List<ContentItem> allContent, {
-    List<String>? preferredTypes,
-    bool useSmartTiming = true,
-  }) {
+  ContentItem _selectContent(List<ContentItem> allContent) {
     // Get current index from storage
     int currentIndex = StorageService.getContentIndex();
 
@@ -136,20 +120,15 @@ class ContentScheduler {
     return StorageService.getNextScheduledContent();
   }
 
-  /// Schedule content if not already scheduled.
-  /// Good for initialization.
-  Future<void> ensureContentScheduled({
-    List<String>? preferredTypes,
-    bool useSmartTiming = true,
-  }) async {
-    if (!hasScheduledContent()) {
-      await scheduleNextContent(
-        preferredTypes: preferredTypes,
-        useSmartTiming: useSmartTiming,
-      );
-    } else {
-      if (kDebugMode)
-        print('[ContentScheduler] Content already scheduled, skipping.');
-    }
+  /// Initialize content scheduling if needed (lazy loading).
+  /// This should be called before showing the overlay to ensure content exists.
+  /// Alias for scheduleNextContent() for backwards compatibility.
+  Future<void> initializeIfNeeded() async {
+    await scheduleNextContent();
+  }
+
+  /// Alias for scheduleNextContent() for backwards compatibility.
+  Future<void> ensureContentScheduled() async {
+    await scheduleNextContent();
   }
 }

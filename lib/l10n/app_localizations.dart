@@ -241,6 +241,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Calculate accurate prayer times'**
   String get permissionLocationSubtitle;
+
+  /// No description provided for @adhkar.
+  ///
+  /// In en, this message translates to:
+  /// **'Adhkar'**
+  String get adhkar;
+
+  /// No description provided for @dailyTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily Tasks'**
+  String get dailyTasks;
+
+  /// No description provided for @morningAdhkar.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning Remembrance'**
+  String get morningAdhkar;
+
+  /// No description provided for @eveningAdhkar.
+  ///
+  /// In en, this message translates to:
+  /// **'Evening Remembrance'**
+  String get eveningAdhkar;
+
+  /// No description provided for @afterPrayer.
+  ///
+  /// In en, this message translates to:
+  /// **'After Prayer'**
+  String get afterPrayer;
+
+  /// No description provided for @beforeSleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Before Sleep'**
+  String get beforeSleep;
+
+  /// No description provided for @counter.
+  ///
+  /// In en, this message translates to:
+  /// **'Counter'**
+  String get counter;
+
+  /// No description provided for @tasksCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks Completed'**
+  String get tasksCompleted;
+
+  /// No description provided for @resetCounters.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Counters'**
+  String get resetCounters;
+
+  /// No description provided for @quickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Actions'**
+  String get quickActions;
 }
 
 class _AppLocalizationsDelegate

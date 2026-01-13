@@ -1,22 +1,24 @@
 // lib/services/content_manager.dart
-// Content manager for loading and selecting Islamic content
+// Simple cache accessor for content items loaded by ContentInitializer
 
 import 'package:flutter/foundation.dart';
 
 import '../models/content_item.dart';
+
 import 'storage_service.dart';
 
-/// ContentManager handles loading, caching, and selecting content.
+/// ContentManager is a simple cache accessor for content items.
 ///
-/// Provides smart content selection based on user preferences,
-/// time of day, and content variety.
+/// Content is loaded by ContentInitializer and stored via StorageService.
+/// This class provides convenient synchronous access to cached content
+/// for components like the home screen that need to look up content by ID.
 class ContentManager {
   /// Singleton instance
   static final ContentManager _instance = ContentManager._internal();
   factory ContentManager() => _instance;
   ContentManager._internal();
 
-  /// All loaded content items
+  /// Cached content list (for backwards compatibility)
   List<ContentItem> _allContent = [];
 
   /// Recently shown content IDs (to avoid repetition)
@@ -25,96 +27,93 @@ class ContentManager {
   /// Maximum items to track for repetition prevention
   static const int _recentlyShownLimit = 10;
 
-  /// Initialize the content manager
-  ///
-  /// Loads content from storage. Content should be populated by ContentInitializer
-  /// from API or bundled JSON files before calling this.
-  Future<void> initialize() async {
-    try {
-      // Load from storage (populated by ContentInitializer)
-      _allContent = StorageService.loadContentItems();
-
-      if (_allContent.isEmpty) {
-        if (kDebugMode) {
-          print(
-            '[ContentManager] ⚠️ No content in storage - ContentInitializer should populate first',
-          );
-        }
-        // Don't generate static content - let ContentInitializer handle API/bundled content
-      }
-
-      if (kDebugMode)
-        print('[ContentManager] Initialized with ${_allContent.length} items');
-    } catch (e) {
-      if (kDebugMode) print('[ContentManager] Error during initialization: $e');
-      // Content will be empty, getRandomContent() will return fallback
-    }
-  }
-
-  /// Get the next content item sequentially
-  ///
-  /// [preferredTypes] - List of content types to filter by (quran, hadith, wisdom)
-  /// [useSmartTiming] - Whether to prefer content matching current time category (ignored for sequential)
+  /// Synchronous access for backwards compatibility
+  /// Falls back to cached content if available
   ContentItem getRandomContent({
     List<String>? preferredTypes,
     bool useSmartTiming = true,
   }) {
-    if (_allContent.isEmpty) {
-      // Return a fallback item if no content loaded
-      if (kDebugMode)
-        print('[ContentManager] ⚠️ No content available, using fallback');
-      return _getFallbackContent();
+    // If we have cached content, use it for synchronous access
+    if (_allContent.isNotEmpty) {
+      int currentIndex = StorageService.getContentIndex();
+
+      if (currentIndex >= _allContent.length) {
+        currentIndex = 0;
+      }
+
+      final selected = _allContent[currentIndex];
+      final nextIndex = (currentIndex + 1) % _allContent.length;
+      StorageService.saveContentIndex(nextIndex);
+
+      _recentlyShown.add(selected.id);
+      if (_recentlyShown.length > _recentlyShownLimit) {
+        _recentlyShown.removeAt(0);
+      }
+
+      if (kDebugMode) {
+        print(
+          '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
+        );
+      }
+      return selected;
     }
 
-    // Get current index from storage for sequential selection
-    int currentIndex = StorageService.getContentIndex();
-
-    // Ensure index is within bounds
-    if (currentIndex >= _allContent.length) {
-      currentIndex = 0; // Wrap around to start
-    }
-
-    // Select content at current index
-    final selected = _allContent[currentIndex];
-
-    // Increment and save index for next time
-    final nextIndex = (currentIndex + 1) % _allContent.length;
-    StorageService.saveContentIndex(nextIndex);
-
-    // Track as recently shown (for other methods that may use it)
-    _recentlyShown.add(selected.id);
-    if (_recentlyShown.length > _recentlyShownLimit) {
-      _recentlyShown.removeAt(0);
-    }
-
+    // No cached content - return fallback
     if (kDebugMode) {
-      print(
-        '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
-      );
+      print('[ContentManager] ⚠️ No cached content, using fallback');
     }
-    return selected;
+    return _getFallbackContent();
   }
 
-  /// Get content by specific type (returns first match)
+  /// Get content by type (synchronous)
   ContentItem? getContentByType(String type) {
     final filtered = _allContent.where((item) => item.type == type).toList();
-    if (filtered.isEmpty) return null;
+    if (filtered.isEmpty) {
+      return null;
+    }
     return filtered.first;
   }
 
-  /// Get content by specific category (returns first match)
+  /// Get content by category (synchronous)
   ContentItem? getContentByCategory(String category) {
     final filtered = _allContent
         .where((item) => item.category == category)
         .toList();
-    if (filtered.isEmpty) return null;
+    if (filtered.isEmpty) {
+      return null;
+    }
     return filtered.first;
   }
 
-  /// Get all content items
+  /// Get content by its unique ID
+  /// Searches the in-memory cache for fast synchronous access
+  ContentItem? getContentById(String id) {
+    if (_allContent.isEmpty) {
+      if (kDebugMode) {
+        print('[ContentManager] ⚠️ Cache empty when looking up ID: $id');
+      }
+      return null;
+    }
+    try {
+      return _allContent.firstWhere((item) => item.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Prime the cache with content items (called by ContentInitializer)
+  /// This populates the in-memory cache for synchronous lookups
+  void setContent(List<ContentItem> items) {
+    _allContent = List.from(items);
+    if (kDebugMode) {
+      print('[ContentManager] ✅ Cache primed with ${items.length} items');
+    }
+  }
+
+  /// Get all cached content (read-only)
   List<ContentItem> get allContent => List.unmodifiable(_allContent);
 
-  /// Get count by type
+  /// Get content counts by type
   Map<String, int> get contentCountByType {
     final counts = <String, int>{};
     for (final item in _allContent) {
@@ -123,23 +122,24 @@ class ContentManager {
     return counts;
   }
 
-  /// Add new content items
-  Future<void> addContent(List<ContentItem> newItems) async {
+  /// Add new content items to cache (in-memory only)
+  void addContent(List<ContentItem> newItems) {
     _allContent.addAll(newItems);
-    await StorageService.saveContentItems(_allContent);
-    if (kDebugMode)
+    if (kDebugMode) {
       print('[ContentManager] Added ${newItems.length} new items');
+    }
   }
 
-  /// Clear all content
-  Future<void> clearContent() async {
+  /// Clear all cached content (in-memory only)
+  void clearContent() {
     _allContent.clear();
     _recentlyShown.clear();
-    await StorageService.saveContentItems([]);
-    if (kDebugMode) print('[ContentManager] All content cleared');
+    if (kDebugMode) {
+      print('[ContentManager] All content cleared');
+    }
   }
 
-  /// Get fallback content when nothing is available (emergency only)
+  /// Fallback content when nothing is available
   ContentItem _getFallbackContent() {
     return ContentItem(
       id: 'fallback',
@@ -147,7 +147,6 @@ class ContentManager {
       category: 'general',
       arabic: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
       transliteration: 'Bismillahir Rahmanir Raheem',
-      english: 'In the name of Allah, the Most Gracious, the Most Merciful.',
       reference: 'Al-Fatiha 1:1',
       length: 'short',
       tone: 'peaceful',

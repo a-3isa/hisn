@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../utils/constants.dart';
 import '../models/app_settings.dart';
 import '../services/services.dart';
-import 'statistics_screen.dart';
+import '../utils/locale_helper.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
 class SettingsScreen extends StatefulWidget {
@@ -35,8 +35,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveSettings() async {
     await StorageService.saveSettings(_settings);
-    // Update frequency manager with new limit
-    FrequencyManager().updateDailyLimit(_settings.dailyInterruptionLimit);
+    // Update frequency manager with new interval
+    FrequencyManager().updateInterval(_settings.interruptionIntervalMinutes);
   }
 
   void _updateSettings(AppSettings Function(AppSettings) updater) {
@@ -66,10 +66,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
-          'Settings',
+        title: Text(
+          LocaleHelper.isArabic ? 'الإعدادات' : 'Settings',
           style: TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
@@ -80,15 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           _buildFrequencySection(),
           const SizedBox(height: 24),
-          _buildDisplaySection(),
-          const SizedBox(height: 24),
-          _buildContentSection(),
-          const SizedBox(height: 24),
           _buildLanguageSection(),
           const SizedBox(height: 24),
           _buildThemeSection(),
-          const SizedBox(height: 24),
-          _buildSmartFeaturesSection(),
           const SizedBox(height: 24),
           _buildSupportSection(),
           const SizedBox(height: 24),
@@ -104,8 +98,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(
         '$icon $title',
-        style: const TextStyle(
-          fontFamily: 'Inter',
+        style: TextStyle(
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
           fontSize: 14,
           fontWeight: FontWeight.w600,
           color: AppConstants.textSecondary,
@@ -119,26 +113,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('⚙️', 'INTERRUPTION FREQUENCY'),
-        _buildRadioOption(
-          'Every time',
-          _settings.dailyInterruptionLimit == 0,
-          () => _updateSettings((s) => s.copyWith(dailyInterruptionLimit: 0)),
+        _buildSectionHeader(
+          '⚙️',
+          LocaleHelper.isArabic ? 'تكرار المقاطعة' : 'INTERRUPTION FREQUENCY',
         ),
         _buildRadioOption(
-          '3 times per day',
-          _settings.dailyInterruptionLimit == 3,
-          () => _updateSettings((s) => s.copyWith(dailyInterruptionLimit: 3)),
+          LocaleHelper.isArabic ? 'دائماً (كل مرة)' : 'Always (Every time)',
+          _settings.interruptionIntervalMinutes == 0,
+          () => _updateSettings(
+            (s) => s.copyWith(interruptionIntervalMinutes: 0),
+          ),
         ),
         _buildRadioOption(
-          '5 times per day',
-          _settings.dailyInterruptionLimit == 5,
-          () => _updateSettings((s) => s.copyWith(dailyInterruptionLimit: 5)),
+          LocaleHelper.isArabic ? 'كل 10 دقائق' : 'Every 10 minutes',
+          _settings.interruptionIntervalMinutes == 10,
+          () => _updateSettings(
+            (s) => s.copyWith(interruptionIntervalMinutes: 10),
+          ),
         ),
         _buildRadioOption(
-          '10 times per day',
-          _settings.dailyInterruptionLimit == 10,
-          () => _updateSettings((s) => s.copyWith(dailyInterruptionLimit: 10)),
+          LocaleHelper.isArabic ? 'كل 20 دقيقة' : 'Every 20 minutes',
+          _settings.interruptionIntervalMinutes == 20,
+          () => _updateSettings(
+            (s) => s.copyWith(interruptionIntervalMinutes: 20),
+          ),
+        ),
+        _buildRadioOption(
+          LocaleHelper.isArabic ? 'كل 30 دقيقة' : 'Every 30 minutes',
+          _settings.interruptionIntervalMinutes == 30,
+          () => _updateSettings(
+            (s) => s.copyWith(interruptionIntervalMinutes: 30),
+          ),
+        ),
+        _buildRadioOption(
+          LocaleHelper.isArabic ? 'كل 60 دقيقة' : 'Every 60 minutes',
+          _settings.interruptionIntervalMinutes == 60,
+          () => _updateSettings(
+            (s) => s.copyWith(interruptionIntervalMinutes: 60),
+          ),
         ),
         const SizedBox(height: 8),
         Container(
@@ -155,12 +167,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: AppConstants.primaryGreen,
               ),
               const SizedBox(width: 8),
-              Text(
-                FrequencyManager().statusMessage,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  color: AppConstants.primaryGreen,
+              Expanded(
+                child: Text(
+                  FrequencyManager().statusMessage,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: AppConstants.primaryGreen,
+                  ),
                 ),
               ),
             ],
@@ -168,137 +182,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
-  }
-
-  Widget _buildDisplaySection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('⏱️', 'DISPLAY DURATION'),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppConstants.overlayLight,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Show content for',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 14,
-                      color: AppConstants.textSecondary,
-                    ),
-                  ),
-                  Text(
-                    '${_settings.displayDuration} seconds',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppConstants.secondaryGold,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  activeTrackColor: AppConstants.primaryGreen,
-                  inactiveTrackColor: AppConstants.overlayMedium,
-                  thumbColor: AppConstants.primaryGreen,
-                ),
-                child: Slider(
-                  value: _settings.displayDuration.toDouble(),
-                  min: 3,
-                  max: 15,
-                  divisions: 12,
-                  onChanged: (value) {
-                    _updateSettings(
-                      (s) => s.copyWith(displayDuration: value.round()),
-                    );
-                  },
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text(
-                    '3s',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppConstants.textSecondary,
-                    ),
-                  ),
-                  Text(
-                    '15s',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppConstants.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildContentSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('📚', 'CONTENT PREFERENCES'),
-        _buildCheckboxOption('📖 Quran verses', _settings.isQuranEnabled, (
-          value,
-        ) {
-          if (value || _countEnabled() > 1) {
-            _updateSettings((s) {
-              final prefs = List<String>.from(s.contentPreferences);
-              if (value) {
-                if (!prefs.contains('quran')) prefs.add('quran');
-              } else {
-                prefs.remove('quran');
-              }
-              return s.copyWith(contentPreferences: prefs);
-            });
-          }
-        }),
-      ],
-    );
-  }
-
-  int _countEnabled() {
-    int count = 0;
-    if (_settings.isQuranEnabled) count++;
-    return count;
   }
 
   Widget _buildLanguageSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🌍', 'LANGUAGE'),
+        _buildSectionHeader('🌐', LocaleHelper.isArabic ? 'اللغة' : 'LANGUAGE'),
         _buildRadioOption(
-          'Arabic + English',
-          _settings.language == 'ar_en',
-          () => _updateSettings((s) => s.copyWith(language: 'ar_en')),
+          'العربية',
+          _settings.appLanguage == 'ar',
+          () => _updateSettings((s) => s.copyWith(appLanguage: 'ar')),
         ),
         _buildRadioOption(
-          'Arabic only',
-          _settings.language == 'ar',
-          () => _updateSettings((s) => s.copyWith(language: 'ar')),
-        ),
-        _buildRadioOption(
-          'English only',
-          _settings.language == 'en',
-          () => _updateSettings((s) => s.copyWith(language: 'en')),
+          'English',
+          _settings.appLanguage == 'en',
+          () => _updateSettings((s) => s.copyWith(appLanguage: 'en')),
         ),
       ],
     );
@@ -339,9 +238,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           child: Center(
             child: Text(
-              enabled ? label : '$label (Soon)',
+              enabled
+                  ? label
+                  : (LocaleHelper.isArabic
+                        ? '$label (قريباً)'
+                        : '$label (Soon)'),
               style: TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 13,
                 color: isSelected
                     ? Colors.white
@@ -357,59 +260,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildSmartFeaturesSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('🕌', 'SMART FEATURES'),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppConstants.overlayLight,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text(
-                      'Smart Timing',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: AppConstants.textPrimary,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Match content to time of day',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 12,
-                        color: AppConstants.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _settings.smartTiming,
-                onChanged: (value) {
-                  _updateSettings((s) => s.copyWith(smartTiming: value));
-                },
-                activeTrackColor: AppConstants.primaryGreen,
-                inactiveTrackColor: AppConstants.overlayMedium,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildSupportSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,8 +269,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           width: double.infinity,
           child: ElevatedButton.icon(
             onPressed: _showDonateDialog,
-            icon: const Text('🤲', style: TextStyle(fontSize: 18)),
-            label: const Text('Donate (Sadaqah)'),
+            icon: const Icon(Icons.attach_money_sharp),
+            label: const Text('Donate'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppConstants.secondaryGold,
               foregroundColor: Colors.black,
@@ -442,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: AppConstants.backgroundDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
-          '🤲 Support Hesn',
+          '🤲 Support Hisn',
           style: TextStyle(color: AppConstants.textPrimary),
         ),
         content: const Text(
@@ -464,14 +314,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('📋', 'OTHER'),
-        _buildListTile(
-          '📊 View Statistics',
-          Icons.chevron_right,
-          () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const StatisticsScreen()),
-          ),
-        ),
         _buildListTile(
           '🔄 Reset All Data',
           Icons.chevron_right,
@@ -563,57 +405,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fontSize: 15,
                 color: AppConstants.textPrimary,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCheckboxOption(
-    String label,
-    bool isChecked,
-    ValueChanged<bool> onChanged,
-  ) {
-    return GestureDetector(
-      onTap: () => onChanged(!isChecked),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-        margin: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
-          color: AppConstants.overlayLight,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 15,
-                  color: AppConstants.textPrimary,
-                ),
-              ),
-            ),
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: isChecked
-                    ? AppConstants.primaryGreen
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: isChecked
-                      ? AppConstants.primaryGreen
-                      : AppConstants.textSecondary,
-                  width: 2,
-                ),
-              ),
-              child: isChecked
-                  ? const Icon(Icons.check, size: 14, color: Colors.white)
-                  : null,
             ),
           ],
         ),

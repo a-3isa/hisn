@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/content_item.dart';
 import '../utils/constants.dart';
 import '../utils/themes.dart';
+import '../utils/locale_helper.dart';
 
 /// ContentCard displays a ContentItem with proper styling.
 class ContentCard extends StatelessWidget {
@@ -58,18 +59,17 @@ class ContentCard extends StatelessWidget {
               const SizedBox(height: 8),
 
             // English text
-            Text(
-              content.english,
-              maxLines: compact ? 2 : null,
-              overflow: compact ? TextOverflow.ellipsis : null,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: compact ? 13 : 16,
-                color: AppConstants.textPrimary,
-                height: 1.5,
-              ),
-            ),
-
+            // Text(
+            //   content.english,
+            //   maxLines: compact ? 2 : null,
+            //   overflow: compact ? TextOverflow.ellipsis : null,
+            //   style: TextStyle(
+            //     fontFamily: 'Inter',
+            //     fontSize: compact ? 13 : 16,
+            //     color: AppConstants.textPrimary,
+            //     height: 1.5,
+            //   ),
+            // ),
             const SizedBox(height: 8),
 
             // Reference
@@ -94,7 +94,11 @@ class ContentCard extends StatelessWidget {
     switch (content.type) {
       case 'quran':
         badgeColor = AppConstants.primaryGreen;
-        label = 'QURAN';
+        label = LocaleHelper.isArabic ? 'قرآن' : 'QURAN';
+        break;
+      case 'supplication':
+        badgeColor = AppConstants.secondaryGold;
+        label = LocaleHelper.isArabic ? 'دعاء' : 'SUPPLICATION';
         break;
       default:
         badgeColor = AppConstants.textSecondary;
@@ -110,11 +114,11 @@ class ContentCard extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
           fontSize: 10,
           fontWeight: FontWeight.w600,
           color: badgeColor,
-          letterSpacing: 1,
+          letterSpacing: LocaleHelper.isArabic ? 0 : 1,
         ),
       ),
     );

@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Hesn</string>
     <string name="accessibility_service_description">Hesn uses this service to detect when distracting apps are opened and intervene with beneficial content, helping you stay focused and mindful.</string>
+    <string name="continue_anyway">Continue anyway  →</string>
+    <string name="keep_reading">📖  Keep reading</string>
+    <string name="close_and_return">🏠  Close and return Home</string>
 </resources>

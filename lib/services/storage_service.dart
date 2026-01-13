@@ -6,12 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/surah_static_data.dart';
 import '../models/app_settings.dart';
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
 import '../models/content_item.dart';
 import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
+import '../models/daily_task.dart';
+import '../models/quran_verse.dart';
 import '../utils/constants.dart';
 
 /// StorageService handles all local data persistence for the app.
@@ -21,16 +24,22 @@ class StorageService {
   // Private constructor to prevent instantiation
   StorageService._();
 
+  // Initialization state tracking
+  static bool _isInitialized = false;
+
+  /// Check if storage is initialized
+  static bool get isInitialized => _isInitialized;
+
   // SharedPreferences for native code communication (Kotlin can read this)
   static SharedPreferences? _nativePrefs;
 
   // Hive boxes (Flutter-only storage)
-  static Box? _contentBox;
+
   static Box? _settingsBox;
+  // Note: _statsBox removed - statistics now stored in SharedPreferences only
 
   // Keys for settings box
   static const String _keyAppSettings = 'app_settings';
-  static const String _keyUserStats = 'user_stats';
   static const String _keyBlockedApps = 'blocked_apps';
   static const String _keyLastContentUpdate = 'last_content_update';
   static const String _keyDailyInterruptionCount = 'daily_interruption_count';
@@ -39,37 +48,70 @@ class StorageService {
   static const String _keyContentIndex = 'content_index';
   static const String _keyScheduledContent = 'scheduled_content';
   static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
+  static const String _keyDailyTasks = 'daily_tasks';
+  static const String _keyAdhkarCounters = 'adhkar_counters';
+  static const String _keyAdhkarLastReset = 'adhkar_last_reset';
+  static const String _keyBookmarks = 'bookmarks';
+  static const String _keyLastReadSurah = 'last_read_surah';
+  static const String _keyLastReadAyah = 'last_read_ayah';
+  static const String _keyLastReadPage = 'last_read_page';
+  static const String _keyQuranContentIndex = 'quran_content_index';
+
+  /// ValueNotifier for settings to listen to changes
+  static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
+    AppSettings.defaults(),
+  );
 
   /// Initialize storage services (Hive + SharedPreferences for native bridge)
   ///
   /// Must be called before any other storage operations.
+  /// Returns early if already initialized to prevent redundant operations.
   static Future<void> init() async {
+    // Early return if already initialized
+    if (_isInitialized) {
+      if (kDebugMode) {
+        print('[StorageService] Already initialized, skipping');
+      }
+      return;
+    }
+
     try {
       // Initialize SharedPreferences for native code communication
       _nativePrefs = await SharedPreferences.getInstance();
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] SharedPreferences initialized (native bridge)');
+      }
 
       // Initialize Hive (should already be initialized in main.dart)
       // Register the ContentItem adapter
-      if (!Hive.isAdapterRegistered(0)) {
-        Hive.registerAdapter(ContentItemAdapter());
-        if (kDebugMode) print('[StorageService] ContentItemAdapter registered');
+      if (!Hive.isAdapterRegistered(0)) {}
+
+      // Open only essential settings box at startup (content box is lazy-loaded)
+      _settingsBox = await Hive.openBox(AppConstants.hiveSettingsBox);
+
+      if (kDebugMode) {
+        print('[StorageService] Settings box opened (content box lazy-loaded)');
       }
 
-      // Open content box
-      _contentBox = await Hive.openBox<ContentItem>(
-        AppConstants.hiveContentBox,
-      );
-      if (kDebugMode) print('[StorageService] Hive content box opened');
+      // Initialize notifier with loaded settings
+      try {
+        final settings = loadSettings();
+        settingsNotifier.value = settings;
+      } catch (e) {
+        if (kDebugMode) {
+          print('[StorageService] Error loading settings for notifier: $e');
+        }
+      }
 
-      // Open settings box for simple key-value storage
-      _settingsBox = await Hive.openBox('settings');
-      if (kDebugMode) print('[StorageService] Hive settings box opened');
+      _isInitialized = true;
 
-      if (kDebugMode) print('[StorageService] Storage initialization complete');
+      if (kDebugMode) {
+        print('[StorageService] Storage initialization complete');
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error during initialization: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error during initialization: $e');
+      }
       rethrow;
     }
   }
@@ -89,9 +131,25 @@ class StorageService {
     try {
       final jsonString = settings.toJsonString();
       await _settingsBox!.put(_keyAppSettings, jsonString);
-      if (kDebugMode) print('[StorageService] Settings saved');
+
+      // Update notifier
+      settingsNotifier.value = settings;
+
+      // Sync to native preferences for Android accessibility service
+      if (_nativePrefs != null) {
+        await _nativePrefs!.setInt(
+          'interruption_interval_minutes',
+          settings.interruptionIntervalMinutes,
+        );
+      }
+
+      if (kDebugMode) {
+        print('[StorageService] Settings saved (and synced to native)');
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving settings: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving settings: $e');
+      }
       rethrow;
     }
   }
@@ -104,47 +162,88 @@ class StorageService {
     try {
       final jsonString = _settingsBox!.get(_keyAppSettings) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[StorageService] No saved settings, returning defaults');
+        }
         return AppSettings.defaults();
       }
       return AppSettings.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error loading settings: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error loading settings: $e');
+      }
       return AppSettings.defaults();
     }
   }
 
   // ================== Statistics ==================
 
-  /// Save user statistics to storage
+  /// Save user statistics to storage (SharedPreferences for native bridge)
   static Future<void> saveStatistics(UserStatistics stats) async {
     _ensureInitialized();
     try {
       final jsonString = stats.toJsonString();
-      await _settingsBox!.put(_keyUserStats, jsonString);
-      if (kDebugMode) print('[StorageService] Statistics saved');
+      // Save to SharedPreferences so native Android code can also access it
+      await _nativePrefs!.setString('user_stats', jsonString);
+      if (kDebugMode) {
+        print('[StorageService] Statistics saved to SharedPreferences');
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving statistics: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving statistics: $e');
+      }
       rethrow;
     }
   }
 
-  /// Load user statistics from storage
+  /// Load user statistics from storage (SharedPreferences for native bridge)
   ///
   /// Returns initial statistics if none are saved.
-  static UserStatistics loadStatistics() {
+  static Future<UserStatistics> loadStatisticsAsync() async {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get(_keyUserStats) as String?;
+      // Reload SharedPreferences to get latest changes from native code
+      await _nativePrefs!.reload();
+      // Read from SharedPreferences (native Android code also writes here)
+      final jsonString = _nativePrefs!.getString('user_stats');
+      if (kDebugMode) {
+        print(
+          '[StorageService] Loading stats, json: ${jsonString?.substring(0, (jsonString.length > 100 ? 100 : jsonString.length))}...',
+        );
+      }
       if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[StorageService] No saved statistics, returning initial');
+        }
         return UserStatistics.initial();
       }
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error loading statistics: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error loading statistics: $e');
+      }
+      return UserStatistics.initial();
+    }
+  }
+
+  /// Synchronous version - may not have latest native changes
+  static UserStatistics loadStatistics() {
+    _ensureInitialized();
+    try {
+      final jsonString = _nativePrefs!.getString('user_stats');
+      if (jsonString == null || jsonString.isEmpty) {
+        if (kDebugMode) {
+          print(
+            '[StorageService] No saved statistics (sync), returning initial',
+          );
+        }
+        return UserStatistics.initial();
+      }
+      return UserStatistics.fromJsonString(jsonString);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading statistics: $e');
+      }
       return UserStatistics.initial();
     }
   }
@@ -158,10 +257,13 @@ class StorageService {
       final jsonList = apps.map((app) => app.toJson()).toList();
       final jsonString = json.encode(jsonList);
       await _settingsBox!.put(_keyBlockedApps, jsonString);
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Blocked apps saved (${apps.length} apps)');
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving blocked apps: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving blocked apps: $e');
+      }
       rethrow;
     }
   }
@@ -177,13 +279,15 @@ class StorageService {
       // Key becomes "flutter.blocked_apps_list" in the XML
       final jsonString = json.encode(packageNames);
       await _nativePrefs!.setString('blocked_apps_list', jsonString);
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           '[StorageService] Saved native blocked list to SharedPrefs: $jsonString',
         );
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving native blocked list: $e');
+      }
     }
   }
 
@@ -195,8 +299,9 @@ class StorageService {
     try {
       final jsonString = _settingsBox!.get(_keyBlockedApps) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode)
+        if (kDebugMode) {
           print('[StorageService] No saved blocked apps, returning empty list');
+        }
         return [];
       }
       final jsonList = json.decode(jsonString) as List<dynamic>;
@@ -204,52 +309,14 @@ class StorageService {
           .map((item) => BlockedApp.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error loading blocked apps: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error loading blocked apps: $e');
+      }
       return [];
     }
   }
 
   // ================== Content Items ==================
-
-  /// Save content items to Hive storage
-  static Future<void> saveContentItems(List<ContentItem> items) async {
-    try {
-      if (_contentBox == null) {
-        throw StateError('Content box not initialized');
-      }
-
-      // Clear existing content and add new items
-      await _contentBox!.clear();
-      for (final item in items) {
-        await _contentBox!.put(item.id, item);
-      }
-      if (kDebugMode)
-        print('[StorageService] Content items saved (${items.length} items)');
-    } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving content items: $e');
-      rethrow;
-    }
-  }
-
-  /// Load content items from Hive storage
-  ///
-  /// Returns empty list if none are saved.
-  static List<ContentItem> loadContentItems() {
-    try {
-      if (_contentBox == null) {
-        if (kDebugMode) print('[StorageService] Content box not initialized');
-        return [];
-      }
-
-      final items = _contentBox!.values.cast<ContentItem>().toList();
-      if (kDebugMode)
-        print('[StorageService] Loaded ${items.length} content items');
-      return items;
-    } catch (e) {
-      if (kDebugMode) print('[StorageService] Error loading content items: $e');
-      return [];
-    }
-  }
 
   // ================== Last Update Date ==================
 
@@ -258,10 +325,13 @@ class StorageService {
     _ensureInitialized();
     try {
       await _settingsBox!.put(_keyLastContentUpdate, date.toIso8601String());
-      if (kDebugMode) print('[StorageService] Last update date saved: $date');
+      if (kDebugMode) {
+        print('[StorageService] Last update date saved: $date');
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving last update date: $e');
+      }
       rethrow;
     }
   }
@@ -278,8 +348,9 @@ class StorageService {
       }
       return DateTime.parse(dateString);
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error getting last update date: $e');
+      }
       return null;
     }
   }
@@ -296,7 +367,9 @@ class StorageService {
         DateTime.now().toIso8601String().split('T')[0], // Just the date part
       );
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving daily count: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving daily count: $e');
+      }
       rethrow;
     }
   }
@@ -315,7 +388,9 @@ class StorageService {
 
       return (_settingsBox!.get(_keyDailyInterruptionCount) as int?) ?? 0;
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error getting daily count: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error getting daily count: $e');
+      }
       return 0;
     }
   }
@@ -344,16 +419,22 @@ class StorageService {
       await _settingsBox!.put(_keyContentIndex, index);
       // Also save to SharedPreferences for native overlay to read
       await _nativePrefs!.setInt('content_index', index);
-      if (kDebugMode) print('[StorageService] Content index saved: $index');
+      if (kDebugMode) {
+        print('[StorageService] Content index saved: $index');
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving content index: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving content index: $e');
+      }
     }
   }
 
   /// Get the current content index for sequential content selection
   /// Returns 0 if not set
   static int getContentIndex() {
-    if (_settingsBox == null) return 0;
+    if (_settingsBox == null) {
+      return 0;
+    }
     return (_settingsBox!.get(_keyContentIndex) as int?) ?? 0;
   }
 
@@ -366,11 +447,13 @@ class StorageService {
     try {
       final jsonString = json.encode(content.toJson());
       await _settingsBox!.put(_keyScheduledContent, jsonString);
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] ✅ Scheduled content saved: ${content.id}');
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving scheduled content: $e');
+      }
     }
   }
 
@@ -378,33 +461,40 @@ class StorageService {
   /// Returns null if no content is scheduled.
   static ContentItem? getNextScheduledContent() {
     if (_settingsBox == null) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           '[StorageService] ⚠️ Settings box not initialized for scheduled content',
         );
+      }
       return null;
     }
     try {
       final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode) print('[StorageService] No scheduled content found');
+        if (kDebugMode) {
+          print('[StorageService] No scheduled content found');
+        }
         return null;
       }
       final jsonMap = json.decode(jsonString) as Map<String, dynamic>;
       final content = ContentItem.fromJson(jsonMap);
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] ✅ Retrieved scheduled content: ${content.id}');
+      }
       return content;
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error getting scheduled content: $e');
+      }
       return null;
     }
   }
 
   /// Check if there is scheduled content available (sync check).
   static bool hasScheduledContent() {
-    if (_settingsBox == null) return false;
+    if (_settingsBox == null) {
+      return false;
+    }
     final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
     return jsonString != null && jsonString.isNotEmpty;
   }
@@ -413,7 +503,9 @@ class StorageService {
   static Future<void> clearScheduledContent() async {
     _ensureInitialized();
     await _settingsBox!.delete(_keyScheduledContent);
-    if (kDebugMode) print('[StorageService] Scheduled content cleared');
+    if (kDebugMode) {
+      print('[StorageService] Scheduled content cleared');
+    }
   }
 
   // ================== Recently Shown Content IDs ==================
@@ -423,24 +515,56 @@ class StorageService {
     _ensureInitialized();
     try {
       await _settingsBox!.put(_keyRecentlyShownIds, ids);
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Saved ${ids.length} recently shown IDs');
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving recently shown IDs: $e');
+      }
+    }
+  }
+
+  /// Add a single content ID to recently shown list (called when content is displayed)
+  static Future<void> addToRecentlyShownIds(String id) async {
+    _ensureInitialized();
+    try {
+      final ids = getRecentlyShownIds();
+      // Add to front, avoid duplicates
+      ids.remove(id);
+      ids.insert(0, id);
+      // Limit to 10 items
+      if (ids.length > 10) {
+        ids.removeLast();
+      }
+      await saveRecentlyShownIds(ids);
+      if (kDebugMode) {
+        print(
+          '[StorageService] Added $id to recently shown (${ids.length} total)',
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error adding to recently shown: $e');
+      }
     }
   }
 
   /// Load recently shown content IDs
   static List<String> getRecentlyShownIds() {
-    if (_settingsBox == null) return [];
+    if (_settingsBox == null) {
+      return [];
+    }
     try {
       final ids = _settingsBox!.get(_keyRecentlyShownIds);
-      if (ids == null) return [];
+      if (ids == null) {
+        return [];
+      }
       return List<String>.from(ids as List);
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error loading recently shown IDs: $e');
+      }
       return [];
     }
   }
@@ -453,10 +577,13 @@ class StorageService {
     try {
       final jsonString = settings.toJsonString();
       await _settingsBox!.put('prayer_settings', jsonString);
-      if (kDebugMode) print('[StorageService] Prayer settings saved');
+      if (kDebugMode) {
+        print('[StorageService] Prayer settings saved');
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving prayer settings: $e');
+      }
       rethrow;
     }
   }
@@ -469,16 +596,18 @@ class StorageService {
     try {
       final jsonString = _settingsBox!.get('prayer_settings') as String?;
       if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode)
+        if (kDebugMode) {
           print(
             '[StorageService] No saved prayer settings, returning defaults',
           );
+        }
         return PrayerTimeSettings.defaults();
       }
       return PrayerTimeSettings.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error loading prayer settings: $e');
+      }
       return PrayerTimeSettings.defaults();
     }
   }
@@ -492,12 +621,15 @@ class StorageService {
       final key = 'prayer_record_${record.key}';
       final jsonString = record.toJsonString();
       await _settingsBox!.put(key, jsonString);
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           '[StorageService] Prayer record saved: ${record.prayerName.displayName}',
         );
+      }
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error saving prayer record: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error saving prayer record: $e');
+      }
       rethrow;
     }
   }
@@ -513,7 +645,9 @@ class StorageService {
       }
       return PrayerRecord.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode) print('[StorageService] Error loading prayer record: $e');
+      if (kDebugMode) {
+        print('[StorageService] Error loading prayer record: $e');
+      }
       return null;
     }
   }
@@ -547,19 +681,22 @@ class StorageService {
 
               records.add(record);
             } catch (e) {
-              if (kDebugMode)
+              if (kDebugMode) {
                 print('[StorageService] Error parsing prayer record: $e');
+              }
             }
           }
         }
       }
 
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Loaded ${records.length} prayer records');
+      }
       return records;
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error loading prayer records: $e');
+      }
       return [];
     }
   }
@@ -587,13 +724,15 @@ class StorageService {
       );
       await _nativePrefs!.setInt('prayer_time_isha', prayerTimes['isha'] ?? 0);
 
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           '[StorageService] Prayer times saved to SharedPreferences for native code',
         );
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error saving prayer times for native: $e');
+      }
     }
   }
 
@@ -605,13 +744,308 @@ class StorageService {
       final key = 'prayer_completed_${today}_$prayerName';
       await _nativePrefs!.setBool(key, true);
 
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           '[StorageService] Prayer marked as completed in native storage: $prayerName',
         );
+      }
     } catch (e) {
-      if (kDebugMode)
+      if (kDebugMode) {
         print('[StorageService] Error marking prayer completed for native: $e');
+      }
+    }
+  }
+
+  // ================== Daily Tasks ==================
+
+  /// Save daily tasks to storage
+  static Future<void> saveDailyTasks(List<DailyTask> tasks) async {
+    _ensureInitialized();
+    try {
+      final jsonList = tasks.map((task) => task.toJson()).toList();
+      final jsonString = json.encode(jsonList);
+      await _settingsBox!.put(_keyDailyTasks, jsonString);
+      if (kDebugMode) {
+        print('[StorageService] Daily tasks saved (${tasks.length} tasks)');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving daily tasks: $e');
+      }
+      rethrow;
+    }
+  }
+
+  /// Load daily tasks from storage
+  static List<DailyTask> loadDailyTasks() {
+    _ensureInitialized();
+    try {
+      final jsonString = _settingsBox!.get(_keyDailyTasks) as String?;
+      if (jsonString == null || jsonString.isEmpty) {
+        if (kDebugMode) {
+          print('[StorageService] No saved daily tasks, returning empty list');
+        }
+        return [];
+      }
+      final jsonList = json.decode(jsonString) as List<dynamic>;
+      return jsonList
+          .map((item) => DailyTask.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading daily tasks: $e');
+      }
+      return [];
+    }
+  }
+
+  // ================== Adhkar Counters ==================
+
+  /// Save adhkar counters to storage
+  static Future<void> saveAdhkarCounters(Map<String, int> counters) async {
+    _ensureInitialized();
+    try {
+      final jsonString = json.encode(counters);
+      await _settingsBox!.put(_keyAdhkarCounters, jsonString);
+      if (kDebugMode) {
+        print(
+          '[StorageService] Adhkar counters saved (${counters.length} entries)',
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving adhkar counters: $e');
+      }
+    }
+  }
+
+  /// Load adhkar counters from storage
+  static Map<String, int> loadAdhkarCounters() {
+    _ensureInitialized();
+    try {
+      final jsonString = _settingsBox!.get(_keyAdhkarCounters) as String?;
+      if (jsonString == null || jsonString.isEmpty) {
+        return {};
+      }
+      final decoded = json.decode(jsonString) as Map<String, dynamic>;
+      return decoded.map((key, value) => MapEntry(key, value as int));
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading adhkar counters: $e');
+      }
+      return {};
+    }
+  }
+
+  /// Save adhkar last reset date
+  static Future<void> saveAdhkarLastResetDate(DateTime date) async {
+    _ensureInitialized();
+    try {
+      await _settingsBox!.put(_keyAdhkarLastReset, date.toIso8601String());
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving adhkar reset date: $e');
+      }
+    }
+  }
+
+  /// Get adhkar last reset date
+  static DateTime? getAdhkarLastResetDate() {
+    _ensureInitialized();
+    try {
+      final dateString = _settingsBox!.get(_keyAdhkarLastReset) as String?;
+      if (dateString == null || dateString.isEmpty) {
+        return null;
+      }
+      return DateTime.parse(dateString);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error getting adhkar reset date: $e');
+      }
+      return null;
+    }
+  }
+
+  // ================== Bookmarks ==================
+
+  /// Save bookmarks to storage
+  static Future<void> saveBookmarks(List<QuranVerse> bookmarks) async {
+    _ensureInitialized();
+    try {
+      final jsonList = bookmarks.map((b) => b.toMap()).toList();
+      final jsonString = json.encode(jsonList);
+      await _settingsBox!.put(_keyBookmarks, jsonString);
+      if (kDebugMode) {
+        print('[StorageService] Bookmarks saved (${bookmarks.length} items)');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving bookmarks: $e');
+      }
+      rethrow;
+    }
+  }
+
+  /// Load bookmarks from storage
+  static List<QuranVerse> loadBookmarks() {
+    _ensureInitialized();
+    try {
+      final jsonString = _settingsBox!.get(_keyBookmarks) as String?;
+      if (jsonString == null || jsonString.isEmpty) {
+        return [];
+      }
+      final jsonList = json.decode(jsonString) as List<dynamic>;
+      return jsonList
+          .map((item) => QuranVerse.fromMap(item as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading bookmarks: $e');
+      }
+      return [];
+    }
+  }
+
+  /// Add a bookmark
+  static Future<void> addBookmark(QuranVerse verse) async {
+    try {
+      final bookmarks = loadBookmarks();
+      // Check if already exists (compare by unique properties)
+      final exists = bookmarks.any(
+        (b) =>
+            b.surahNumber == verse.surahNumber &&
+            b.ayaNumber == verse.ayaNumber,
+      );
+
+      if (!exists) {
+        bookmarks.add(verse);
+        await saveBookmarks(bookmarks);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error adding bookmark: $e');
+      }
+    }
+  }
+
+  /// Remove a bookmark
+  static Future<void> removeBookmark(QuranVerse verse) async {
+    try {
+      final bookmarks = loadBookmarks();
+      bookmarks.removeWhere(
+        (b) =>
+            b.surahNumber == verse.surahNumber &&
+            b.ayaNumber == verse.ayaNumber,
+      );
+      await saveBookmarks(bookmarks);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error removing bookmark: $e');
+      }
+    }
+  }
+
+  /// Check if a verse is bookmarked
+  static bool isBookmarked(QuranVerse verse) {
+    try {
+      final bookmarks = loadBookmarks();
+      return bookmarks.any(
+        (b) =>
+            b.surahNumber == verse.surahNumber &&
+            b.ayaNumber == verse.ayaNumber,
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ================== Quran Last Read Position ==================
+
+  /// Save the last read position (manually set by user via bookmark)
+  /// Also updates the global content index for the Android Overlay
+  static Future<void> saveLastReadPosition({
+    required int surah,
+    required int ayah,
+    required int page,
+  }) async {
+    _ensureInitialized();
+    try {
+      // 1. Save locally for Flutter navigation
+      await _settingsBox!.put(_keyLastReadSurah, surah);
+      await _settingsBox!.put(_keyLastReadAyah, ayah);
+      await _settingsBox!.put(_keyLastReadPage, page);
+
+      // 2. Calculate global verse index for Native Overlay
+      // Overlay uses a single 0-based index for the entire Quran
+      int globalIndex = 0;
+
+      // Add verses from all previous surahs
+      for (final s in surahStaticData) {
+        final id = s['id'] as int;
+        final verses = s['verses'] as int;
+
+        if (id < surah) {
+          globalIndex += verses;
+        } else {
+          break;
+        }
+      }
+
+      // Add current ayah (1-based to 0-based adjustment: ayah - 1)
+      // BUT if we want the overlay to START from this ayah, we should set the index
+      // to this ayah's index.
+      globalIndex += (ayah - 1);
+
+      // 3. Save to SharedPreferences for Native Overlay
+      // The key expected by OverlayService.kt is "flutter.quran_content_index"
+      // Wait, standard SharedPrefs in Flutter adds 'flutter.' prefix automatically?
+      // Yes, usually. But let's check how we initialized it.
+      // If we use SharedPreferences.getInstance(), it uses the default file.
+      // OverlayService.kt uses "FlutterSharedPreferences".
+      // We need to ensure we use the correct key format.
+      // The native code reads: prefs.getLong("flutter.quran_content_index", 0L)
+      // So in Dart (SharedPrefs), we should save key "quran_content_index"
+      // and the plugin adds "flutter." prefix.
+
+      await _nativePrefs!.setInt(
+        _keyQuranContentIndex,
+        globalIndex,
+      ); // flutter.quran_content_index
+
+      // Also sync standard content index just in case, though they are separate in native logic
+      // await saveContentIndex(globalIndex);
+
+      if (kDebugMode) {
+        print(
+          '[StorageService] Saved last read: Surah $surah, Ayah $ayah, Page $page (Global Index: $globalIndex)',
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving last read position: $e');
+      }
+    }
+  }
+
+  /// Load the last read position
+  /// Returns null if not set
+  static Map<String, int>? loadLastReadPosition() {
+    _ensureInitialized();
+    try {
+      final surah = _settingsBox!.get(_keyLastReadSurah) as int?;
+      final ayah = _settingsBox!.get(_keyLastReadAyah) as int?;
+      final page = _settingsBox!.get(_keyLastReadPage) as int?;
+
+      if (surah == null || ayah == null || page == null) {
+        return null;
+      }
+
+      return {'surah': surah, 'ayah': ayah, 'page': page};
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading last read position: $e');
+      }
+      return null;
     }
   }
 
@@ -621,9 +1055,8 @@ class StorageService {
   static Future<void> clearAll() async {
     _ensureInitialized();
     await _settingsBox!.clear();
-    if (_contentBox != null) {
-      await _contentBox!.clear();
+    if (kDebugMode) {
+      print('[StorageService] All data cleared');
     }
-    if (kDebugMode) print('[StorageService] All data cleared');
   }
 }

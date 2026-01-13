@@ -27,7 +27,6 @@ void main() {
       expect(item.category, 'morning_motivation');
       expect(item.arabic, 'Test Arabic Text');
       expect(item.transliteration, 'Test Transliteration');
-      expect(item.english, 'Test English Translation');
       expect(item.reference, 'Test 1:1');
       expect(item.source, 'Test Source');
       expect(item.length, 'short');
@@ -40,7 +39,6 @@ void main() {
         type: 'quran',
         category: 'morning_motivation',
         arabic: 'Arabic',
-        english: 'English',
         reference: 'Ref 1:1',
         length: 'short',
         tone: 'encouraging',
@@ -52,7 +50,6 @@ void main() {
       expect(json['type'], 'quran');
       expect(json['category'], 'morning_motivation');
       expect(json['arabic'], 'Arabic');
-      expect(json['english'], 'English');
       expect(json['reference'], 'Ref 1:1');
     });
 
@@ -61,7 +58,6 @@ void main() {
         id: 'test_3',
         type: 'quran',
         category: 'night_peace',
-        english: 'Test quote',
         reference: 'Quran 1:1',
         length: 'short',
         tone: 'reflective',
@@ -79,7 +75,6 @@ void main() {
         category: 'afternoon_perseverance',
         arabic: 'Arabic text',
         transliteration: 'Transliteration',
-        english: 'English translation',
         reference: 'Quran 2:255',
         source: 'Quran',
         length: 'medium',
@@ -98,7 +93,6 @@ void main() {
         id: 'q1',
         type: 'quran',
         category: 'morning',
-        english: 'Test',
         reference: 'Al-Baqarah 2:255',
         length: 'short',
         tone: 'peaceful',
@@ -108,7 +102,6 @@ void main() {
         id: 's1',
         type: 'supplication',
         category: 'morning',
-        english: 'Test',
         reference: 'Hisnul Muslim',
         length: 'short',
         tone: 'peaceful',
