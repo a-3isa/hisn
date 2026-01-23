@@ -189,66 +189,94 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
   @override
   Widget build(BuildContext context) {
     // Premium Glassmorphism UI
-    return Scaffold(
-      backgroundColor: Colors.transparent, // Important for overlay
-      body: Stack(
-        children: [
-          // 1. Background Blur & Dim (Dynamic depending on "friendliness")
-          // Use a dark gradient background that looks premium
-          Positioned.fill(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0F2027), // Deep dark blue/green
-                    Color(0xFF203A43),
-                    Color(0xFF2C5364),
-                  ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            Brightness.dark, // Dark icons for light background
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent, // Important for overlay
+        body: Stack(
+          children: [
+            // 1. Background Blur & Dim (Dynamic depending on "friendliness")
+            // Use a dark gradient background that looks premium
+            Positioned.fill(
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFFFFFFF), // Pure White
+                      Color(0xFFF0F9FF), // Very Light Alice Blue (Fresh)
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
-          // 2. Ambient background orbs
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppConstants.primaryGreen.withValues(alpha: 0.15),
-              ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(color: Colors.transparent),
+            // 2. Ambient background orbs
+            Positioned(
+              top: -100,
+              right: -100,
+              child: Container(
+                width: 300,
+                height: 300,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(
+                    0xFFFFF3E0, // Very soft cream/orange
+                  ).withValues(alpha: 0.4),
+                ),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                  child: Container(color: Colors.transparent),
+                ),
               ),
             ),
-          ),
 
-          // 3. Main Content Card
-          Center(
-            child: _isLoading
-                ? const CircularProgressIndicator(
-                    color: AppConstants.secondaryGold,
-                  )
-                : AnimatedBuilder(
-                    animation: _animationController,
-                    builder: (context, child) {
-                      return Opacity(
-                        opacity: _fadeAnimation.value,
-                        child: Transform.scale(
-                          scale: _scaleAnimation.value,
-                          child: _buildContentCard(),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+            // 2b. Secondary Ambient Orb (Bottom Left)
+            Positioned(
+              bottom: -50,
+              left: -50,
+              child: Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(
+                    0xFFE1F5FE,
+                  ).withValues(alpha: 0.3), // Very light blue
+                ),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
+                  child: Container(color: Colors.transparent),
+                ),
+              ),
+            ),
+
+            // 3. Main Content Card
+            Center(
+              child: _isLoading
+                  ? const CircularProgressIndicator()
+                  : AnimatedBuilder(
+                      animation: _animationController,
+                      builder: (context, child) {
+                        return Opacity(
+                          opacity: _fadeAnimation.value,
+                          child: Transform.scale(
+                            scale: _scaleAnimation.value,
+                            child: _buildContentCard(),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -258,17 +286,19 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
       margin: const EdgeInsets.symmetric(horizontal: 24),
       padding: const EdgeInsets.all(32),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: Colors.white.withValues(alpha: 0.65), // Glassy White
         borderRadius: BorderRadius.circular(32),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.1),
-          width: 1,
+          color: Colors.white.withValues(alpha: 0.8),
+          width: 2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
+            color: const Color(
+              0xFFE1F5FE,
+            ).withValues(alpha: 0.2), // Very subtle shadow
             blurRadius: 40,
-            spreadRadius: 10,
+            spreadRadius: 5,
           ),
         ],
       ),
@@ -283,14 +313,21 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                  color: Colors.white,
                   shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
                 child: Icon(
                   _content?.type == 'quran'
                       ? Icons.menu_book_rounded
                       : Icons.spa_rounded,
-                  color: AppConstants.secondaryGold,
+                  color: AppConstants.primaryGreen,
                   size: 32,
                 ),
               ),
@@ -300,8 +337,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
               Text(
                 _content?.arabic ?? '',
                 style: AppThemes.arabicMedium.copyWith(
-                  fontSize: 24,
-                  color: Colors.white,
+                  fontSize: 26,
+                  color: const Color(0xFF2D3142), // Dark Blue-Grey
                   height: 1.6,
                 ),
                 textAlign: TextAlign.center,
@@ -314,8 +351,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                   _content!.transliteration!,
                   style: TextStyle(
                     fontFamily: 'Inter',
-                    fontSize: 14,
-                    color: Colors.white.withValues(alpha: 0.7),
+                    fontSize: 15,
+                    color: const Color(0xFF4F5D75), // Soft Grey
                     fontStyle: FontStyle.italic,
                   ),
                   textAlign: TextAlign.center,
@@ -331,15 +368,15 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.2),
+                  color: AppConstants.primaryGreen.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   _content?.reference ?? '',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
-                    color: AppConstants.secondaryGold,
+                    color: AppConstants.primaryGreen.withValues(alpha: 0.8),
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -356,14 +393,14 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                     icon: const Icon(
                       Icons.open_in_new_rounded,
                       size: 18,
-                      color: AppConstants.secondaryGold,
+                      color: AppConstants.primaryGreen,
                     ),
                     label: Text(
                       LocaleHelper.isArabic ? 'الذهاب للمصدر' : 'Go to Source',
                       style: TextStyle(
                         fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: 14,
-                        color: AppConstants.secondaryGold,
+                        color: AppConstants.primaryGreen,
                       ),
                     ),
                     style: TextButton.styleFrom(
@@ -371,14 +408,14 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                         horizontal: 16,
                         vertical: 12,
                       ),
-                      backgroundColor: AppConstants.secondaryGold.withValues(
-                        alpha: 0.1,
+                      backgroundColor: AppConstants.primaryGreen.withValues(
+                        alpha: 0.08,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: BorderSide(
-                          color: AppConstants.secondaryGold.withValues(
-                            alpha: 0.3,
+                          color: AppConstants.primaryGreen.withValues(
+                            alpha: 0.2,
                           ),
                         ),
                       ),
@@ -394,7 +431,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                 child: ElevatedButton(
                   onPressed: _handleContinue,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants.primaryGreen,
+                    backgroundColor: AppConstants
+                        .primaryGreen, // Keep primary green for action
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     elevation: 0,

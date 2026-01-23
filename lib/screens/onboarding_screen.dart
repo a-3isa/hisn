@@ -1,7 +1,6 @@
 // lib/screens/onboarding_screen.dart
 // Premium 4-screen onboarding flow for first-time users
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -372,7 +371,37 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               const SizedBox(height: 24),
               Transform.translate(
                 offset: Offset(textOffset * 0.5, 0),
-                child: _buildPermissionButtons(l10n),
+                child: RepaintBoundary(
+                  child: PermissionButtons(
+                    l10n: l10n,
+                    overlayGranted: _overlayGranted,
+                    usageGranted: _usageGranted,
+                    notificationGranted: _notificationGranted,
+                    locationGranted: _locationGranted,
+                    onOverlayTap: () async {
+                      await AppMonitorService().requestOverlayPermission();
+                      // Note: Can't easily check overlay permission status
+                    },
+                    onUsageTap: () => _requestUsageStatsPermission(),
+                    onNotificationTap: () async {
+                      final status = await Permission.notification.request();
+                      if (mounted) {
+                        setState(() => _notificationGranted = status.isGranted);
+                      }
+                    },
+                    onLocationTap: () async {
+                      final status = await Permission.location.request();
+                      if (mounted) {
+                        setState(() => _locationGranted = status.isGranted);
+                      }
+
+                      // Perform location fetch and sync in background to avoid blocking UI
+                      if (status.isGranted) {
+                        _syncLocationInBackground();
+                      }
+                    },
+                  ),
+                ),
               ),
             ],
           ],
@@ -459,203 +488,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
-  Widget _buildPermissionButtons(AppLocalizations l10n) {
-    return Column(
-      children: [
-        _buildGlassPermissionButton(
-          icon: Icons.layers_rounded,
-          label: l10n.permissionOverlay,
-          subtitle: l10n.permissionOverlaySubtitle,
-          isGranted: _overlayGranted,
-          onTap: () async {
-            await AppMonitorService().requestOverlayPermission();
-            // Note: Can't easily check overlay permission status
-          },
-        ),
-        const SizedBox(height: 10),
-        _buildGlassPermissionButton(
-          icon: Icons.bar_chart_rounded,
-          label: l10n.permissionUsage,
-          subtitle: l10n.permissionUsageSubtitle,
-          isGranted: _usageGranted,
-          onTap: () => _requestUsageStatsPermission(),
-        ),
-        const SizedBox(height: 10),
-        _buildGlassPermissionButton(
-          icon: Icons.notifications_active_rounded,
-          label: l10n.permissionNotification,
-          subtitle: l10n.permissionNotificationSubtitle,
-          isGranted: _notificationGranted,
-          onTap: () async {
-            final status = await Permission.notification.request();
-            if (mounted) {
-              setState(() => _notificationGranted = status.isGranted);
-            }
-          },
-        ),
-        const SizedBox(height: 10),
-        _buildGlassPermissionButton(
-          icon: Icons.location_on_rounded,
-          label: l10n.permissionLocation,
-          subtitle: l10n.permissionLocationSubtitle,
-          isGranted: _locationGranted,
-          onTap: () async {
-            final status = await Permission.location.request();
-            if (mounted) {
-              setState(() => _locationGranted = status.isGranted);
-            }
-
-            if (status.isGranted) {
-              try {
-                final location = await PrayerServiceHelper.getCurrentLocation();
-                if (location != null) {
-                  final settings = PrayerTimeSettings(
-                    latitude: location['latitude']!,
-                    longitude: location['longitude']!,
-                    enabled: true,
-                  );
-                  await StorageService.savePrayerSettings(settings);
-                  final prayerService = PrayerService();
-                  await prayerService.syncPrayerTimesToNative();
-                }
-              } catch (e) {
-                print('Error fetching location: $e');
-              }
-            }
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGlassPermissionButton({
-    required IconData icon,
-    required String label,
-    String? subtitle,
-    required bool isGranted,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isGranted
-                      ? [
-                          AppConstants.primaryGreen.withValues(alpha: 0.2),
-                          AppConstants.primaryGreen.withValues(alpha: 0.1),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: 0.1),
-                          Colors.white.withValues(alpha: 0.05),
-                        ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isGranted
-                      ? AppConstants.primaryGreen.withValues(alpha: 0.5)
-                      : Colors.white.withValues(alpha: 0.15),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  // Icon with animated background
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isGranted
-                          ? AppConstants.primaryGreen.withValues(alpha: 0.2)
-                          : AppConstants.primaryGreen.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      icon,
-                      color: isGranted
-                          ? AppConstants.primaryGreen
-                          : AppConstants.primaryGreen.withValues(alpha: 0.8),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: isGranted
-                                ? AppConstants.textPrimary
-                                : AppConstants.textPrimary.withValues(
-                                    alpha: 0.9,
-                                  ),
-                          ),
-                        ),
-                        if (subtitle != null)
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 12,
-                              color: AppConstants.textSecondary.withValues(
-                                alpha: 0.8,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  // Status indicator
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    child: isGranted
-                        ? Container(
-                            key: const ValueKey('granted'),
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: AppConstants.success,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.check,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            key: const ValueKey('pending'),
-                            Icons.arrow_forward_ios,
-                            color: AppConstants.textSecondary.withValues(
-                              alpha: 0.6,
-                            ),
-                            size: 14,
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _requestUsageStatsPermission() async {
     const channel = MethodChannel('com.hesn.app/monitor');
     try {
@@ -663,6 +495,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     } catch (e) {
       print('Error requesting usage stats permission: $e');
     }
+  }
+
+  /// Sync location settings in background without blocking UI
+  void _syncLocationInBackground() {
+    Future.microtask(() async {
+      try {
+        final location = await PrayerServiceHelper.getCurrentLocation();
+        if (location != null) {
+          final settings = PrayerTimeSettings(
+            latitude: location['latitude']!,
+            longitude: location['longitude']!,
+            enabled: true,
+          );
+          await StorageService.savePrayerSettings(settings);
+          final prayerService = PrayerService();
+          await prayerService.syncPrayerTimesToNative();
+        }
+      } catch (e) {
+        print('Error fetching location in background: $e');
+      }
+    });
   }
 
   Widget _buildPageIndicators(int pageCount) {
@@ -679,7 +532,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       animation: _glowAnimation,
       builder: (context, child) {
         return AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 100),
           curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 5),
           width: isActive ? 32 : 10,
@@ -833,4 +686,196 @@ class _OnboardingPageData {
     required this.gradientColors,
     this.isPermissionPage = false,
   });
+}
+
+class PermissionButtons extends StatelessWidget {
+  final AppLocalizations l10n;
+  final bool overlayGranted;
+  final bool usageGranted;
+  final bool notificationGranted;
+  final bool locationGranted;
+  final VoidCallback onOverlayTap;
+  final VoidCallback onUsageTap;
+  final VoidCallback onNotificationTap;
+  final VoidCallback onLocationTap;
+
+  const PermissionButtons({
+    super.key,
+    required this.l10n,
+    required this.overlayGranted,
+    required this.usageGranted,
+    required this.notificationGranted,
+    required this.locationGranted,
+    required this.onOverlayTap,
+    required this.onUsageTap,
+    required this.onNotificationTap,
+    required this.onLocationTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _buildGlassPermissionButton(
+          icon: Icons.layers_rounded,
+          label: l10n.permissionOverlay,
+          subtitle: l10n.permissionOverlaySubtitle,
+          isGranted: overlayGranted,
+          onTap: onOverlayTap,
+        ),
+        const SizedBox(height: 10),
+        _buildGlassPermissionButton(
+          icon: Icons.bar_chart_rounded,
+          label: l10n.permissionUsage,
+          subtitle: l10n.permissionUsageSubtitle,
+          isGranted: usageGranted,
+          onTap: onUsageTap,
+        ),
+        const SizedBox(height: 10),
+        _buildGlassPermissionButton(
+          icon: Icons.notifications_active_rounded,
+          label: l10n.permissionNotification,
+          subtitle: l10n.permissionNotificationSubtitle,
+          isGranted: notificationGranted,
+          onTap: onNotificationTap,
+        ),
+        const SizedBox(height: 10),
+        _buildGlassPermissionButton(
+          icon: Icons.location_on_rounded,
+          label: l10n.permissionLocation,
+          subtitle: l10n.permissionLocationSubtitle,
+          isGranted: locationGranted,
+          onTap: onLocationTap,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGlassPermissionButton({
+    required IconData icon,
+    required String label,
+    String? subtitle,
+    required bool isGranted,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 100),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isGranted
+                      ? [
+                          AppConstants.primaryGreen.withValues(alpha: 0.2),
+                          AppConstants.primaryGreen.withValues(alpha: 0.1),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.1),
+                          Colors.white.withValues(alpha: 0.05),
+                        ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isGranted
+                      ? AppConstants.primaryGreen.withValues(alpha: 0.5)
+                      : Colors.white.withValues(alpha: 0.15),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  // Icon with animated background
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 100),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isGranted
+                          ? AppConstants.primaryGreen.withValues(alpha: 0.2)
+                          : AppConstants.primaryGreen.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: isGranted
+                          ? AppConstants.primaryGreen
+                          : AppConstants.primaryGreen.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isGranted
+                                ? AppConstants.textPrimary
+                                : AppConstants.textPrimary.withValues(
+                                    alpha: 0.9,
+                                  ),
+                          ),
+                        ),
+                        if (subtitle != null)
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12,
+                              color: AppConstants.textSecondary.withValues(
+                                alpha: 0.8,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  // Status indicator
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 100),
+                    child: isGranted
+                        ? Container(
+                            key: const ValueKey('granted'),
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppConstants.success,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.check,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            key: const ValueKey('pending'),
+                            Icons.arrow_forward_ios,
+                            color: AppConstants.textSecondary.withValues(
+                              alpha: 0.6,
+                            ),
+                            size: 14,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

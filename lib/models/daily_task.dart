@@ -65,6 +65,14 @@ class DailyTask extends HiveObject {
   @HiveField(11)
   final int sortOrder;
 
+  /// Scheduled date for the task (null = recurring daily)
+  @HiveField(12)
+  final DateTime? scheduledDate;
+
+  /// Whether this is a custom user-created task
+  @HiveField(13)
+  final bool isCustom;
+
   /// Creates a new DailyTask
   DailyTask({
     required this.id,
@@ -79,6 +87,8 @@ class DailyTask extends HiveObject {
     this.lastCompletedDate,
     this.iconName,
     this.sortOrder = 0,
+    this.scheduledDate,
+    this.isCustom = false,
   });
 
   /// Check if task is completed
@@ -141,6 +151,8 @@ class DailyTask extends HiveObject {
 
   /// Check if task should reset based on frequency
   bool shouldReset() {
+    // Custom tasks with scheduled dates don't reset automatically
+    if (isCustom && scheduledDate != null) return false;
     if (lastCompletedDate == null) return false;
 
     final now = DateTime.now();
@@ -161,6 +173,15 @@ class DailyTask extends HiveObject {
     }
   }
 
+  /// Check if this task is for a specific date
+  bool isForDate(DateTime date) {
+    if (scheduledDate == null)
+      return true; // Recurring task applies to all dates
+    return scheduledDate!.year == date.year &&
+        scheduledDate!.month == date.month &&
+        scheduledDate!.day == date.day;
+  }
+
   /// Create from JSON
   factory DailyTask.fromJson(Map<String, dynamic> json) {
     return DailyTask(
@@ -178,6 +199,10 @@ class DailyTask extends HiveObject {
           : null,
       iconName: json['iconName'] as String?,
       sortOrder: json['sortOrder'] as int? ?? 0,
+      scheduledDate: json['scheduledDate'] != null
+          ? DateTime.parse(json['scheduledDate'] as String)
+          : null,
+      isCustom: json['isCustom'] as bool? ?? false,
     );
   }
 
@@ -196,6 +221,8 @@ class DailyTask extends HiveObject {
       'lastCompletedDate': lastCompletedDate?.toIso8601String(),
       'iconName': iconName,
       'sortOrder': sortOrder,
+      'scheduledDate': scheduledDate?.toIso8601String(),
+      'isCustom': isCustom,
     };
   }
 
@@ -213,6 +240,8 @@ class DailyTask extends HiveObject {
     DateTime? lastCompletedDate,
     String? iconName,
     int? sortOrder,
+    DateTime? scheduledDate,
+    bool? isCustom,
   }) {
     return DailyTask(
       id: id ?? this.id,
@@ -227,6 +256,8 @@ class DailyTask extends HiveObject {
       lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
       iconName: iconName ?? this.iconName,
       sortOrder: sortOrder ?? this.sortOrder,
+      scheduledDate: scheduledDate ?? this.scheduledDate,
+      isCustom: isCustom ?? this.isCustom,
     );
   }
 

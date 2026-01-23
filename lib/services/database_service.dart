@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
@@ -76,6 +78,18 @@ class DatabaseService {
   Database? _quranDatabase;
   Database? _hisnDatabase;
 
+  // Initialization state tracking with Completer for proper async synchronization
+  bool _isInitialized = false;
+  Completer<void>? _initCompleter;
+  Object? _initError;
+
+  /// Check if the database service has been fully initialized
+  bool get isInitialized => _isInitialized;
+
+  /// Check if initialization is in progress
+  bool get isInitializing =>
+      _initCompleter != null && !_initCompleter!.isCompleted;
+
   // Flag to track if page column exists (checked once during init)
   bool? _hasPageColumn;
 
@@ -84,6 +98,9 @@ class DatabaseService {
   final LruCache<int, List<QuranVerse>> _versesPageCache = LruCache(50);
   final LruCache<int, List<ContentItem>> _versesSurahCache = LruCache(20);
   final LruCache<int, List<AdhkarItem>> _adhkarCategoryCache = LruCache(20);
+
+  // Static cache for Surah list (never changes, so cache permanently)
+  static List<SurahInfo>? _cachedSurahs;
 
   Future<Database> get quranDatabase async {
     if (_quranDatabase != null) return _quranDatabase!;
@@ -97,17 +114,82 @@ class DatabaseService {
     return _hisnDatabase!;
   }
 
+  /// Wait for initialization to complete (for screens to use)
+  /// Returns immediately if already initialized
+  /// Throws if initialization failed
+  Future<void> waitForInitialization() async {
+    if (_isInitialized) return;
+
+    // If initialization hasn't started yet, start it
+    if (_initCompleter == null) {
+      await initialize();
+      return;
+    }
+
+    // Wait for ongoing initialization
+    await _initCompleter!.future;
+
+    // Check if initialization failed
+    if (_initError != null) {
+      throw _initError!;
+    }
+  }
+
   /// Ensure both databases are initialized and copied from assets if needed
+  /// Uses parallel initialization for faster startup
   Future<void> initialize() async {
-    await quranDatabase;
-    await hisnDatabase;
+    if (_isInitialized) {
+      if (kDebugMode) {
+        print('[DatabaseService] Already initialized');
+      }
+      return;
+    }
 
-    // Check if page column exists (one-time check)
-    await _checkPageColumn();
+    // If initialization is already in progress, wait for it
+    if (_initCompleter != null && !_initCompleter!.isCompleted) {
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] Initialization already in progress, waiting...',
+        );
+      }
+      await _initCompleter!.future;
+      return;
+    }
 
-    // Defer index verification to avoid blocking startup (debug only)
-    if (kDebugMode) {
-      Future.delayed(const Duration(seconds: 1), () => _verifyIndexes());
+    // Start new initialization
+    _initCompleter = Completer<void>();
+    _initError = null;
+
+    try {
+      if (kDebugMode) {
+        print('[DatabaseService] Starting initialization...');
+      }
+
+      // OPTIMIZATION: Initialize both databases in parallel instead of sequentially
+      await Future.wait([quranDatabase, hisnDatabase]);
+
+      // Check if page column exists (one-time check)
+      await _checkPageColumn();
+
+      // Defer index verification to avoid blocking startup (debug only)
+      if (kDebugMode) {
+        Future.delayed(const Duration(seconds: 1), () => _verifyIndexes());
+      }
+
+      _isInitialized = true;
+      _initCompleter!.complete();
+
+      if (kDebugMode) {
+        print('[DatabaseService] ✓ Initialization complete');
+      }
+    } catch (e) {
+      _initError = e;
+      _initCompleter!.completeError(e);
+
+      if (kDebugMode) {
+        print('[DatabaseService] ❌ Initialization failed: $e');
+      }
+      rethrow;
     }
   }
 
@@ -342,7 +424,16 @@ class DatabaseService {
   static final Set<String> _migrationCompleted = {};
 
   /// Get all Surahs (hybrid approach: static metadata + DB structure)
+  /// OPTIMIZATION: Results are cached permanently since Surah metadata never changes
   Future<List<SurahInfo>> getSurahs() async {
+    // Return cached result if available
+    if (_cachedSurahs != null) {
+      if (kDebugMode) {
+        print('[DatabaseService] Cache HIT for Surah list');
+      }
+      return _cachedSurahs!;
+    }
+
     final db = await quranDatabase;
     List<SurahInfo> surahs = [];
 
@@ -411,6 +502,12 @@ class DatabaseService {
             ),
           )
           .toList();
+    }
+
+    // Cache the result permanently
+    _cachedSurahs = surahs;
+    if (kDebugMode) {
+      print('[DatabaseService] Cached ${surahs.length} Surahs');
     }
 
     return surahs;
@@ -619,6 +716,43 @@ class DatabaseService {
     }
   }
 
+  /// Get a specific Ayah by Surah and Ayah number
+  Future<QuranVerse?> getAyah(int surah, int ayah) async {
+    final db = await quranDatabase;
+    try {
+      final List<Map<String, dynamic>> maps = await db.rawQuery(
+        'SELECT * FROM `ALL` WHERE SURA_num = ? AND AYA_num = ?',
+        [surah, ayah],
+      );
+
+      if (maps.isNotEmpty) {
+        final map = maps.first;
+        // Ensure we get the page number
+        int page = 1;
+        if (map['page'] != null) {
+          page = map['page'] as int;
+        } else {
+          // Fallback if page column missing in this specific row (unlikely if column exists)
+          page = await getPageForAyah(surah, ayah);
+        }
+
+        return QuranVerse(
+          surahNumber: map['SURA_num'] as int,
+          surahName: map['SURA'] as String? ?? '',
+          ayaNumber: map['AYA_num'] as int,
+          text: _cleanVerseText(map['AYA'] as String),
+          page: page,
+        );
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error getting ayah $surah:$ayah: $e');
+      }
+      return null;
+    }
+  }
+
   /// Get Tafseer (Muyasser) for a specific ayah
   Future<String?> getTafseer(int surahId, int ayahId) async {
     final db = await quranDatabase;
@@ -642,6 +776,101 @@ class DatabaseService {
       }
       return null;
     }
+  }
+
+  // Cache for simple quarter lookup
+  List<Map<String, dynamic>>? _quartersCache;
+
+  /// Get list of Hizb Quarters (Rub' al-Hizb) details
+  /// Returns a list of maps containing {rub, surah, ayah} for each of the 240 quarters
+  Future<List<Map<String, dynamic>>> getHizbQuarters() async {
+    if (_quartersCache != null) return _quartersCache!;
+
+    try {
+      // Try to load from JSON asset first (user provided)
+      final jsonString = await rootBundle.loadString(
+        'assets/content/quran_240_rub.json',
+      );
+
+      final List<dynamic> jsonList = jsonDecode(jsonString);
+      final quarters = jsonList
+          .map((item) => item as Map<String, dynamic>)
+          .toList();
+
+      // Ensure 'rub' key matches logic if not present, but file has 'rub'
+      // Sort just in case
+      quarters.sort((a, b) {
+        if (a['surah'] != b['surah']) {
+          return (a['surah'] as int).compareTo(b['surah'] as int);
+        }
+        return (a['ayah'] as int).compareTo(b['ayah'] as int);
+      });
+
+      _quartersCache = quarters;
+      return quarters;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading quarters JSON: $e');
+      }
+    }
+
+    // Fallback to DB query logic (preserved)
+    final db = await quranDatabase;
+    final quarters = <Map<String, dynamic>>[];
+
+    // Quarter 1 always starts at Page 1, Surah 1, Ayah 1
+    quarters.add({'rub': 1, 'page': 1, 'surah': 1, 'ayah': 1});
+
+    try {
+      final List<Map<String, dynamic>> maps = await db.query(
+        '`ALL`',
+        columns: ['page', 'SURA_num', 'AYA_num'],
+        where: "AYA LIKE '%\\u06DE%'",
+        orderBy: 'SURA_num, AYA_num ASC',
+      );
+
+      int rub = 2; // Start from 2nd text marker
+      for (final map in maps) {
+        if (map['page'] != null) {
+          quarters.add({
+            'rub': rub++,
+            'page': map['page'] as int,
+            'surah': map['SURA_num'] as int,
+            'ayah': map['AYA_num'] as int,
+          });
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error getting hizb quarters from DB: $e');
+      }
+    }
+
+    _quartersCache = quarters;
+    return quarters;
+  }
+
+  /// Get the Rub (Quarter) number for a specific ayah
+  Future<int> getRubForAyah(int surah, int ayah) async {
+    final quarters = await getHizbQuarters();
+
+    // Find the last quarter that starts at or before this ayah
+    int currentRub = 1;
+
+    for (final q in quarters) {
+      final qSurah = q['surah'] as int;
+      final qAyah = q['ayah'] as int;
+      final qRub = q['rub'] as int;
+
+      if (surah > qSurah || (surah == qSurah && ayah >= qAyah)) {
+        currentRub = qRub;
+      } else {
+        // We've passed the current position
+        break;
+      }
+    }
+
+    return currentRub;
   }
 
   /// Optimized fallback for getVersesForPage using single query with OR conditions
@@ -854,6 +1083,44 @@ class DatabaseService {
     } catch (e) {
       if (kDebugMode) {
         print('[DatabaseService] Error loading adhkar $id: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Get the category for a specific adhkar item by its ID
+  /// Used for precise navigation from overlay
+  Future<AdhkarCategory?> getCategoryForAdhkar(int adhkarId) async {
+    final db = await hisnDatabase;
+    try {
+      // Join adhkar with categories to get the category
+      final List<Map<String, dynamic>> maps = await db.rawQuery(
+        '''
+        SELECT c.id, c.name_ar, c.name_en, c.display_order
+        FROM adhkar a
+        JOIN categories c ON a.category_id = c.id
+        WHERE a.id = ?
+        LIMIT 1
+      ''',
+        [adhkarId],
+      );
+
+      if (maps.isNotEmpty) {
+        final row = maps.first;
+        return AdhkarCategory(
+          id: row['id'] as int? ?? 0,
+          nameAr: row['name_ar'] as String? ?? 'أذكار',
+          nameEn: row['name_en'] as String?,
+          adhkarCount: 0,
+          sortOrder: row['display_order'] as int? ?? 0,
+        );
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] Error getting category for adhkar $adhkarId: $e',
+        );
       }
       return null;
     }

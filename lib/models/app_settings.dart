@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import '../utils/constants.dart';
+
 /// AppSettings stores all user preferences and app configuration options.
 ///
 /// This model handles serialization for SharedPreferences storage.
@@ -47,7 +49,7 @@ class AppSettings {
   /// Creates AppSettings with the given values or defaults
   const AppSettings({
     this.displayDuration = 10,
-    this.interruptionIntervalMinutes = 10, // Default to 10 minutes
+    this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
     this.contentPreferences = const ['quran'],
     this.language = 'ar_en',
     this.appLanguage = 'ar', // Default to Arabic for UI
@@ -64,7 +66,7 @@ class AppSettings {
   factory AppSettings.defaults() {
     return AppSettings(
       displayDuration: 10,
-      interruptionIntervalMinutes: 10,
+      interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
       contentPreferences: const ['quran'],
       language: 'ar_en',
       appLanguage: 'ar',

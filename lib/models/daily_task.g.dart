@@ -29,13 +29,15 @@ class DailyTaskAdapter extends TypeAdapter<DailyTask> {
       lastCompletedDate: fields[9] as DateTime?,
       iconName: fields[10] as String?,
       sortOrder: fields[11] as int,
+      scheduledDate: fields[12] as DateTime?,
+      isCustom: fields[13] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, DailyTask obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -59,7 +61,11 @@ class DailyTaskAdapter extends TypeAdapter<DailyTask> {
       ..writeByte(10)
       ..write(obj.iconName)
       ..writeByte(11)
-      ..write(obj.sortOrder);
+      ..write(obj.sortOrder)
+      ..writeByte(12)
+      ..write(obj.scheduledDate)
+      ..writeByte(13)
+      ..write(obj.isCustom);
   }
 
   @override

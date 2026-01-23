@@ -13,11 +13,11 @@ class MainActivity: FlutterActivity() {
     private val CHANNEL = "com.hesn.app/monitor"
     private val PRAYER_CHANNEL = "com.hesn.app/prayer"
     private val STATS_CHANNEL = "com.hesn.app/stats"
-    private val OVERLAY_CHANNEL = "com.example.hisn/overlay"
+
     private var methodChannel: MethodChannel? = null
     private var prayerMethodChannel: MethodChannel? = null
     private var statsMethodChannel: MethodChannel? = null
-    private var overlayMethodChannel: MethodChannel? = null
+
     private var pendingInterruptAction = false
     private var pendingNavigationArgs: Map<String, Any?>? = null
     
@@ -49,26 +49,34 @@ class MainActivity: FlutterActivity() {
             val type = intent.getStringExtra("contentType")
             val cat = intent.getStringExtra("categoryName")
             val surah = intent.getIntExtra("surahId", -1)
+            val ayah = intent.getIntExtra("ayahNum", -1)
+            val adhkarId = intent.getIntExtra("adhkarId", -1)
             
-            android.util.Log.d("MainActivity", "navigateToContent received: type=$type, cat=$cat, surah=$surah")
-            
-
+            android.util.Log.d("MainActivity", "navigateToContent received: type=$type, cat=$cat, surah=$surah, ayah=$ayah, adhkarId=$adhkarId")
             
             val args = mapOf(
                 "contentType" to type,
                 "surahId" to surah,
-                "ayahNum" to intent.getIntExtra("ayahNum", -1),
-                "categoryName" to cat
+                "ayahNum" to ayah,
+                "categoryName" to cat,
+                "adhkarId" to adhkarId
             )
             
-            // Always store as pending for cold start retrieval
+            // Always store as pending navigation
             pendingNavigationArgs = args
             
-            // If it's a new intent (app running), push immediately
+            // For warm starts (app already running), we need to manually trigger the check
+            // because checkPendingNavigation only runs on initial app load
             if (isNewIntent && methodChannel != null) {
-                android.util.Log.d("MainActivity", "Pushing navigation event to Flutter")
-                methodChannel?.invokeMethod("navigateToContent", args)
-                pendingNavigationArgs = null 
+                android.util.Log.d("MainActivity", "App is warm - triggering navigation callback")
+                // Notify Flutter that there's new navigation to handle
+                // Use a small delay to ensure UI is ready
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    methodChannel?.invokeMethod("navigateToContent", args)
+                    pendingNavigationArgs = null // Clear after pushing
+                }, 100)
+            } else {
+                android.util.Log.d("MainActivity", "App is cold - navigation will be checked on startup")
             }
         }
     }
@@ -170,19 +178,7 @@ class MainActivity: FlutterActivity() {
         // Setup stats method channel
         statsMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATS_CHANNEL)
         
-        // Setup overlay method channel
-        overlayMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
-        overlayMethodChannel?.setMethodCallHandler { call, result ->
-            when (call.method) {
-                "getBlockedPackage" -> {
-                    // This is called during app startup to check if we're in overlay mode
-                    // For normal app launch, return null
-                    // The overlay is handled by OverlayService separately
-                    result.success(null)
-                }
-                else -> result.notImplemented()
-            }
-        }
+
         
         // Initialize location client
         fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)

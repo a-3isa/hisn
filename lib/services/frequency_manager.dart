@@ -150,30 +150,28 @@ class FrequencyManager {
 
   /// Load state from storage
   void _loadState() {
-    // Load last interruption time
-    // Note: You might need to add a specific method to StorageService
-    // or repurpose an existing key if one exists.
-    // For now, let's assume we can get it or start fresh.
-    // Ideally we add getLastInterruptionTime to StorageService.
-    // Since we didn't add that in the previous step, we'll implement a workaround
-    // or rely on _keyLastInterruptionDate if it stored full DateTime (it stored ISODate string).
+    // Load last interruption time from storage
+    _lastInterruptionTime = StorageService.loadLastInterruptionTime();
 
-    // Re-using exiting daily count logic for stats
+    // Load daily count for stats
     _todayCount = StorageService.getDailyInterruptionCount();
     _lastResetDate = _getTodayString();
 
-    // We don't have a dedicated "last interruption timestamp" in StorageService yet.
-    // But since this is a "nice to have" across app restarts (to prevent immediate
-    // interruption after restart), we can accept null for now or add it to StorageService.
-    // Given the constraints, we'll start fresh on app launch for now.
-    // To fix this properly, we should add save/loadLastInterruptionTimestamp to StorageService.
+    if (kDebugMode) {
+      print(
+        '[FrequencyManager] Loaded state: lastInterruption=$_lastInterruptionTime, todayCount=$_todayCount',
+      );
+    }
   }
 
   /// Save state to storage
   Future<void> _saveState() async {
     try {
       await StorageService.saveDailyInterruptionCount(_todayCount);
-      // Note: We are not persisting _lastInterruptionTime yet.
+      // Persist last interruption time for cross-restart continuity
+      if (_lastInterruptionTime != null) {
+        await StorageService.saveLastInterruptionTime(_lastInterruptionTime!);
+      }
     } catch (e) {
       if (kDebugMode) {
         print('[FrequencyManager] Failed to save state: $e');
@@ -204,6 +202,9 @@ class FrequencyManager {
 
   /// Get current interval
   int get intervalMinutes => _intervalMinutes;
+
+  /// Get time of last interruption
+  DateTime? get lastInterruptionTime => _lastInterruptionTime;
 
   /// Reset for testing
   void resetForTesting() {

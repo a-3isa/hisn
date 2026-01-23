@@ -4,7 +4,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:adhan/adhan.dart';
-import 'package:intl/intl.dart';
 
 import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';

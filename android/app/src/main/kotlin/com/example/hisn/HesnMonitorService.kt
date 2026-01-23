@@ -30,6 +30,17 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var overlayShowing = false
     private var overlayView: android.view.View? = null
     
+    // BroadcastReceiver to listen for overlay dismissal from OverlayService
+    private val overlayDismissReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == OverlayService.ACTION_OVERLAY_DISMISSED) {
+                Log.d(TAG, "Received overlay dismissed broadcast - resetting overlayShowing")
+                overlayShowing = false
+                // Don't reset lastBlockedPackage here, let the throttle logic handle re-display
+            }
+        }
+    }
+    
     companion object {
         const val SHARED_PREFS_NAME = Constants.PREFS_NAME
         const val KEY_BLOCKED_APPS = Constants.PrefKeys.BLOCKED_APPS_LIST
@@ -47,6 +58,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         loadBlockedApps()
         
+        // Register broadcast receiver for overlay dismissal notifications
+        val filter = android.content.IntentFilter(OverlayService.ACTION_OVERLAY_DISMISSED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(overlayDismissReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(overlayDismissReceiver, filter)
+        }
+        Log.d(TAG, "Registered overlay dismiss receiver")
         
         // Content is now loaded on-demand from SQLite, no preloading needed
         // OverlayService.preloadContent(applicationContext)
@@ -66,6 +85,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         handler.removeCallbacksAndMessages(null)
         getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(this)
+        
+        // Unregister overlay dismiss receiver
+        try {
+            unregisterReceiver(overlayDismissReceiver)
+            Log.d(TAG, "Unregistered overlay dismiss receiver")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error unregistering overlay dismiss receiver", e)
+        }
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: android.content.SharedPreferences?, key: String?) {
@@ -195,18 +222,27 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         val currentTime = System.currentTimeMillis()
         val timeSinceLastShown = currentTime - lastShownTime
         
-        // Get dynamic interval from prefs (default 15 min)
-        // Key matches what we set in StorageService
+        // Get dynamic interval from prefs (default 10 min)
         // Fix: content might be stored as Long by Flutter, so we need to handle that
         val intervalMinutes = try {
             val value = prefs.getInt(KEY_INTERRUPTION_INTERVAL, 10)
-            // Log.d(TAG, "Read interval from prefs (int): $value")
+            Log.d(TAG, "✓ Read interval from prefs: $value (key: $KEY_INTERRUPTION_INTERVAL)")
             value
         } catch (e: ClassCastException) {
             val value = prefs.getLong(KEY_INTERRUPTION_INTERVAL, 10L).toInt()
-            // Log.d(TAG, "Read interval from prefs (long): $value")
+            Log.d(TAG, "✓ Read interval from prefs (long): $value")
             value
         }
+        
+        // Debug: Log all SharedPreferences keys
+        val allPrefs = prefs.all
+        Log.d(TAG, "SharedPreferences file: $SHARED_PREFS_NAME")
+        Log.d(TAG, "All keys in SharedPreferences (${allPrefs.size} total):")
+        for ((key, value) in allPrefs) {
+            Log.d(TAG, "  - $key = $value (${value?.javaClass?.simpleName})")
+        }
+        Log.d(TAG, "Looking for key: '$KEY_INTERRUPTION_INTERVAL'")
+        Log.d(TAG, "Key exists: ${allPrefs.containsKey(KEY_INTERRUPTION_INTERVAL)}")
         
         Log.d(TAG, "Checking throttle: LastShown=$lastShownTime, Current=$currentTime, Diff=$timeSinceLastShown, IntervalMin=$intervalMinutes")
 

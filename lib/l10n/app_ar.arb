@@ -33,5 +33,15 @@
   "counter": "العداد",
   "tasksCompleted": "المهام المكتملة",
   "resetCounters": "إعادة تعيين العداد",
-  "quickActions": "الأفعال السريعة"
+  "quickActions": "أفعال سريعة",
+  "settingsFrequencyTitle": "تكرار المقاطعة",
+  "frequencyAlways": "دائماً (كل مرة)",
+  "frequencyEvery10Min": "كل 10 دقائق",
+  "frequencyEvery20Min": "كل 20 دقيقة",
+  "frequencyEvery30Min": "كل 30 دقيقة",
+  "frequencyEvery60Min": "كل 60 دقيقة",
+  "frequencyStatusActive": "يعمل عند كل فتح للتطبيق",
+  "frequencyStatusNextTrigger": "سيتم تفعيل المحتوى عند الفتح القادم",
+  "frequencyStatusReady": "جاهز للمقاطعة التالية",
+  "frequencyStatusCountdown": "المقاطعة التالية خلال ~{minutes} دقيقة"
 }

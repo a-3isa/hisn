@@ -21,41 +21,29 @@ class ContentManager {
   /// Cached content list (for backwards compatibility)
   List<ContentItem> _allContent = [];
 
-  /// Recently shown content IDs (to avoid repetition)
-  final List<String> _recentlyShown = [];
-
-  /// Maximum items to track for repetition prevention
-  static const int _recentlyShownLimit = 10;
-
   /// Synchronous access for backwards compatibility
-  /// Falls back to cached content if available
+  /// DEPRECATED: Use ContentScheduler.getScheduledContent() instead
+  /// Falls back to cached content or fallback if nothing scheduled
+  @Deprecated('Use ContentScheduler.getScheduledContent() instead')
   ContentItem getRandomContent({
     List<String>? preferredTypes,
     bool useSmartTiming = true,
   }) {
-    // If we have cached content, use it for synchronous access
-    if (_allContent.isNotEmpty) {
-      int currentIndex = StorageService.getContentIndex();
-
-      if (currentIndex >= _allContent.length) {
-        currentIndex = 0;
-      }
-
-      final selected = _allContent[currentIndex];
-      final nextIndex = (currentIndex + 1) % _allContent.length;
-      StorageService.saveContentIndex(nextIndex);
-
-      _recentlyShown.add(selected.id);
-      if (_recentlyShown.length > _recentlyShownLimit) {
-        _recentlyShown.removeAt(0);
-      }
-
+    // Try to get pre-scheduled content first (set by ContentScheduler)
+    final scheduled = StorageService.getNextScheduledContent();
+    if (scheduled != null) {
       if (kDebugMode) {
-        print(
-          '[ContentManager] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
-        );
+        print('[ContentManager] Using scheduled content: ${scheduled.id}');
       }
-      return selected;
+      return scheduled;
+    }
+
+    // Fallback: return first content item if available
+    if (_allContent.isNotEmpty) {
+      if (kDebugMode) {
+        print('[ContentManager] ⚠️ No scheduled content, using first item');
+      }
+      return _allContent.first;
     }
 
     // No cached content - return fallback
@@ -133,7 +121,6 @@ class ContentManager {
   /// Clear all cached content (in-memory only)
   void clearContent() {
     _allContent.clear();
-    _recentlyShown.clear();
     if (kDebugMode) {
       print('[ContentManager] All content cleared');
     }

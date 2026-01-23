@@ -47,9 +47,27 @@ class AppConstants {
   /// Error state color
   static const Color error = Color(0xFFEF4444);
 
-  /// Transparent overlay colors
+  /// Transparent overlay colors (for dark theme)
   static const Color overlayLight = Color(0x1AFFFFFF); // 10% white
   static const Color overlayMedium = Color(0x33FFFFFF); // 20% white
+
+  // ========== Light Theme Colors ==========
+
+  /// Light background color
+  static const Color backgroundLight = Color(0xFFF8FAFC);
+
+  /// Light mid-tone background
+  static const Color backgroundLightMid = Color(0xFFFFFFFF);
+
+  /// Primary text color (for light theme)
+  static const Color textPrimaryLight = Color(0xFF1E293B);
+
+  /// Secondary text color (for light theme)
+  static const Color textSecondaryLight = Color(0xFF64748B);
+
+  /// Transparent overlay colors (for light theme)
+  static const Color overlayDark = Color(0x0D000000); // 5% black
+  static const Color overlayDarkMedium = Color(0x1A000000); // 10% black
 
   /// Border color
   static const Color borderColor = Color(0x1A0D7C66); // 10% primary
@@ -128,6 +146,42 @@ class AppConstants {
   };
 
   // ========== Praise Messages ==========
+
+  // ========== Quran Data ==========
+
+  /// Start pages for each Juz (Madani Mushaf)
+  static const Map<int, int> juzStartPages = {
+    1: 1,
+    2: 22,
+    3: 42,
+    4: 62,
+    5: 82,
+    6: 102,
+    7: 121,
+    8: 142,
+    9: 162,
+    10: 182,
+    11: 201,
+    12: 222,
+    13: 242,
+    14: 262,
+    15: 282,
+    16: 302,
+    17: 322,
+    18: 342,
+    19: 362,
+    20: 382,
+    21: 402,
+    22: 422,
+    23: 442,
+    24: 462,
+    25: 482,
+    26: 502,
+    27: 522,
+    28: 542,
+    29: 562,
+    30: 582,
+  };
 
   // ========== Praise Messages ==========
   /// Encouraging messages shown when user closes an app
@@ -255,6 +309,10 @@ class AppConstants {
   static const int minDisplayDuration = 3;
   static const int maxDisplayDuration = 15;
   static const int defaultDailyLimit = 0; // 0 = unlimited
+
+  // ========== Interruption Intervals ==========
+  static const int defaultInterruptionInterval = 10; // 10 minutes
+  static const List<int> interruptionIntervals = [0, 10, 20, 30, 60];
 
   // ========== Popular Apps to Block ==========
 

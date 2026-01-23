@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
 import 'package:share_plus/share_plus.dart';
 import '../models/quran_verse.dart';
 import '../services/database_service.dart';
@@ -133,23 +133,23 @@ class _QuranPageTextState extends State<QuranPageText>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildActionButton(Icons.copy, 'Copy', () {
-                  Clipboard.setData(
-                    ClipboardData(
-                      text:
-                          '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
-                    ),
-                  ).then((_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Ayah copied to clipboard'),
-                        ),
-                      );
-                      Navigator.pop(context);
-                    }
-                  });
-                }),
+                // _buildActionButton(Icons.copy, 'Copy', () {
+                //   Clipboard.setData(
+                //     ClipboardData(
+                //       text:
+                //           '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
+                //     ),
+                //   ).then((_) {
+                //     if (context.mounted) {
+                //       ScaffoldMessenger.of(context).showSnackBar(
+                //         const SnackBar(
+                //           content: Text('Ayah copied to clipboard'),
+                //         ),
+                //       );
+                //       Navigator.pop(context);
+                //     }
+                //   });
+                // }),
                 _buildActionButton(
                   Icons.bookmark_added_rounded, // Distinct icon for Last Read
                   'Set Last Read',
@@ -257,20 +257,81 @@ class _QuranPageTextState extends State<QuranPageText>
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isStartOfSurah) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
+                  // Decorative Surah Header
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          const Color(0xFF228B22).withValues(alpha: 0.15),
+                          const Color(0xFF228B22).withValues(alpha: 0.25),
+                          const Color(0xFF228B22).withValues(alpha: 0.15),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFF228B22).withValues(alpha: 0.4),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          '❁',
+                          style: TextStyle(
+                            color: Color(0xFFDDA0DD),
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'سُورَةُ ${surahVerses.first.surahName}',
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: widget.fontSize - 4,
+                            fontWeight: FontWeight.bold,
+                            color: const Color(0xFF1B5E20),
+                          ),
+                          textDirection: TextDirection.rtl,
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          '❁',
+                          style: TextStyle(
+                            color: Color(0xFFDDA0DD),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   // Bismillah
                   if (surahNum != 9) ...[
-                    Text(
-                      'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
-                      style: TextStyle(
-                        fontFamily: 'Amiri',
-                        fontSize:
-                            widget.fontSize -
-                            2, // Slightly smaller than main text
-                        color: Color(0xFF8B4513),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
                       ),
-                      textAlign: TextAlign.center,
-                      textDirection: TextDirection.rtl,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFB8860B).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
+                        style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: widget.fontSize - 2,
+                          color: const Color(0xFF8B4513),
+                        ),
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.rtl,
+                      ),
                     ),
                     const SizedBox(height: 15),
                   ],
@@ -351,12 +412,14 @@ class _QuranPageTextState extends State<QuranPageText>
                                 ),
                               ),
                               TextSpan(
-                                text:
-                                    ' ﴿${_toArabicNumeral(verse.ayaNumber)}﴾ ',
+                                text: ' ۝${_toArabicNumeral(verse.ayaNumber)} ',
                                 style: TextStyle(
-                                  color: const Color(0xFF1B5E20),
-                                  fontSize:
-                                      widget.fontSize - 6, // Smaller than text
+                                  color: const Color(0xFF2E7D32), // Dark green
+                                  fontSize: widget.fontSize - 4,
+                                  fontWeight: FontWeight.bold,
+                                  backgroundColor: const Color(
+                                    0xFFE8F5E9,
+                                  ).withValues(alpha: 0.6),
                                 ),
                               ),
                             ],
@@ -388,167 +451,181 @@ class _QuranPageTextState extends State<QuranPageText>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        builder: (context, scrollController) => Container(
-          decoration: BoxDecoration(
-            color: AppConstants.backgroundDark,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
-                blurRadius: 10,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              // Handle bar
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppConstants.textSecondary.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(2),
+      isDismissible: true,
+      enableDrag: true,
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.of(context).pop(),
+        child: DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          minChildSize: 0.4,
+          maxChildSize: 0.9,
+          builder: (context, scrollController) => GestureDetector(
+            onTap: () {}, // Prevent closing when tapping the content
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppConstants.backgroundDark,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
                 ),
-              ),
-              // Header
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.menu_book,
-                      color: AppConstants.primaryGreen,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tafseer',
-                            style: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              color: AppConstants.textSecondary,
-                            ),
-                          ),
-                          Text(
-                            '${verse.surahName} : ${verse.ayaNumber}',
-                            style: const TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      color: AppConstants.textSecondary,
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(color: AppConstants.divider),
-              // Content
-              Expanded(
-                child: FutureBuilder<String?>(
-                  future: DatabaseService().getTafseer(
-                    verse.surahNumber,
-                    verse.ayaNumber,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, -5),
                   ),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: CircularProgressIndicator(
+                ],
+              ),
+              child: Column(
+                children: [
+                  // Handle bar
+                  Container(
+                    margin: const EdgeInsets.symmetric(vertical: 12),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppConstants.textSecondary.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.menu_book,
                           color: AppConstants.primaryGreen,
                         ),
-                      );
-                    }
-
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Text(
-                          'Error loading Tafseer',
-                          style: TextStyle(color: AppConstants.error),
-                        ),
-                      );
-                    }
-
-                    final tafseer = snapshot.data;
-                    if (tafseer == null) {
-                      return Center(
-                        child: Text(
-                          'Tafseer not available',
-                          style: TextStyle(color: AppConstants.textSecondary),
-                        ),
-                      );
-                    }
-
-                    return ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.all(20),
-                      children: [
-                        // Verse text for context
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppConstants.backgroundMid,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            verse.text,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 20,
-                              height: 1.8,
-                              color: AppConstants.textPrimary,
-                            ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Tafseer',
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  color: AppConstants.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                '${verse.surahName} : ${verse.ayaNumber}',
+                                style: const TextStyle(
+                                  fontFamily: 'Amiri',
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppConstants.textPrimary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 24),
-                        // Tafseer Text
-                        Text(
-                          'التفسير الميسر',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppConstants.primaryGreen,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          tafseer,
-                          textAlign: TextAlign.justify,
-                          textDirection: TextDirection.rtl,
-                          style: const TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 18,
-                            height: 1.8,
-                            color: AppConstants.textPrimary,
-                          ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          color: AppConstants.textSecondary,
+                          onPressed: () => Navigator.pop(context),
                         ),
                       ],
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                  const Divider(color: AppConstants.divider),
+                  // Content
+                  Expanded(
+                    child: FutureBuilder<String?>(
+                      future: DatabaseService().getTafseer(
+                        verse.surahNumber,
+                        verse.ayaNumber,
+                      ),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: CircularProgressIndicator(
+                              color: AppConstants.primaryGreen,
+                            ),
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Text(
+                              'Error loading Tafseer',
+                              style: TextStyle(color: AppConstants.error),
+                            ),
+                          );
+                        }
+
+                        final tafseer = snapshot.data;
+                        if (tafseer == null) {
+                          return Center(
+                            child: Text(
+                              'Tafseer not available',
+                              style: TextStyle(
+                                color: AppConstants.textSecondary,
+                              ),
+                            ),
+                          );
+                        }
+
+                        return ListView(
+                          controller: scrollController,
+                          padding: const EdgeInsets.all(20),
+                          children: [
+                            // Verse text for context
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: AppConstants.backgroundMid,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                verse.text,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Amiri',
+                                  fontSize: 20,
+                                  height: 1.8,
+                                  color: AppConstants.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            // Tafseer Text
+                            Text(
+                              'التفسير الميسر',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: AppConstants.primaryGreen,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              tafseer,
+                              textAlign: TextAlign.justify,
+                              textDirection: TextDirection.rtl,
+                              style: const TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 18,
+                                height: 1.8,
+                                color: AppConstants.textPrimary,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

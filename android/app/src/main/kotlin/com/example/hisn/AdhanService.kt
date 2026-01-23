@@ -84,7 +84,7 @@ class AdhanService : Service() {
 
         // Schedule stop after 13 seconds
         handler.removeCallbacks(stopRunnable)
-        handler.postDelayed(stopRunnable, 13000)
+        handler.postDelayed(stopRunnable, 15000)
 
         return START_NOT_STICKY
     }

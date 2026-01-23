@@ -301,6 +301,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick Actions'**
   String get quickActions;
+
+  /// No description provided for @settingsFrequencyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'INTERRUPTION FREQUENCY'**
+  String get settingsFrequencyTitle;
+
+  /// No description provided for @frequencyAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Always (Every time)'**
+  String get frequencyAlways;
+
+  /// No description provided for @frequencyEvery10Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 10 minutes'**
+  String get frequencyEvery10Min;
+
+  /// No description provided for @frequencyEvery20Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 20 minutes'**
+  String get frequencyEvery20Min;
+
+  /// No description provided for @frequencyEvery30Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 30 minutes'**
+  String get frequencyEvery30Min;
+
+  /// No description provided for @frequencyEvery60Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 60 minutes'**
+  String get frequencyEvery60Min;
+
+  /// No description provided for @frequencyStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active on every app open'**
+  String get frequencyStatusActive;
+
+  /// No description provided for @frequencyStatusNextTrigger.
+  ///
+  /// In en, this message translates to:
+  /// **'Next app open will trigger content'**
+  String get frequencyStatusNextTrigger;
+
+  /// No description provided for @frequencyStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready for next interruption'**
+  String get frequencyStatusReady;
+
+  /// No description provided for @frequencyStatusCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Next interruption in ~{minutes} min'**
+  String frequencyStatusCountdown(int minutes);
 }
 
 class _AppLocalizationsDelegate

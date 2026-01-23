@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +19,18 @@ class _QiblaScreenState extends State<QiblaScreen> {
   String? _error;
   double? _qiblaDirection;
   double? _heading;
+  double? _smoothedHeading; // Smoothed heading for stable display
+  double? _compassAccuracy; // Compass accuracy (0-3 scale)
+  bool _isTrueHeading =
+      false; // Whether we are using True Heading or Magnetic Heading
+  double _declinationOffset = 0.0; // Offset between Magnetic and True North
   Coordinates? _coordinates;
+
+  // OPTIMIZATION: Store subscription to cancel on dispose (fixes memory leak)
+  StreamSubscription<CompassEvent>? _compassSubscription;
+
+  // Low-pass filter coefficient (0.0-1.0, lower = smoother but slower)
+  static const double _smoothingFactor = 0.15;
 
   // Theme colors
   static const Color darkBg = Color(0xFF1A1A2E);
@@ -67,11 +79,81 @@ class _QiblaScreenState extends State<QiblaScreen> {
   }
 
   void _startCompassListener() {
-    FlutterCompass.events?.listen((event) {
-      if (mounted && event.heading != null) {
-        setState(() => _heading = event.heading);
+    // OPTIMIZATION: Store subscription to cancel on dispose
+    _compassSubscription = FlutterCompass.events?.listen((event) {
+      if (mounted) {
+        // Hybrid Approach:
+        // 1. Use Magnetic Heading (event.heading) as the primary driver for responsiveness.
+        // 2. Calculate offset from True Heading (event.headingForCameraMode) if available.
+
+        final magneticHeading = event.heading;
+        final trueHeading = event.headingForCameraMode;
+
+        if (magneticHeading == null) return;
+
+        // Calculate declination offset if true heading is available
+        double offset = _declinationOffset;
+        bool isTrue = false;
+
+        if (trueHeading != null) {
+          // Calculate the difference between True and Magnetic
+          offset = trueHeading - magneticHeading;
+
+          // Normalize offset to -180 to 180
+          if (offset > 180) offset -= 360;
+          if (offset < -180) offset += 360;
+
+          isTrue = true;
+        }
+        // Note: If true heading is not available, we use magnetic heading directly.
+        // The UI will show a warning about magnetic north.
+
+        // Apply low-pass filter to the magnetic heading for smoothness
+        double smoothedMagnetic;
+        if (_smoothedHeading == null) {
+          smoothedMagnetic = magneticHeading;
+        } else {
+          smoothedMagnetic = _applyLowPassFilter(
+            _smoothedHeading!,
+            magneticHeading,
+          );
+        }
+
+        setState(() {
+          _heading = magneticHeading;
+          _smoothedHeading = smoothedMagnetic;
+          _declinationOffset = offset;
+          _compassAccuracy = event.accuracy;
+          _isTrueHeading = isTrue;
+        });
       }
     });
+  }
+
+  /// Apply low-pass filter with proper angle wrap-around handling
+  double _applyLowPassFilter(double previous, double current) {
+    // Handle angle wrap-around (e.g., 359° to 1°)
+    double diff = current - previous;
+    if (diff > 180) {
+      diff -= 360;
+    } else if (diff < -180) {
+      diff += 360;
+    }
+
+    double smoothed = previous + (_smoothingFactor * diff);
+
+    // Normalize to 0-360
+    if (smoothed < 0) smoothed += 360;
+    if (smoothed >= 360) smoothed -= 360;
+
+    return smoothed;
+  }
+
+  @override
+  void dispose() {
+    // OPTIMIZATION: Cancel compass subscription to prevent memory leak
+    _compassSubscription?.cancel();
+    super.dispose();
   }
 
   String _getCardinalDirection(double angle) {
@@ -163,13 +245,111 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
   Widget _buildCompass() {
     final qiblaAngle = _qiblaDirection ?? 0;
-    final heading = _heading ?? 0;
-    final needleAngle = qiblaAngle - heading;
+
+    // Get the base magnetic heading (smoothed)
+    final magneticHeading = _smoothedHeading ?? _heading ?? 0;
+
+    // Apply the declination offset to get True Heading
+    // True Heading = Magnetic Heading + Offset
+    var trueHeading = magneticHeading + _declinationOffset;
+
+    // Normalize to 0-360
+    if (trueHeading < 0) trueHeading += 360;
+    if (trueHeading >= 360) trueHeading -= 360;
+
+    // Use the True Heading (calculated) for the Qibla logic
+    final heading = trueHeading;
+
+    // The relative angle from device heading to Qibla direction
+    // When this is 0, you're facing Qibla
+    final relativeQibla = (qiblaAngle - heading) % 360;
+
+    // Check if user is approximately facing Qibla (within 5 degrees)
+    final isFacingQibla =
+        relativeQibla.abs() < 5 || (360 - relativeQibla).abs() < 5;
+
+    // Check compass accuracy
+    // Android: 0 (unreliable), 1 (low) -> Need calibration. 2 (medium), 3 (high) -> OK.
+    // iOS: -1 (invalid) -> Need calibration.
+    bool needsCalibration = false;
+    if (_compassAccuracy != null) {
+      if (Theme.of(context).platform == TargetPlatform.android) {
+        needsCalibration = _compassAccuracy! < 2;
+      } else {
+        // iOS: headingAccuracy is in degrees. -1 is invalid.
+        needsCalibration = _compassAccuracy! < 0;
+      }
+    }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
+          // Alignment indicator
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              color: isFacingQibla ? greenLight : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isFacingQibla ? greenLight : Colors.white30,
+                width: 2,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isFacingQibla ? Icons.check_circle : Icons.explore,
+                  color: isFacingQibla ? Colors.white : gold,
+                  size: 24,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isFacingQibla ? 'Facing Qibla' : 'Turn to face Qibla',
+                  style: TextStyle(
+                    color: isFacingQibla ? Colors.white : Colors.white70,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Calibration warning
+          if (needsCalibration) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.orange, width: 1),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.warning_amber,
+                    color: Colors.orange,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    LocaleHelper.isArabic
+                        ? 'حرّك الهاتف بشكل 8 للمعايرة'
+                        : 'Move phone in figure-8 to calibrate',
+                    style: const TextStyle(color: Colors.orange, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 20),
+
           // Qibla Direction Text
           Text(
             'Qibla: ${qiblaAngle.toStringAsFixed(0)}° ${_getCardinalDirection(qiblaAngle)}',
@@ -182,36 +362,47 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
           const SizedBox(height: 30),
 
-          // Compass
+          // Compass - the dial rotates with device heading so N always points to magnetic north
           SizedBox(
             width: 280,
             height: 280,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Compass dial
-                CustomPaint(
-                  size: const Size(280, 280),
-                  painter: _CompassPainter(),
+                // Compass dial - rotates counter to heading so N stays at magnetic north
+                Transform.rotate(
+                  angle: -heading * (math.pi / 180),
+                  child: CustomPaint(
+                    size: const Size(280, 280),
+                    painter: _CompassPainter(),
+                  ),
                 ),
 
-                // Qibla needle
+                // Qibla needle - points to absolute Qibla direction
+                // Since the dial compensates for heading, needle uses absolute angle
                 Transform.rotate(
-                  angle: needleAngle * (math.pi / 180),
+                  angle: (qiblaAngle - heading) * (math.pi / 180),
                   child: const _QiblaNeedle(),
                 ),
 
-                // Kaaba icon at top
+                // Fixed Kaaba indicator at top - when needle points here, you're facing Qibla
                 Positioned(
                   top: 0,
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: darkBg,
+                      color: isFacingQibla ? greenLight : darkBg,
                       shape: BoxShape.circle,
-                      border: Border.all(color: gold, width: 2),
+                      border: Border.all(
+                        color: isFacingQibla ? Colors.white : gold,
+                        width: 2,
+                      ),
                     ),
-                    child: const Icon(Icons.mosque, color: gold, size: 20),
+                    child: Icon(
+                      Icons.mosque,
+                      color: isFacingQibla ? Colors.white : gold,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],
@@ -220,11 +411,32 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
           const SizedBox(height: 20),
 
-          // Qibla label
+          // Current heading label
           Text(
-            'Qibla: ${qiblaAngle.toStringAsFixed(0)}° ${_getCardinalDirection(qiblaAngle)}',
+            'Heading: ${heading.toStringAsFixed(0)}° ${_getCardinalDirection(heading)}',
             style: const TextStyle(color: Colors.white70, fontSize: 16),
           ),
+
+          const SizedBox(height: 8),
+
+          // Heading type indicator (True vs Magnetic)
+          if (_isTrueHeading)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_fix_high, color: greenLight, size: 14),
+                const SizedBox(width: 4),
+                const Text(
+                  'Corrected to True North',
+                  style: TextStyle(color: greenLight, fontSize: 12),
+                ),
+              ],
+            )
+          else
+            const Text(
+              '(Magnetic North)',
+              style: TextStyle(color: Colors.orange, fontSize: 12),
+            ),
 
           const SizedBox(height: 30),
 

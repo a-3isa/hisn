@@ -70,29 +70,7 @@
             android:name="flutterEmbedding"
             android:value="2" />
         
-        <!-- Intervention Overlay Activity (legacy) -->
-        <activity
-            android:name=".InterventionActivity"
-            android:theme="@style/LaunchTheme"
-            android:launchMode="singleInstance"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
 
-        <!-- Flutter Overlay Activity (new system overlay approach) -->
-        <activity
-            android:name=".FlutterOverlayActivity"
-            android:theme="@style/LaunchTheme"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
 
         <!-- Overlay Service -->
         <service

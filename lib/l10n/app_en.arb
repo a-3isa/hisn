@@ -33,5 +33,22 @@
   "counter": "Counter",
   "tasksCompleted": "Tasks Completed",
   "resetCounters": "Reset Counters",
-  "quickActions": "Quick Actions"
+  "quickActions": "Quick Actions",
+  "settingsFrequencyTitle": "INTERRUPTION FREQUENCY",
+  "frequencyAlways": "Always (Every time)",
+  "frequencyEvery10Min": "Every 10 minutes",
+  "frequencyEvery20Min": "Every 20 minutes",
+  "frequencyEvery30Min": "Every 30 minutes",
+  "frequencyEvery60Min": "Every 60 minutes",
+  "frequencyStatusActive": "Active on every app open",
+  "frequencyStatusNextTrigger": "Next app open will trigger content",
+  "frequencyStatusReady": "Ready for next interruption",
+  "frequencyStatusCountdown": "Next interruption in ~{minutes} min",
+  "@frequencyStatusCountdown": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  }
 }

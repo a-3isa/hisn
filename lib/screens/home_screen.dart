@@ -13,6 +13,7 @@ import '../utils/themes.dart';
 import '../services/services.dart';
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
+import '../models/quran_verse.dart'; // Added import
 import '../widgets/prayer_times_widget.dart';
 import '../utils/locale_helper.dart';
 import 'settings_screen.dart';
@@ -22,6 +23,8 @@ import 'adhkar_screen.dart';
 import 'daily_tasks_screen.dart';
 import 'quran_screen.dart';
 import 'qibla_screen.dart';
+import 'surah_detail_screen.dart';
+import '../services/database_service.dart';
 
 /// HomeScreen is the main dashboard of the app.
 class HomeScreen extends StatefulWidget {
@@ -39,12 +42,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ignore: unused_field
   UserStatistics _stats = UserStatistics.initial();
   List<BlockedApp> _blockedApps = [];
+  QuranVerse? _lastReadVerse; // Added state variable
   // ignore: unused_field
   // ignore: unused_field
   bool _isLoading = true;
-
+  bool _isAppsExpanded = false; // Track foldable state for apps section
+  double spaceConstant = 0.018;
   // Cache for app icons to prevent repeated fetching
   final Map<String, ApplicationWithIcon> _appIconCache = {};
+
+  // OPTIMIZATION: Track last load time to debounce resume reloads
+  DateTime? _lastLoadTime;
 
   @override
   void initState() {
@@ -57,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // OPTIMIZATION: Clear icon cache to release bitmap memory
+    _appIconCache.clear();
     super.dispose();
   }
 
@@ -65,7 +75,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     // Reload data when app returns to foreground (after user dismissed overlay)
     if (state == AppLifecycleState.resumed) {
-      _loadData();
+      // OPTIMIZATION: Throttle reloads to at most once per 30 seconds
+      final now = DateTime.now();
+      if (_lastLoadTime == null ||
+          now.difference(_lastLoadTime!).inSeconds > 30) {
+        _loadData();
+      }
     }
   }
 
@@ -83,6 +98,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadData() async {
     if (!mounted) return;
 
+    _lastLoadTime = DateTime.now(); // OPTIMIZATION: Track load time
+
     final stats = await StorageService.loadStatisticsAsync();
     final blockedApps = StorageService.loadBlockedApps();
 
@@ -94,41 +111,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _isLoading = false;
     });
 
+    // Load last read verse
+    _loadLastReadVerse();
+
     // Load icons in background
     _preloadAppIcons(blockedApps);
   }
 
+  // OPTIMIZATION: Batch load all icons, then single setState
   Future<void> _preloadAppIcons(List<BlockedApp> apps) async {
-    for (final app in apps) {
-      if (_appIconCache.containsKey(app.packageName)) continue;
+    final Map<String, ApplicationWithIcon> newIcons = {};
 
-      try {
-        final application = await DeviceApps.getApp(app.packageName, true);
-        if (application is ApplicationWithIcon) {
-          if (mounted) {
-            setState(() {
-              _appIconCache[app.packageName] = application;
-            });
+    await Future.wait(
+      apps.map((app) async {
+        if (_appIconCache.containsKey(app.packageName)) return;
+
+        try {
+          final application = await DeviceApps.getApp(app.packageName, true);
+          if (application is ApplicationWithIcon) {
+            newIcons[app.packageName] = application;
           }
+        } catch (e) {
+          // Ignore errors for specific apps
         }
-      } catch (e) {
-        // Ignore errors for specific apps
-      }
+      }),
+    );
+
+    // Single setState for all icons
+    if (mounted && newIcons.isNotEmpty) {
+      setState(() => _appIconCache.addAll(newIcons));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _buildAppBar(),
       body: _buildBody(),
     );
   }
 
   PreferredSizeWidget _buildAppBar() {
+    final theme = Theme.of(context);
     return AppBar(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.appBarTheme.backgroundColor,
       elevation: 0,
       automaticallyImplyLeading: false,
       title: Row(
@@ -192,18 +220,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       actions: [
         IconButton(
           icon: const Icon(Icons.settings_outlined),
-          color: AppConstants.textSecondary,
+          color: theme.textTheme.bodySmall?.color,
           onPressed: () => _navigateTo(const SettingsScreen()),
+        ),
+        IconButton(
+          icon: const Icon(Icons.bar_chart_sharp),
+          color: theme.textTheme.bodySmall?.color,
+          onPressed: () => _navigateTo(const StatisticsScreen()),
         ),
       ],
     );
   }
-
-  // Widget _buildLoadingState() {
-  //   return const Center(
-  //     child: CircularProgressIndicator(color: AppConstants.primaryGreen),
-  //   );
-  // }
 
   Widget _buildBody() {
     return RefreshIndicator(
@@ -211,24 +238,145 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       color: AppConstants.primaryGreen,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const PrayerTimesWidget(),
-            const SizedBox(height: 20),
-            // const SizedBox(height: 10),
-            // const _PermissionStatusCard(),
-            // const SizedBox(height: 5),
+            const _PermissionStatusCard(),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * spaceConstant,
+            ),
+
             _buildProtectedAppsSection(),
-            const SizedBox(height: 10),
-            _buildAddAppsButton(),
-            const SizedBox(height: 20),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * spaceConstant,
+            ),
+            if (_lastReadVerse != null) ...[
+              _buildLastReadCard(),
+              SizedBox(
+                height: MediaQuery.of(context).size.height * spaceConstant,
+              ),
+            ],
             _buildQuickActionsSection(),
             // const SizedBox(height: 5),
             // _buildRecentContentSection(),
-            const SizedBox(height: 20),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * spaceConstant,
+            ),
             _buildFooterText(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _loadLastReadVerse() async {
+    final lastRead = StorageService.loadLastReadPosition();
+    if (lastRead != null) {
+      try {
+        final verse = await DatabaseService().getAyah(
+          lastRead['surah']!,
+          lastRead['ayah']!,
+        );
+        if (mounted && verse != null) {
+          setState(() {
+            _lastReadVerse = verse;
+          });
+        }
+      } catch (e) {
+        // Ignore error
+      }
+    }
+  }
+
+  Widget _buildLastReadCard() {
+    if (_lastReadVerse == null) return const SizedBox.shrink();
+
+    return GestureDetector(
+      onTap: _navigateToQuran,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppConstants.primaryGreen.withValues(alpha: 0.8),
+              AppConstants.primaryGreen.withValues(alpha: 0.6),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.menu_book_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  LocaleHelper.isArabic ? 'تابِع القراءة' : 'Continue Reading',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${_lastReadVerse!.surahName} : ${_lastReadVerse!.ayaNumber}',
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    textDirection: TextDirection.ltr, // Keep numbers LTR
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                _lastReadVerse!.text,
+                style: const TextStyle(
+                  fontFamily: 'Amiri', // Quran font
+                  fontSize: 22,
+                  height: 1.8,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.rtl,
+              ),
+            ),
           ],
         ),
       ),
@@ -239,17 +387,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          LocaleHelper.isArabic ? 'إجراءات سريعة' : 'QUICK ACTIONS',
-          style: TextStyle(
-            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppConstants.textSecondary,
-            letterSpacing: LocaleHelper.isArabic ? 0 : 1.2,
-          ),
-        ),
-        const SizedBox(height: 15),
         Row(
           children: [
             Expanded(
@@ -288,21 +425,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(width: 12),
             Expanded(
               child: _buildQuickActionCard(
-                icon: Icons.stacked_bar_chart_rounded,
-                title: 'This Week\'s stats',
-                titleAr: 'إحصائيات هذا الأسبوع',
-                color: const Color.fromARGB(255, 102, 55, 212),
-                onTap: () => _navigateTo(const StatisticsScreen()),
-              ),
-            ),
-            // const Expanded(child: SizedBox()), // Placeholder for future card
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _buildQuickActionCard(
                 icon: Icons.explore_rounded,
                 title: 'Qibla',
                 titleAr: 'القبلة',
@@ -310,8 +432,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 onTap: () => _navigateTo(const QiblaScreen()),
               ),
             ),
-            const SizedBox(width: 12),
-            const Expanded(child: SizedBox()), // Spacer for alignment
           ],
         ),
       ],
@@ -352,7 +472,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: AppConstants.textPrimary,
+                color: Theme.of(context).textTheme.bodyLarge?.color,
               ),
             ),
           ],
@@ -362,35 +482,127 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildProtectedAppsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          LocaleHelper.isArabic ? 'التطبيقات المحمية' : 'PROTECTED APPS',
-          style: TextStyle(
-            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppConstants.textSecondary,
-            letterSpacing: LocaleHelper.isArabic ? 0 : 1.2,
-          ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppConstants.backgroundMid.withValues(alpha: 0.5),
+            AppConstants.backgroundMid.withValues(alpha: 0.3),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        const SizedBox(height: 10),
-        if (_blockedApps.isEmpty)
-          _buildEmptyAppsState()
-        else
-          SizedBox(
-            height: 90,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: _blockedApps.length,
-              itemBuilder: (context, index) {
-                final app = _blockedApps[index];
-                return _buildAppItem(app);
-              },
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppConstants.primaryGreen.withValues(alpha: 0.15),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Foldable header
+          GestureDetector(
+            onTap: () => setState(() => _isAppsExpanded = !_isAppsExpanded),
+            behavior: HitTestBehavior.opaque,
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppConstants.primaryGreen.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.apps_rounded,
+                    color: AppConstants.primaryGreen,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        LocaleHelper.isArabic
+                            ? 'تطبيقات التذكير'
+                            : 'Reminder Apps',
+                        style: TextStyle(
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppConstants.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _blockedApps.isEmpty
+                            ? (LocaleHelper.isArabic
+                                  ? 'لا توجد تطبيقات'
+                                  : 'No apps added')
+                            : (LocaleHelper.isArabic
+                                  ? '${_blockedApps.length} تطبيق'
+                                  : '${_blockedApps.length} app${_blockedApps.length > 1 ? 's' : ''}'),
+                        style: TextStyle(
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                          fontSize: 11,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  duration: const Duration(milliseconds: 100),
+                  turns: _isAppsExpanded ? 0.5 : 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppConstants.overlayLight,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+          // Animated collapsible content
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            crossFadeState: _isAppsExpanded
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            firstChild: Column(
+              children: [
+                const SizedBox(height: 16),
+                if (_blockedApps.isEmpty)
+                  _buildEmptyAppsState()
+                else
+                  SizedBox(
+                    height: 90,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _blockedApps.length,
+                      itemBuilder: (context, index) {
+                        final app = _blockedApps[index];
+                        return _buildAppItem(app);
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                _buildAddAppsButton(),
+              ],
+            ),
+            secondChild: const SizedBox.shrink(),
+          ),
+        ],
+      ),
     );
   }
 
@@ -421,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: TextStyle(
                 fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 14,
-                color: AppConstants.textSecondary,
+                color: Theme.of(context).textTheme.bodySmall?.color,
               ),
             ),
           ),
@@ -469,7 +681,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: TextStyle(
               fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 11,
-              color: AppConstants.textSecondary,
+              color: Theme.of(context).textTheme.bodySmall?.color,
             ),
             maxLines: 2,
             textAlign: TextAlign.center,
@@ -514,11 +726,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         style: TextStyle(
           fontFamily: 'Inter',
           fontSize: 12,
-          color: AppConstants.textSecondary.withValues(alpha: 0.5),
+          color: Theme.of(
+            context,
+          ).textTheme.bodySmall?.color?.withValues(alpha: 0.5),
         ),
         textAlign: TextAlign.center,
       ),
     );
+  }
+
+  Future<void> _navigateToQuran() async {
+    final lastRead = StorageService.loadLastReadPosition();
+
+    if (lastRead != null) {
+      try {
+        final surahId = lastRead['surah']!;
+        // Fetch surah info for the detail screen
+        // We only need basic info to construct SurahInfo or fetch it
+        // Ideally we should use DatabaseService to get real object
+        final surahs = await DatabaseService().getSurahs();
+        final surah = surahs.firstWhere(
+          (s) => s.id == surahId,
+          orElse: () => surahs.first, // Fallback (shouldn't happen if ID valid)
+        );
+
+        if (!mounted) return;
+
+        Navigator.of(context)
+            .push(
+              MaterialPageRoute(
+                builder: (_) => SurahDetailScreen(
+                  surah: surah,
+                  initialPage: lastRead['page'],
+                  initialAyah: lastRead['ayah'],
+                  highlightAyah: lastRead['ayah'],
+                ),
+              ),
+            )
+            .then((_) => _loadData());
+        return;
+      } catch (e) {
+        // Fallback to list if error
+      }
+    }
+
+    // Default: Go to list
+    _navigateTo(const QuranScreen());
   }
 
   void _navigateTo(Widget screen) {
@@ -571,12 +824,13 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     final notificationStatus = await Permission.notification.status;
     final overlayStatus = await Permission.systemAlertWindow.status;
 
+    // Check Usage stats via AppMonitorService
+    final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
       _overlayGranted = overlayStatus.isGranted;
-      // Usage stats check requires native code or a specific package like app_usage
-      // For now we assume the user will manually verify - default to true
-      _usageGranted = true; // Placeholder - requires native check
+      _usageGranted = usageStatus;
       _isChecking = false;
     });
   }
@@ -598,6 +852,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 12),
           const Text(
             'REQUIRED PERMISSIONS',
             style: TextStyle(

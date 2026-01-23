@@ -1,11 +1,14 @@
 // lib/screens/adhkar_screen.dart
 // Screen for browsing adhkar categories and content
 
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
+import '../services/database_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 import 'adhkar_detail_screen.dart';
@@ -32,13 +35,43 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   Future<void> _loadCategories() async {
     try {
-      await _adhkarService.initialize();
-      final categories = await _adhkarService.getCategories();
+      // Wait for database initialization using proper async mechanism
+      await DatabaseService().waitForInitialization().timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw TimeoutException('Database initialization timed out');
+        },
+      );
+
+      await _adhkarService.initialize().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          throw TimeoutException('Adhkar service initialization timed out');
+        },
+      );
+
+      final categories = await _adhkarService.getCategories().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          throw TimeoutException('Loading categories timed out');
+        },
+      );
+
       if (mounted) {
         setState(() {
           _categories = categories;
           _isLoading = false;
         });
+      }
+    } on TimeoutException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Loading timed out. Please try again.';
+          _isLoading = false;
+        });
+      }
+      if (kDebugMode) {
+        print('[AdhkarScreen] Timeout: $e');
       }
     } catch (e) {
       if (mounted) {
@@ -47,25 +80,30 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           _isLoading = false;
         });
       }
+      if (kDebugMode) {
+        print('[AdhkarScreen] Error loading categories: $e');
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _buildAppBar(),
       body: _buildBody(),
     );
   }
 
   PreferredSizeWidget _buildAppBar() {
+    final theme = Theme.of(context);
     return AppBar(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.appBarTheme.backgroundColor,
       elevation: 0,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_ios_rounded),
-        color: AppConstants.textPrimary,
+        color: theme.textTheme.bodyLarge?.color,
         onPressed: () => Navigator.of(context).pop(),
       ),
       title: Text(
@@ -75,13 +113,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           fontSize: 18,
           fontWeight: FontWeight.w700,
           letterSpacing: LocaleHelper.isArabic ? 0 : 2,
-          color: AppConstants.textPrimary,
+          color: theme.textTheme.bodyLarge?.color,
         ),
       ),
       actions: [
         IconButton(
           icon: const Icon(Icons.search_rounded),
-          color: AppConstants.textSecondary,
+          color: theme.textTheme.bodySmall?.color,
           onPressed: _showSearchDialog,
         ),
       ],
@@ -111,7 +149,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 16,
-                color: AppConstants.textPrimary.withValues(alpha: 0.8),
+                color: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.color?.withValues(alpha: 0.8),
               ),
             ),
             const SizedBox(height: 8),
@@ -137,7 +177,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 16,
-            color: AppConstants.textSecondary,
+            color: AppConstants.textSecondaryLight,
           ),
         ),
       );
@@ -237,7 +277,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: LocaleHelper.isArabic ? 18 : 14,
                         fontWeight: FontWeight.bold,
-                        color: AppConstants.textPrimary,
+                        color: Theme.of(context).textTheme.bodyLarge?.color,
                       ),
                       textDirection: LocaleHelper.isArabic
                           ? TextDirection.rtl
@@ -274,10 +314,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                           ),
                         ),
                         const Spacer(),
-                        const Icon(
+                        Icon(
                           Icons.arrow_forward_ios_rounded,
                           size: 14,
-                          color: AppConstants.textSecondary,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ],
                     ),

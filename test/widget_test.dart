@@ -33,7 +33,7 @@ void main() {
 
   group('Constants Tests', () {
     test('AppConstants has correct app name', () {
-      expect(AppConstants.appName, equals('Hesn'));
+      expect(AppConstants.appName, equals('Hisn'));
       expect(AppConstants.appNameArabic, equals('حصن'));
     });
 
@@ -54,7 +54,7 @@ void main() {
   group('Model Tests', () {
     test('AppSettings can be created and serialized', () {
       final settings = AppSettings.defaults();
-      expect(settings.displayDuration, equals(5));
+      expect(settings.displayDuration, equals(10));
       expect(settings.language, equals('ar_en'));
       expect(settings.theme, equals('dark'));
 

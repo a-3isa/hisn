@@ -39,10 +39,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppConstants.backgroundDark,
+        backgroundColor: theme.appBarTheme.backgroundColor,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -120,11 +121,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     children: [
                       Text(
                         _stats.closeRateFormatted,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 36,
                           fontWeight: FontWeight.w700,
-                          color: AppConstants.textPrimary,
+                          color: Theme.of(context).textTheme.bodyLarge?.color,
                         ),
                       ),
                       Text(
@@ -132,7 +133,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         style: TextStyle(
                           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                           fontSize: 12,
-                          color: AppConstants.textSecondary,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
                     ],
@@ -152,10 +153,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             child: Text(
               _stats.encouragementMessage,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 14,
-                color: AppConstants.textPrimary,
+                color: Theme.of(context).textTheme.bodyLarge?.color,
               ),
             ),
           ),
@@ -190,7 +191,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  color: AppConstants.textPrimary,
+                  color: Theme.of(context).textTheme.bodyLarge?.color,
                 ),
               ),
             ],
@@ -227,7 +228,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: AppConstants.textSecondary,
+              color: Theme.of(context).textTheme.bodySmall?.color,
             ),
           ),
           const SizedBox(height: 12),
@@ -258,19 +259,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 24,
               fontWeight: FontWeight.w700,
-              color: AppConstants.textPrimary,
+              color: Theme.of(context).textTheme.bodyLarge?.color,
             ),
           ),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 12,
-              color: AppConstants.textSecondary,
+              color: Theme.of(context).textTheme.bodySmall?.color,
             ),
           ),
         ],
@@ -307,11 +308,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       children: [
         Text(
           '$count',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
-            color: AppConstants.textPrimary,
+            color: Theme.of(context).textTheme.bodyLarge?.color,
           ),
         ),
         Text(
@@ -319,7 +320,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           style: TextStyle(
             fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 12,
-            color: AppConstants.textSecondary,
+            color: Theme.of(context).textTheme.bodySmall?.color,
           ),
         ),
       ],

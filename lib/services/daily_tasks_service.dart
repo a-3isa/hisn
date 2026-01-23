@@ -38,6 +38,23 @@ class DailyTasksService {
     return List.unmodifiable(_tasks);
   }
 
+  /// Get tasks for a specific date
+  List<DailyTask> getTasksForDate(DateTime date) {
+    return _tasks.where((task) => task.isForDate(date)).toList();
+  }
+
+  /// Get custom (user-created) tasks only
+  List<DailyTask> getCustomTasks() {
+    return _tasks.where((task) => task.isCustom).toList();
+  }
+
+  /// Get custom tasks for a specific date
+  List<DailyTask> getCustomTasksForDate(DateTime date) {
+    return _tasks
+        .where((task) => task.isCustom && task.isForDate(date))
+        .toList();
+  }
+
   /// Get tasks by category
   List<DailyTask> getTasksByCategory(TaskCategory category) {
     return _tasks.where((task) => task.taskCategory == category).toList();
@@ -106,6 +123,24 @@ class DailyTasksService {
     return _tasks.length;
   }
 
+  /// Get progress for a specific date
+  double getProgressForDate(DateTime date) {
+    final dateTasks = getTasksForDate(date);
+    if (dateTasks.isEmpty) return 0.0;
+    int completed = dateTasks.where((t) => t.isCompleted).length;
+    return completed / dateTasks.length;
+  }
+
+  /// Get completed count for date
+  int getCompletedCountForDate(DateTime date) {
+    return getTasksForDate(date).where((t) => t.isCompleted).length;
+  }
+
+  /// Get total count for date
+  int getTotalCountForDate(DateTime date) {
+    return getTasksForDate(date).length;
+  }
+
   /// Add a custom task
   Future<void> addTask(DailyTask task) async {
     _tasks.add(task);
@@ -116,6 +151,20 @@ class DailyTasksService {
   Future<void> removeTask(String taskId) async {
     _tasks.removeWhere((t) => t.id == taskId);
     await _saveTasks();
+  }
+
+  /// Delete a task (alias for removeTask)
+  Future<void> deleteTask(String taskId) async {
+    await removeTask(taskId);
+  }
+
+  /// Update an existing task
+  Future<void> updateTask(DailyTask updatedTask) async {
+    final index = _tasks.indexWhere((t) => t.id == updatedTask.id);
+    if (index != -1) {
+      _tasks[index] = updatedTask;
+      await _saveTasks();
+    }
   }
 
   /// Reset all daily tasks
@@ -136,67 +185,13 @@ class DailyTasksService {
   Future<void> _loadTasks() async {
     try {
       _tasks = StorageService.loadDailyTasks();
-
-      // If no tasks, create defaults
-      if (_tasks.isEmpty) {
-        _tasks = _getDefaultTasks();
-      } else {
-        await _mergeDefaultTasks();
-      }
-
       // Ensure consistent sort order
       _tasks.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     } catch (e) {
       if (kDebugMode) {
         print('[DailyTasksService] Error loading tasks: $e');
       }
-      _tasks = _getDefaultTasks();
-    }
-  }
-
-  /// Merge defaults to ensure new tasks/categories are applied
-  Future<void> _mergeDefaultTasks() async {
-    final defaults = _getDefaultTasks();
-    bool needsSave = false;
-
-    // 1. Add missing default tasks
-    for (final defTask in defaults) {
-      if (!_tasks.any((t) => t.id == defTask.id)) {
-        _tasks.add(defTask);
-        needsSave = true;
-      }
-    }
-
-    // 2. Update existing default tasks (categories/sortOrder)
-    for (int i = 0; i < _tasks.length; i++) {
-      final task = _tasks[i];
-      try {
-        final defTask = defaults.firstWhere((d) => d.id == task.id);
-
-        // Update category or sort order if changed
-        if (task.category != defTask.category ||
-            task.sortOrder != defTask.sortOrder ||
-            task.titleAr != defTask.titleAr) {
-          // Also sync titles/desc if needed
-
-          _tasks[i] = task.copyWith(
-            category: defTask.category,
-            sortOrder: defTask.sortOrder,
-            titleAr: defTask.titleAr,
-            titleEn: defTask.titleEn,
-            descriptionAr: defTask.descriptionAr,
-            descriptionEn: defTask.descriptionEn,
-            iconName: defTask.iconName,
-          );
-          needsSave = true;
-        }
-      } catch (_) {
-        // Task not in defaults (custom user task), skip
-      }
-    }
-
-    if (needsSave) {
-      await _saveTasks();
+      _tasks = [];
     }
   }
 
@@ -204,6 +199,8 @@ class DailyTasksService {
   Future<void> _saveTasks() async {
     try {
       await StorageService.saveDailyTasks(_tasks);
+      // Also sync to native for Android overlay
+      await StorageService.saveDailyTasksForNative(_tasks);
     } catch (e) {
       if (kDebugMode) {
         print('[DailyTasksService] Error saving tasks: $e');
@@ -228,128 +225,5 @@ class DailyTasksService {
         print('[DailyTasksService] Tasks reset for new day');
       }
     }
-  }
-
-  /// Get predefined default tasks
-  List<DailyTask> _getDefaultTasks() {
-    return [
-      // Morning tasks
-      DailyTask(
-        id: 'morning_adhkar',
-        titleAr: 'أذكار الصباح',
-        titleEn: 'Morning Adhkar',
-        descriptionAr: 'قراءة أذكار الصباح كاملة',
-        descriptionEn: 'Read complete morning remembrance',
-        category: 'morning',
-        targetCount: 1,
-        iconName: 'wb_sunny',
-        sortOrder: 1,
-      ),
-
-      // Prayers
-      DailyTask(
-        id: 'fajr_prayer',
-        titleAr: 'صلاة الفجر',
-        titleEn: 'Fajr Prayer',
-        descriptionAr: 'أداء صلاة الفجر في وقتها',
-        descriptionEn: 'Pray Fajr on time',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'mosque',
-        sortOrder: 2,
-      ),
-      DailyTask(
-        id: 'dhuha_prayer',
-        titleAr: 'صلاة الضحى',
-        titleEn: 'Dhuha Prayer',
-        descriptionAr: 'صلاة الضحى ركعتين إلى ثمان',
-        descriptionEn: '2-8 Rakaat optional prayer',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'wb_twilight',
-        sortOrder: 3,
-      ),
-      DailyTask(
-        id: 'dhuhr_prayer',
-        titleAr: 'صلاة الظهر',
-        titleEn: 'Dhuhr Prayer',
-        descriptionAr: 'أداء صلاة الظهر في وقتها',
-        descriptionEn: 'Pray Dhuhr on time',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'mosque',
-        sortOrder: 4,
-      ),
-      DailyTask(
-        id: 'asr_prayer',
-        titleAr: 'صلاة العصر',
-        titleEn: 'Asr Prayer',
-        descriptionAr: 'أداء صلاة العصر في وقتها',
-        descriptionEn: 'Pray Asr on time',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'mosque',
-        sortOrder: 5,
-      ),
-      DailyTask(
-        id: 'maghrib_prayer',
-        titleAr: 'صلاة المغرب',
-        titleEn: 'Maghrib Prayer',
-        descriptionAr: 'أداء صلاة المغرب في وقتها',
-        descriptionEn: 'Pray Maghrib on time',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'mosque',
-        sortOrder: 6,
-      ),
-      DailyTask(
-        id: 'isha_prayer',
-        titleAr: 'صلاة العشاء',
-        titleEn: 'Isha Prayer',
-        descriptionAr: 'أداء صلاة العشاء في وقتها',
-        descriptionEn: 'Pray Isha on time',
-        category: 'prayer',
-        targetCount: 1,
-        iconName: 'mosque',
-        sortOrder: 7,
-      ),
-
-      // Quran
-      DailyTask(
-        id: 'quran_reading',
-        titleAr: 'قراءة القرآن',
-        titleEn: 'Quran Reading',
-        descriptionAr: 'قراءة صفحة واحدة على الأقل',
-        descriptionEn: 'Read at least one page',
-        category: 'quran',
-        targetCount: 1,
-        iconName: 'menu_book',
-        sortOrder: 8,
-      ),
-
-      // Evening tasks
-      DailyTask(
-        id: 'evening_adhkar',
-        titleAr: 'أذكار المساء',
-        titleEn: 'Evening Adhkar',
-        descriptionAr: 'قراءة أذكار المساء كاملة',
-        descriptionEn: 'Read complete evening remembrance',
-        category: 'evening',
-        targetCount: 1,
-        iconName: 'nights_stay',
-        sortOrder: 10,
-      ),
-      DailyTask(
-        id: 'sleep_adhkar',
-        titleAr: 'أذكار النوم',
-        titleEn: 'Sleep Adhkar',
-        descriptionAr: 'قراءة أذكار النوم قبل النوم',
-        descriptionEn: 'Read sleep remembrance before bed',
-        category: 'evening',
-        targetCount: 1,
-        iconName: 'bedtime',
-        sortOrder: 15,
-      ),
-    ];
   }
 }

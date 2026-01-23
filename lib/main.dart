@@ -18,74 +18,13 @@ import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
 import 'models/app_settings.dart';
 import 'models/content_item.dart';
+import 'models/adhkar_category.dart';
 
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
 import 'screens/surah_detail_screen.dart';
 import 'screens/adhkar_detail_screen.dart';
-
-/// Entrypoint for intervention overlay
-@pragma('vm:entry-point')
-void interventionMain() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize Hive for the intervention overlay
-  // This is needed because this runs in a separate entrypoint from main()
-  try {
-    await Hive.initFlutter();
-
-    // Register adapters
-    if (!Hive.isAdapterRegistered(0)) {
-      Hive.registerAdapter(ContentItemAdapter());
-    }
-
-    if (kDebugMode) {
-      print('[interventionMain] Hive initialized successfully');
-    }
-  } catch (e) {
-    if (kDebugMode) {
-      print('[interventionMain] Error initializing Hive: $e');
-    }
-  }
-
-  // Initialize StorageService for pre-cached content access
-  try {
-    // StorageService.init() handles necessary Hive box opening
-    await StorageService.init();
-    if (kDebugMode) {
-      print('[interventionMain] StorageService initialized');
-    }
-  } catch (e) {
-    if (kDebugMode) {
-      print('[interventionMain] StorageService init error: $e');
-    }
-  }
-
-  runApp(const InterventionApp());
-}
-
-class InterventionApp extends StatelessWidget {
-  const InterventionApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Hisn Intervention',
-      theme: AppThemes.darkTheme,
-      home: const InterventionOverlayScreen(),
-      debugShowCheckedModeBanner: false,
-      // Force Arabic locale for overlay
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-    );
-  }
-}
 
 /// Main entry point for the Hesn app
 void main() async {
@@ -147,7 +86,10 @@ Future<bool> _checkIfOverlay() async {
     try {
       final blockedPackage = await channel
           .invokeMethod('getBlockedPackage')
-          .timeout(const Duration(milliseconds: 200), onTimeout: () => null);
+          .timeout(
+            const Duration(milliseconds: 100),
+            onTimeout: () => null,
+          ); // OPTIMIZATION: Reduced from 200ms
 
       if (kDebugMode) {
         print(
@@ -180,7 +122,7 @@ class OverlayApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Hisn Overlay',
-      theme: AppThemes.darkTheme,
+      theme: AppThemes.lightTheme,
       home: const InterventionOverlayScreen(),
       debugShowCheckedModeBanner: false,
       // Force Arabic locale for overlay
@@ -231,6 +173,15 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
 
+      if (kDebugMode) {
+        print('[Main] Loaded ${blockedApps.length} blocked apps from storage');
+        for (var app in blockedApps) {
+          print(
+            '[Main]   - ${app.appName}: ${app.packageName} (enabled=${app.isEnabled})',
+          );
+        }
+      }
+
       // Initialize dependent services
       await Future.wait([
         Future(
@@ -241,17 +192,34 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         AppMonitorService().initialize(blockedApps),
       ]);
 
+      // CRITICAL FIX: Explicitly ensure settings are synced to native before starting monitoring
+      // This fixes the race condition where native service starts before SharedPreferences is written
+      await StorageService.saveSettings(settings);
+      if (kDebugMode) {
+        print('[Main] ✓ Settings explicitly synced to native');
+      }
+
       perfLogger.endPhase('Background Init');
 
       // Post-init tasks
       if (mounted) {
-        // Ensure content is scheduled for overlays
-        await ContentScheduler().ensureContentScheduled();
+        // OPTIMIZATION: Defer content scheduling to after first frame
+        // This allows the UI to render immediately
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          // Ensure content is scheduled for overlays
+          await ContentScheduler().scheduleNextContent();
 
-        // Start monitoring if there are blocked apps
-        if (blockedApps.isNotEmpty) {
-          await AppMonitorService().startMonitoring();
-        }
+          // Start monitoring if there are blocked apps
+          if (blockedApps.isNotEmpty) {
+            // CRITICAL FIX: Add small delay to ensure SharedPreferences is fully written to disk
+            // before native service starts reading
+            await Future.delayed(const Duration(milliseconds: 200));
+            if (kDebugMode) {
+              print('[Main] Starting monitoring service...');
+            }
+            await AppMonitorService().startMonitoring();
+          }
+        });
       }
 
       if (kDebugMode) {
@@ -400,43 +368,49 @@ class _HesnAppState extends State<HesnApp> {
         contentType == 'hisn') {
       // Check for 'hisn' and 'adhkar' too
       final categoryName = args['categoryName'] as String?;
-      if (categoryName != null) {
-        try {
-          if (kDebugMode) print('Searching for category: $categoryName');
+      final adhkarId = args['adhkarId'] as int?;
 
-          final category = await DatabaseService().getCategoryByName(
-            categoryName,
-          );
+      if (kDebugMode)
+        print(
+          'Azkar navigation: adhkarId=$adhkarId, categoryName=$categoryName',
+        );
 
-          if (category != null && _navigatorKey.currentState != null) {
-            _navigatorKey.currentState?.push(
-              MaterialPageRoute(
-                builder: (context) => AdhkarDetailScreen(category: category),
-              ),
-            );
-          } else {
-            if (kDebugMode) print('Category not found: $categoryName');
-            if (_navigatorKey.currentContext != null) {
-              ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-                SnackBar(
-                  content: Text('Category "$categoryName" not found'),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          }
-        } catch (e) {
-          if (kDebugMode) print('Navigation error: $e');
+      try {
+        AdhkarCategory? category;
+
+        // Try to get category by adhkarId first (more precise)
+        if (adhkarId != null && adhkarId > 0) {
+          category = await DatabaseService().getCategoryForAdhkar(adhkarId);
+          if (kDebugMode)
+            print('Found category by adhkarId: ${category?.nameAr}');
         }
-      } else {
-        if (_navigatorKey.currentContext != null) {
-          ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-            const SnackBar(
-              content: Text('Error: No category name provided'),
-              backgroundColor: Colors.red,
+
+        // Fallback to category name lookup
+        if (category == null && categoryName != null) {
+          if (kDebugMode)
+            print('Falling back to category name lookup: $categoryName');
+          category = await DatabaseService().getCategoryByName(categoryName);
+        }
+
+        if (category != null && _navigatorKey.currentState != null) {
+          _navigatorKey.currentState?.push(
+            MaterialPageRoute(
+              builder: (context) => AdhkarDetailScreen(category: category!),
             ),
           );
+        } else {
+          if (kDebugMode) print('Category not found');
+          if (_navigatorKey.currentContext != null) {
+            ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+              SnackBar(
+                content: Text('Category not found'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
         }
+      } catch (e) {
+        if (kDebugMode) print('Navigation error: $e');
       }
     } else {
       // Unknown content type
@@ -466,7 +440,11 @@ class _HesnAppState extends State<HesnApp> {
           // Theme configuration
           theme: AppThemes.lightTheme,
           darkTheme: AppThemes.darkTheme,
-          themeMode: ThemeMode.dark, // Default to dark theme
+          themeMode: settings.theme == 'dark'
+              ? ThemeMode.dark
+              : settings.theme == 'light'
+              ? ThemeMode.light
+              : ThemeMode.system,
           // Localization - follow settings
           locale: settings.appLanguage != null
               ? Locale(settings.appLanguage!)

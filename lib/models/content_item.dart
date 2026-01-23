@@ -110,7 +110,6 @@ class ContentItem extends HiveObject {
     String? category,
     String? arabic,
     String? transliteration,
-    String? english,
     String? reference,
     String? source,
     String? length,

@@ -113,4 +113,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quickActions => 'Quick Actions';
+
+  @override
+  String get settingsFrequencyTitle => 'INTERRUPTION FREQUENCY';
+
+  @override
+  String get frequencyAlways => 'Always (Every time)';
+
+  @override
+  String get frequencyEvery10Min => 'Every 10 minutes';
+
+  @override
+  String get frequencyEvery20Min => 'Every 20 minutes';
+
+  @override
+  String get frequencyEvery30Min => 'Every 30 minutes';
+
+  @override
+  String get frequencyEvery60Min => 'Every 60 minutes';
+
+  @override
+  String get frequencyStatusActive => 'Active on every app open';
+
+  @override
+  String get frequencyStatusNextTrigger => 'Next app open will trigger content';
+
+  @override
+  String get frequencyStatusReady => 'Ready for next interruption';
+
+  @override
+  String frequencyStatusCountdown(int minutes) {
+    return 'Next interruption in ~$minutes min';
+  }
 }

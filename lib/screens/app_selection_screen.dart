@@ -72,12 +72,23 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         return AppInfo(app.appName, app.packageName, iconWidget, category);
       }).toList();
 
-      // Sort: selected first, then alphabetical
+      // Sort: selected first, then social apps, then alphabetical
       _allApps.sort((a, b) {
         final aSelected = _selectedPackages.contains(a.packageName);
         final bSelected = _selectedPackages.contains(b.packageName);
+
+        // 1. Selected apps always on top
         if (aSelected && !bSelected) return -1;
         if (!aSelected && bSelected) return 1;
+
+        // 2. Social apps next
+        final aIsSocial = _isSocialApp(a);
+        final bIsSocial = _isSocialApp(b);
+
+        if (aIsSocial && !bIsSocial) return -1;
+        if (!aIsSocial && bIsSocial) return 1;
+
+        // 3. Alphabetical
         return a.name.compareTo(b.name);
       });
 
@@ -88,6 +99,35 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     }
 
     setState(() => _isLoading = false);
+  }
+
+  bool _isSocialApp(AppInfo app) {
+    const socialKeywords = [
+      'com.facebook',
+      'com.instagram',
+      'com.twitter',
+      'com.tiktok',
+      'com.zhiliaoapp.musically', // Tiktok
+      'com.snapchat',
+      'com.google.android.youtube',
+      'com.whatsapp',
+      'org.telegram',
+      'com.pinterest',
+      'com.linkedin',
+      'com.reddit',
+    ];
+
+    // Check package name
+    if (socialKeywords.any((k) => app.packageName.contains(k))) {
+      return true;
+    }
+
+    // Check category
+    if (app.category == 'Social') {
+      return true;
+    }
+
+    return false;
   }
 
   // _getSampleApps removed

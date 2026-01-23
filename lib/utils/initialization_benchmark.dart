@@ -72,9 +72,9 @@ class InitializationBenchmark {
     if (!kDebugMode) return Duration.zero;
 
     final start = DateTime.now();
-    await ContentScheduler().ensureContentScheduled();
+    await ContentScheduler().scheduleNextContent();
     final duration = DateTime.now().difference(start);
-    _logger.logMetric('ContentScheduler.ensureContentScheduled()', duration);
+    _logger.logMetric('ContentScheduler.scheduleNextContent()', duration);
     return duration;
   }
 

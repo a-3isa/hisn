@@ -113,16 +113,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             child: const Icon(Icons.delete, color: Colors.white),
           ),
           onDismissed: (_) async {
+            final messenger = ScaffoldMessenger.of(context);
             await StorageService.removeBookmark(verse);
             // Verify removal by reloading or manual removal from list
+            if (!mounted) return;
+
             setState(() {
               _bookmarks.removeAt(index);
             });
-            if (mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('Bookmark removed')));
-            }
+            messenger.showSnackBar(
+              const SnackBar(content: Text('Bookmark removed')),
+            );
           },
           child: Container(
             margin: const EdgeInsets.only(bottom: 12),

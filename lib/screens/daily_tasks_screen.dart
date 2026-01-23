@@ -1,15 +1,18 @@
 // lib/screens/daily_tasks_screen.dart
-// Screen for viewing and managing daily Islamic tasks
+// Screen for viewing and managing daily Islamic tasks and personal tasks
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'dart:ui' as ui;
 
 import '../models/daily_task.dart';
 import '../services/daily_tasks_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 
-/// DailyTasksScreen displays a checklist of daily Islamic obligations.
+/// DailyTasksScreen displays a checklist of daily Islamic obligations
+/// and user-created personal tasks.
 class DailyTasksScreen extends StatefulWidget {
   const DailyTasksScreen({super.key});
 
@@ -20,6 +23,7 @@ class DailyTasksScreen extends StatefulWidget {
 class _DailyTasksScreenState extends State<DailyTasksScreen> {
   final DailyTasksService _tasksService = DailyTasksService();
   bool _isLoading = true;
+  DateTime _selectedDate = DateTime.now();
 
   @override
   void initState() {
@@ -36,10 +40,22 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
     }
   }
 
+  /// Normalize date to start of day for comparison
+  DateTime _normalizeDate(DateTime date) {
+    return DateTime(date.year, date.month, date.day);
+  }
+
+  bool get _isToday {
+    final today = _normalizeDate(DateTime.now());
+    final selected = _normalizeDate(_selectedDate);
+    return today == selected;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _buildAppBar(),
       body: _isLoading ? _buildLoadingState() : _buildBody(),
       floatingActionButton: _buildAddTaskFAB(),
@@ -55,15 +71,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
   }
 
   PreferredSizeWidget _buildAppBar() {
-    final completed = _tasksService.getCompletedCount();
-    final total = _tasksService.getTotalCount();
+    final completed = _tasksService.getCompletedCountForDate(_selectedDate);
+    final total = _tasksService.getTotalCountForDate(_selectedDate);
+    final theme = Theme.of(context);
 
     return AppBar(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.appBarTheme.backgroundColor,
       elevation: 0,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_ios_rounded),
-        color: AppConstants.textPrimary,
+        color: theme.textTheme.bodyLarge?.color,
         onPressed: () => Navigator.of(context).pop(),
       ),
       title: Text(
@@ -73,7 +90,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
           fontSize: 18,
           fontWeight: FontWeight.w700,
           letterSpacing: LocaleHelper.isArabic ? 0 : 2,
-          color: AppConstants.textPrimary,
+          color: theme.textTheme.bodyLarge?.color,
         ),
       ),
 
@@ -114,8 +131,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
   }
 
   Widget _buildBody() {
-    final tasks = _tasksService.getTasks();
-    final progress = _tasksService.getOverallProgress();
+    final tasks = _tasksService.getTasksForDate(_selectedDate);
+    final progress = _tasksService.getProgressForDate(_selectedDate);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -129,59 +146,18 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Progress card
-            _buildProgressCard(progress),
-            const SizedBox(height: 24),
+            // Date navigation
+            _buildDateNavigation(),
+            const SizedBox(height: 20),
 
-            // Morning section
-            _buildTaskSection(
-              title: 'الصباح',
-              titleEn: 'Morning',
-              icon: Icons.wb_sunny_rounded,
-              tasks: tasks
-                  .where((t) => t.taskCategory == TaskCategory.morning)
-                  .toList(),
-            ),
+            // Progress card (only show if there are tasks)
+            if (tasks.isNotEmpty) ...[
+              _buildProgressCard(progress),
+              const SizedBox(height: 24),
+            ],
 
-            // Evening section
-            _buildTaskSection(
-              title: 'المساء',
-              titleEn: 'Evening',
-              icon: Icons.nights_stay_rounded,
-              tasks: tasks
-                  .where((t) => t.taskCategory == TaskCategory.evening)
-                  .toList(),
-            ),
-
-            // Prayer section
-            _buildTaskSection(
-              title: 'الصلاة',
-              titleEn: 'Prayer',
-              icon: Icons.mosque_rounded,
-              tasks: tasks
-                  .where((t) => t.taskCategory == TaskCategory.prayer)
-                  .toList(),
-            ),
-
-            // Quran section
-            _buildTaskSection(
-              title: 'القرآن',
-              titleEn: 'Quran',
-              icon: Icons.menu_book_rounded,
-              tasks: tasks
-                  .where((t) => t.taskCategory == TaskCategory.quran)
-                  .toList(),
-            ),
-
-            // General section
-            _buildTaskSection(
-              title: 'أذكار عامة',
-              titleEn: 'General',
-              icon: Icons.auto_awesome_rounded,
-              tasks: tasks
-                  .where((t) => t.taskCategory == TaskCategory.general)
-                  .toList(),
-            ),
+            // Tasks list or empty state
+            if (tasks.isEmpty) _buildEmptyState() else _buildTasksList(tasks),
 
             const SizedBox(height: 20),
             _buildFooter(),
@@ -189,6 +165,298 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 24),
+      decoration: BoxDecoration(
+        color: AppConstants.backgroundMid.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.add_task_rounded,
+            size: 64,
+            color: AppConstants.primaryGreen.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            LocaleHelper.isArabic ? 'لا توجد مهام' : 'No tasks yet',
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppConstants.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            LocaleHelper.isArabic
+                ? 'اضغط على + لإضافة مهمة جديدة'
+                : 'Tap + to add a new task',
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              fontSize: 14,
+              color: AppConstants.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTasksList(List<DailyTask> tasks) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppConstants.secondaryGold.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.checklist_rounded,
+                color: AppConstants.secondaryGold,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              LocaleHelper.isArabic ? 'مهامي' : 'My Tasks',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppConstants.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${tasks.where((t) => t.isCompleted).length}/${tasks.length}',
+              style: const TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: AppConstants.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        ...tasks.map((task) => _buildDismissibleTaskCard(task)),
+      ],
+    );
+  }
+
+  Widget _buildDismissibleTaskCard(DailyTask task) {
+    return Dismissible(
+      key: Key(task.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: AppConstants.error.withValues(alpha: 0.2),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.delete_rounded, color: AppConstants.error),
+      ),
+      confirmDismiss: (direction) async {
+        return await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                backgroundColor: AppConstants.backgroundMid,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                title: Text(
+                  LocaleHelper.isArabic ? 'حذف المهمة؟' : 'Delete Task?',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    color: AppConstants.textPrimary,
+                  ),
+                ),
+                content: Text(
+                  LocaleHelper.isArabic
+                      ? 'هل أنت متأكد من حذف هذه المهمة؟'
+                      : 'Are you sure you want to delete this task?',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    color: AppConstants.textSecondary,
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(
+                      LocaleHelper.isArabic ? 'إلغاء' : 'Cancel',
+                      style: TextStyle(color: AppConstants.textSecondary),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(
+                      LocaleHelper.isArabic ? 'حذف' : 'Delete',
+                      style: TextStyle(color: AppConstants.error),
+                    ),
+                  ),
+                ],
+              ),
+            ) ??
+            false;
+      },
+      onDismissed: (direction) async {
+        await _tasksService.deleteTask(task.id);
+        setState(() {});
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                LocaleHelper.isArabic ? 'تم حذف المهمة' : 'Task deleted',
+                style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                ),
+              ),
+              backgroundColor: AppConstants.backgroundMid,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          );
+        }
+      },
+      child: _buildTaskCard(task, isPersonal: true),
+    );
+  }
+
+  Widget _buildDateNavigation() {
+    final dateFormat = DateFormat(
+      'EEEE, MMM d',
+      LocaleHelper.isArabic ? 'ar' : 'en',
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppConstants.backgroundMid.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Previous day button
+          IconButton(
+            onPressed: () {
+              setState(() {
+                _selectedDate = _selectedDate.subtract(const Duration(days: 1));
+              });
+            },
+            icon: const Icon(Icons.chevron_left_rounded),
+            color: AppConstants.textPrimary,
+          ),
+
+          // Date display (tappable for date picker)
+          GestureDetector(
+            onTap: _showDatePicker,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: _isToday
+                    ? AppConstants.primaryGreen.withValues(alpha: 0.2)
+                    : AppConstants.overlayLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.calendar_today_rounded,
+                    size: 16,
+                    color: _isToday
+                        ? AppConstants.primaryGreen
+                        : AppConstants.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _isToday
+                        ? (LocaleHelper.isArabic ? 'اليوم' : 'Today')
+                        : dateFormat.format(_selectedDate),
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _isToday
+                          ? AppConstants.primaryGreen
+                          : AppConstants.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Next day button
+          IconButton(
+            onPressed: () {
+              setState(() {
+                _selectedDate = _selectedDate.add(const Duration(days: 1));
+              });
+            },
+            icon: const Icon(Icons.chevron_right_rounded),
+            color: AppConstants.textPrimary,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDatePicker() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.dark(
+              primary: AppConstants.primaryGreen,
+              onPrimary: Colors.white,
+              surface: AppConstants.backgroundMid,
+              onSurface: AppConstants.textPrimary,
+            ),
+            dialogTheme: DialogThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+      });
+    }
   }
 
   Widget _buildProgressCard(double progress) {
@@ -259,14 +527,18 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                     color: AppConstants.textPrimary,
                   ),
                   textDirection: LocaleHelper.isArabic
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
+                      ? ui.TextDirection.rtl
+                      : ui.TextDirection.ltr,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   progress >= 1.0
-                      ? 'You completed all tasks today!'
-                      : 'Keep going, you\'re doing great!',
+                      ? (LocaleHelper.isArabic
+                            ? 'لقد أكملت جميع مهامك!'
+                            : 'You completed all tasks!')
+                      : (LocaleHelper.isArabic
+                            ? 'استمر، أنت تقوم بعمل رائع!'
+                            : 'Keep going, you\'re doing great!'),
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 14,
@@ -287,49 +559,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
     );
   }
 
-  Widget _buildTaskSection({
-    required String title,
-    required String titleEn,
-    required IconData icon,
-    required List<DailyTask> tasks,
-  }) {
-    if (tasks.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: AppConstants.primaryGreen, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppConstants.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              titleEn,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                color: AppConstants.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ...tasks.map((task) => _buildTaskCard(task)),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-
-  Widget _buildTaskCard(DailyTask task) {
+  Widget _buildTaskCard(DailyTask task, {bool isPersonal = false}) {
     return GestureDetector(
       onTap: () => _toggleTask(task),
       child: AnimatedContainer(
@@ -338,12 +568,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: task.isCompleted
-              ? AppConstants.primaryGreen.withValues(alpha: 0.1)
+              ? (isPersonal
+                    ? AppConstants.secondaryGold.withValues(alpha: 0.1)
+                    : AppConstants.primaryGreen.withValues(alpha: 0.1))
               : AppConstants.overlayLight,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: task.isCompleted
-                ? AppConstants.primaryGreen.withValues(alpha: 0.3)
+                ? (isPersonal
+                      ? AppConstants.secondaryGold.withValues(alpha: 0.3)
+                      : AppConstants.primaryGreen.withValues(alpha: 0.3))
                 : Colors.transparent,
           ),
         ),
@@ -357,11 +591,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: task.isCompleted
-                    ? AppConstants.primaryGreen
+                    ? (isPersonal
+                          ? AppConstants.secondaryGold
+                          : AppConstants.primaryGreen)
                     : Colors.transparent,
                 border: Border.all(
                   color: task.isCompleted
-                      ? AppConstants.primaryGreen
+                      ? (isPersonal
+                            ? AppConstants.secondaryGold
+                            : AppConstants.primaryGreen)
                       : AppConstants.textSecondary.withValues(alpha: 0.5),
                   width: 2,
                 ),
@@ -394,8 +632,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                           : null,
                     ),
                     textDirection: LocaleHelper.isArabic
-                        ? TextDirection.rtl
-                        : TextDirection.ltr,
+                        ? ui.TextDirection.rtl
+                        : ui.TextDirection.ltr,
                   ),
                 ],
               ),
@@ -419,7 +657,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: task.isCompleted
-                        ? AppConstants.primaryGreen
+                        ? (isPersonal
+                              ? AppConstants.secondaryGold
+                              : AppConstants.primaryGreen)
                         : AppConstants.textSecondary,
                   ),
                 ),
@@ -443,8 +683,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
         ),
         textAlign: TextAlign.center,
         textDirection: LocaleHelper.isArabic
-            ? TextDirection.rtl
-            : TextDirection.ltr,
+            ? ui.TextDirection.rtl
+            : ui.TextDirection.ltr,
       ),
     );
   }
@@ -467,7 +707,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
     setState(() {});
 
     // Check if all completed
-    if (_tasksService.getOverallProgress() >= 1.0) {
+    if (_tasksService.getProgressForDate(_selectedDate) >= 1.0) {
       HapticFeedback.heavyImpact();
       _showCompletionCelebration();
     }
@@ -519,7 +759,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
     int targetCount = 1;
-    String selectedCategory = 'general';
+    DateTime taskDate = _selectedDate;
 
     showModalBottomSheet(
       context: context,
@@ -585,6 +825,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
                     ),
+                    prefixIcon: const Icon(
+                      Icons.edit_rounded,
+                      color: AppConstants.textSecondary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -595,6 +839,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                     fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                     color: AppConstants.textPrimary,
                   ),
+                  maxLines: 2,
                   decoration: InputDecoration(
                     hintText: LocaleHelper.isArabic
                         ? 'الوصف (اختياري)'
@@ -609,44 +854,150 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
                     ),
+                    prefixIcon: const Icon(
+                      Icons.notes_rounded,
+                      color: AppConstants.textSecondary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                // Target count
-                Row(
-                  children: [
-                    Text(
-                      LocaleHelper.isArabic ? 'عدد التكرار:' : 'Target count:',
-                      style: TextStyle(
-                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                        color: AppConstants.textSecondary,
+
+                // Date selector
+                GestureDetector(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: taskDate,
+                      firstDate: DateTime.now().subtract(
+                        const Duration(days: 30),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    IconButton(
-                      onPressed: () {
-                        if (targetCount > 1) {
-                          setModalState(() => targetCount--);
-                        }
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                      builder: (context, child) {
+                        return Theme(
+                          data: Theme.of(context).copyWith(
+                            colorScheme: ColorScheme.dark(
+                              primary: AppConstants.primaryGreen,
+                              onPrimary: Colors.white,
+                              surface: AppConstants.backgroundMid,
+                              onSurface: AppConstants.textPrimary,
+                            ),
+                          ),
+                          child: child!,
+                        );
                       },
-                      icon: const Icon(Icons.remove_circle_outline),
-                      color: AppConstants.textSecondary,
+                    );
+                    if (picked != null) {
+                      setModalState(() => taskDate = picked);
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppConstants.backgroundDark,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    Text(
-                      '$targetCount',
-                      style: TextStyle(
-                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppConstants.textPrimary,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_today_rounded,
+                          color: AppConstants.primaryGreen,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              LocaleHelper.isArabic ? 'التاريخ' : 'Date',
+                              style: TextStyle(
+                                fontFamily: LocaleHelper.isArabic
+                                    ? 'Amiri'
+                                    : 'Inter',
+                                fontSize: 12,
+                                color: AppConstants.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatTaskDate(taskDate),
+                              style: TextStyle(
+                                fontFamily: LocaleHelper.isArabic
+                                    ? 'Amiri'
+                                    : 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppConstants.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Target count
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppConstants.backgroundDark,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.repeat_rounded,
+                        color: AppConstants.secondaryGold,
+                        size: 20,
                       ),
-                    ),
-                    IconButton(
-                      onPressed: () => setModalState(() => targetCount++),
-                      icon: const Icon(Icons.add_circle_outline),
-                      color: AppConstants.primaryGreen,
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Text(
+                        LocaleHelper.isArabic
+                            ? 'عدد التكرار:'
+                            : 'Repeat count:',
+                        style: TextStyle(
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () {
+                          if (targetCount > 1) {
+                            setModalState(() => targetCount--);
+                          }
+                        },
+                        icon: const Icon(Icons.remove_circle_outline),
+                        color: AppConstants.textSecondary,
+                        constraints: const BoxConstraints(),
+                        padding: EdgeInsets.zero,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '$targetCount',
+                        style: TextStyle(
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppConstants.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      IconButton(
+                        onPressed: () => setModalState(() => targetCount++),
+                        icon: const Icon(Icons.add_circle_outline),
+                        color: AppConstants.primaryGreen,
+                        constraints: const BoxConstraints(),
+                        padding: EdgeInsets.zero,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 24),
                 // Add button
@@ -662,16 +1013,23 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
                         titleEn: titleController.text,
                         descriptionAr: descriptionController.text,
                         descriptionEn: descriptionController.text,
-                        category: selectedCategory,
+                        category: 'general',
                         targetCount: targetCount,
                         iconName: 'check_circle',
-                        sortOrder: 100,
+                        sortOrder: 0, // Personal tasks at top
+                        scheduledDate: taskDate,
+                        isCustom: true,
                       );
 
                       await _tasksService.addTask(task);
                       if (!context.mounted) return;
                       setState(() {});
                       Navigator.pop(context);
+
+                      // Switch to the task's date
+                      setState(() {
+                        _selectedDate = taskDate;
+                      });
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppConstants.primaryGreen,
@@ -697,5 +1055,23 @@ class _DailyTasksScreenState extends State<DailyTasksScreen> {
         ),
       ),
     );
+  }
+
+  String _formatTaskDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final taskDay = DateTime(date.year, date.month, date.day);
+
+    if (taskDay == today) {
+      return LocaleHelper.isArabic ? 'اليوم' : 'Today';
+    } else if (taskDay == tomorrow) {
+      return LocaleHelper.isArabic ? 'غداً' : 'Tomorrow';
+    } else {
+      return DateFormat(
+        'MMM d, yyyy',
+        LocaleHelper.isArabic ? 'ar' : 'en',
+      ).format(date);
+    }
   }
 }

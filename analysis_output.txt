@@ -1,0 +1,9 @@
+﻿Analyzing lib...
+
+warning - screens\quran_screen.dart:12:8 - Unused import: 'bookmarks_screen.dart'. Try removing the import directive. - unused_import
+warning - screens\quran_screen.dart:309:8 - The declaration '_showSearchDialog' isn't referenced. Try removing the declaration of '_showSearchDialog'. - unused_element
+warning - services\prayer_service.dart:7:8 - Unused import: 'package:intl/intl.dart'. Try removing the import directive. - unused_import
+   info - screens\bookmarks_screen.dart:123:17 - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check. Guard a 'State.context' use with a 'mounted' check on the State, and other BuildContext use with a 'mounted' check on the BuildContext. - use_build_context_synchronously
+   info - widgets\quran_page_text.dart:3:8 - The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive. - unnecessary_import
+
+5 issues found.

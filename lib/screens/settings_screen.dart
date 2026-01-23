@@ -2,6 +2,10 @@
 // Settings screen for app configuration
 
 import 'package:flutter/material.dart';
+import 'package:hisn/l10n/app_localizations.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
 
 import '../utils/constants.dart';
 import '../models/app_settings.dart';
@@ -19,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late AppSettings _settings;
   bool _isLoading = true;
+  bool _showPermissionsSection = true;
 
   @override
   void initState() {
@@ -49,18 +54,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: AppConstants.backgroundDark,
-        body: Center(
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const Center(
           child: CircularProgressIndicator(color: AppConstants.primaryGreen),
         ),
       );
     }
 
+    final theme = Theme.of(context);
+
     return Scaffold(
-      backgroundColor: AppConstants.backgroundDark,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppConstants.backgroundDark,
+        backgroundColor: theme.appBarTheme.backgroundColor,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -79,6 +86,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           _buildFrequencySection(),
+          const SizedBox(height: 24),
+          _buildPermissionsSection(),
           const SizedBox(height: 24),
           _buildLanguageSection(),
           const SizedBox(height: 24),
@@ -102,7 +111,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: AppConstants.textSecondary,
+          color: Theme.of(context).textTheme.bodySmall?.color,
           letterSpacing: 0.5,
         ),
       ),
@@ -110,48 +119,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildFrequencySection() {
+    final l10n = AppLocalizations.of(context)!;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader(
-          '⚙️',
-          LocaleHelper.isArabic ? 'تكرار المقاطعة' : 'INTERRUPTION FREQUENCY',
-        ),
-        _buildRadioOption(
-          LocaleHelper.isArabic ? 'دائماً (كل مرة)' : 'Always (Every time)',
-          _settings.interruptionIntervalMinutes == 0,
-          () => _updateSettings(
-            (s) => s.copyWith(interruptionIntervalMinutes: 0),
-          ),
-        ),
-        _buildRadioOption(
-          LocaleHelper.isArabic ? 'كل 10 دقائق' : 'Every 10 minutes',
-          _settings.interruptionIntervalMinutes == 10,
-          () => _updateSettings(
-            (s) => s.copyWith(interruptionIntervalMinutes: 10),
-          ),
-        ),
-        _buildRadioOption(
-          LocaleHelper.isArabic ? 'كل 20 دقيقة' : 'Every 20 minutes',
-          _settings.interruptionIntervalMinutes == 20,
-          () => _updateSettings(
-            (s) => s.copyWith(interruptionIntervalMinutes: 20),
-          ),
-        ),
-        _buildRadioOption(
-          LocaleHelper.isArabic ? 'كل 30 دقيقة' : 'Every 30 minutes',
-          _settings.interruptionIntervalMinutes == 30,
-          () => _updateSettings(
-            (s) => s.copyWith(interruptionIntervalMinutes: 30),
-          ),
-        ),
-        _buildRadioOption(
-          LocaleHelper.isArabic ? 'كل 60 دقيقة' : 'Every 60 minutes',
-          _settings.interruptionIntervalMinutes == 60,
-          () => _updateSettings(
-            (s) => s.copyWith(interruptionIntervalMinutes: 60),
-          ),
-        ),
+        _buildSectionHeader('⚙️', l10n.settingsFrequencyTitle),
+        ...AppConstants.interruptionIntervals.map((interval) {
+          return _buildRadioOption(
+            _getFrequencyLabel(interval, l10n),
+            _settings.interruptionIntervalMinutes == interval,
+            () => _updateSettings(
+              (s) => s.copyWith(interruptionIntervalMinutes: interval),
+            ),
+          );
+        }),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(12),
@@ -169,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  FrequencyManager().statusMessage,
+                  _getFrequencyStatus(l10n),
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
@@ -182,6 +164,285 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+  }
+
+  Widget _buildPermissionsSection() {
+    return FutureBuilder<Map<String, bool>>(
+      future: _checkAllPermissions(),
+      builder: (context, snapshot) {
+        final usageGranted = snapshot.data?['usage'] ?? false;
+        final overlayGranted = snapshot.data?['overlay'] ?? false;
+        final notificationGranted = snapshot.data?['notification'] ?? false;
+        final allGranted =
+            usageGranted && overlayGranted && notificationGranted;
+
+        if (!_showPermissionsSection) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildSectionHeader(
+                  '🔒',
+                  LocaleHelper.isArabic ? 'الصلاحيات' : 'Permissions',
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                  onPressed: () =>
+                      setState(() => _showPermissionsSection = false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: allGranted
+                      ? AppConstants.primaryGreen.withValues(alpha: 0.3)
+                      : AppConstants.error.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Column(
+                children: [
+                  if (allGranted)
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle,
+                          color: AppConstants.primaryGreen,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            LocaleHelper.isArabic
+                                ? 'جميع الصلاحيات ممنوحة ✓'
+                                : 'All permissions granted ✓',
+                            style: TextStyle(
+                              fontFamily: LocaleHelper.isArabic
+                                  ? 'Amiri'
+                                  : 'Inter',
+                              color: AppConstants.primaryGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      LocaleHelper.isArabic
+                          ? 'بعض الصلاحيات مطلوبة لعمل التطبيق بشكل صحيح'
+                          : 'Some permissions are required for the app to work properly',
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  _buildPermissionTile(
+                    icon: Icons.data_usage_rounded,
+                    title: LocaleHelper.isArabic
+                        ? 'إذن الوصول للاستخدام'
+                        : 'Usage Access',
+                    subtitle: LocaleHelper.isArabic
+                        ? 'للكشف عن التطبيقات المفتوحة'
+                        : 'To detect which apps are opened',
+                    isGranted: usageGranted,
+                    onTap: _openUsageAccessSettings,
+                  ),
+                  const SizedBox(height: 8),
+                  _buildPermissionTile(
+                    icon: Icons.layers_rounded,
+                    title: LocaleHelper.isArabic
+                        ? 'العرض فوق التطبيقات'
+                        : 'Display Over Apps',
+                    subtitle: LocaleHelper.isArabic
+                        ? 'لإظهار شاشة التذكير'
+                        : 'To show reminder overlay',
+                    isGranted: overlayGranted,
+                    onTap: _openOverlaySettings,
+                  ),
+                  const SizedBox(height: 8),
+                  _buildPermissionTile(
+                    icon: Icons.notifications_active_rounded,
+                    title: LocaleHelper.isArabic
+                        ? 'الإشعارات'
+                        : 'Notifications',
+                    subtitle: LocaleHelper.isArabic
+                        ? 'لإشعارات أوقات الصلاة'
+                        : 'For prayer time notifications',
+                    isGranted: notificationGranted,
+                    onTap: _requestNotificationPermission,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<Map<String, bool>> _checkAllPermissions() async {
+    final notificationStatus = await Permission.notification.status;
+    final overlayStatus = await Permission.systemAlertWindow.status;
+    final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+
+    return {
+      'usage': usageStatus,
+      'overlay': overlayStatus.isGranted,
+      'notification': notificationStatus.isGranted,
+    };
+  }
+
+  Widget _buildPermissionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isGranted,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: isGranted ? null : onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isGranted
+              ? AppConstants.primaryGreen.withValues(alpha: 0.1)
+              : AppConstants.error.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: isGranted ? AppConstants.primaryGreen : AppConstants.error,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).textTheme.bodyLarge?.color,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 11,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isGranted
+                    ? AppConstants.primaryGreen.withValues(alpha: 0.2)
+                    : AppConstants.error.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                isGranted
+                    ? (LocaleHelper.isArabic ? 'ممنوح' : 'OK')
+                    : (LocaleHelper.isArabic ? 'إصلاح' : 'FIX'),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isGranted
+                      ? AppConstants.primaryGreen
+                      : AppConstants.error,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openUsageAccessSettings() {
+    const intent = AndroidIntent(
+      action: 'android.settings.USAGE_ACCESS_SETTINGS',
+      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+    );
+    intent.launch();
+  }
+
+  void _openOverlaySettings() {
+    const intent = AndroidIntent(
+      action: 'android.settings.action.MANAGE_OVERLAY_PERMISSION',
+      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+    );
+    intent.launch();
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    final status = await Permission.notification.status;
+    if (status.isPermanentlyDenied) {
+      await openAppSettings();
+    } else {
+      await Permission.notification.request();
+    }
+    setState(() {}); // Trigger rebuild to update status
+  }
+
+  String _getFrequencyLabel(int interval, AppLocalizations l10n) {
+    switch (interval) {
+      case 0:
+        return l10n.frequencyAlways;
+      case 10:
+        return l10n.frequencyEvery10Min;
+      case 20:
+        return l10n.frequencyEvery20Min;
+      case 30:
+        return l10n.frequencyEvery30Min;
+      case 60:
+        return l10n.frequencyEvery60Min;
+      default:
+        return '$interval min';
+    }
+  }
+
+  String _getFrequencyStatus(AppLocalizations l10n) {
+    final manager = FrequencyManager();
+    if (manager.intervalMinutes == 0) {
+      return l10n.frequencyStatusActive;
+    }
+
+    if (manager.lastInterruptionTime == null) {
+      return l10n.frequencyStatusNextTrigger;
+    }
+
+    final now = DateTime.now();
+    final difference = now.difference(manager.lastInterruptionTime!);
+    final remainingMinutes = manager.intervalMinutes - difference.inMinutes;
+
+    if (remainingMinutes <= 0) {
+      return l10n.frequencyStatusReady;
+    } else {
+      return l10n.frequencyStatusCountdown(remainingMinutes);
+    }
   }
 
   Widget _buildLanguageSection() {
@@ -212,7 +473,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             _buildThemeButton('Dark', 'dark', true),
             const SizedBox(width: 8),
-            _buildThemeButton('Light', 'light', false),
+            _buildThemeButton('Light', 'light', true),
             const SizedBox(width: 8),
             _buildThemeButton('Auto', 'auto', true),
           ],
@@ -228,33 +489,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: enabled
             ? () => _updateSettings((s) => s.copyWith(theme: value))
             : null,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppConstants.primaryGreen
-                : AppConstants.overlayLight,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Center(
-            child: Text(
-              enabled
-                  ? label
-                  : (LocaleHelper.isArabic
-                        ? '$label (قريباً)'
-                        : '$label (Soon)'),
-              style: TextStyle(
-                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                fontSize: 13,
+        child: Builder(
+          builder: (context) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return Container(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
                 color: isSelected
-                    ? Colors.white
-                    : enabled
-                    ? AppConstants.textSecondary
-                    : AppConstants.textSecondary.withValues(alpha: 0.5),
-                fontWeight: isSelected ? FontWeight.w600 : null,
+                    ? AppConstants.primaryGreen
+                    : isDark
+                    ? AppConstants.overlayLight
+                    : AppConstants.overlayDark,
+                borderRadius: BorderRadius.circular(12),
               ),
-            ),
-          ),
+              child: Center(
+                child: Text(
+                  enabled
+                      ? label
+                      : (LocaleHelper.isArabic
+                            ? '$label (قريباً)'
+                            : '$label (Soon)'),
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 13,
+                    color: isSelected
+                        ? Colors.white
+                        : enabled
+                        ? (isDark
+                              ? AppConstants.textSecondary
+                              : AppConstants.textSecondaryLight)
+                        : (isDark
+                                  ? AppConstants.textSecondary
+                                  : AppConstants.textSecondaryLight)
+                              .withValues(alpha: 0.5),
+                    fontWeight: isSelected ? FontWeight.w600 : null,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -332,81 +605,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildListTile(String title, IconData trailing, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-        margin: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
-          color: AppConstants.overlayLight,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 15,
-                color: AppConstants.textPrimary,
-              ),
+      child: Builder(
+        builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return Container(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? AppConstants.overlayLight
+                  : AppConstants.overlayDark,
+              borderRadius: BorderRadius.circular(12),
             ),
-            const Spacer(),
-            Icon(trailing, color: AppConstants.textSecondary, size: 20),
-          ],
-        ),
+            child: Row(
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 15,
+                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                  ),
+                ),
+                const Spacer(),
+                Icon(
+                  trailing,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                  size: 20,
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildRadioOption(String label, bool isSelected, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-        margin: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
-          color: AppConstants.overlayLight,
-          borderRadius: BorderRadius.circular(12),
-          border: isSelected
-              ? Border.all(color: AppConstants.primaryGreen, width: 2)
-              : null,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected
-                      ? AppConstants.primaryGreen
-                      : AppConstants.textSecondary,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: isDark ? AppConstants.overlayLight : AppConstants.overlayDark,
+        // Draw the border on the Material if selected
+        shape: isSelected
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(
+                  color: AppConstants.primaryGreen,
                   width: 2,
                 ),
-              ),
-              child: isSelected
-                  ? Center(
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppConstants.primaryGreen,
-                        ),
-                      ),
-                    )
-                  : null,
+              )
+            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected
+                          ? AppConstants.primaryGreen
+                          : (isDark
+                                ? AppConstants.textSecondary
+                                : AppConstants.textSecondaryLight),
+                      width: 2,
+                    ),
+                  ),
+                  child: isSelected
+                      ? Center(
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppConstants.primaryGreen,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 15,
+                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 15,
-                color: AppConstants.textPrimary,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

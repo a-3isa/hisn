@@ -164,6 +164,13 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Start monitoring for blocked apps
   Future<void> startMonitoring() async {
+    if (kDebugMode) {
+      print('[AppMonitorService] startMonitoring() called');
+      print(
+        '[AppMonitorService] _isMonitoring=$_isMonitoring, blockedApps count=${_blockedApps.length}',
+      );
+    }
+
     if (_isMonitoring) {
       if (kDebugMode) {
         print('[AppMonitorService] Already monitoring');
@@ -173,7 +180,9 @@ class AppMonitorService extends ChangeNotifier {
 
     if (_blockedApps.isEmpty) {
       if (kDebugMode) {
-        print('[AppMonitorService] No apps to monitor');
+        print(
+          '[AppMonitorService] ❌ No apps to monitor - _blockedApps is EMPTY',
+        );
       }
       return;
     }
@@ -185,11 +194,24 @@ class AppMonitorService extends ChangeNotifier {
           .map((app) => app.packageName)
           .toList();
 
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Blocked apps: ${_blockedApps.map((a) => "${a.appName}(enabled=${a.isEnabled})").toList()}',
+        );
+        print('[AppMonitorService] Enabled packages: $enabledPackages');
+      }
+
       if (enabledPackages.isEmpty) {
         if (kDebugMode) {
-          print('[AppMonitorService] No enabled apps to monitor');
+          print('[AppMonitorService] ❌ No enabled apps to monitor');
         }
         return;
+      }
+
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] ✓ Calling native startMonitoring with ${enabledPackages.length} packages',
+        );
       }
 
       await _channel.invokeMethod('startMonitoring', {
@@ -199,7 +221,7 @@ class AppMonitorService extends ChangeNotifier {
       _isMonitoring = true;
       if (kDebugMode) {
         print(
-          '[AppMonitorService] Started monitoring ${enabledPackages.length} apps',
+          '[AppMonitorService] ✓ Started monitoring ${enabledPackages.length} apps: $enabledPackages',
         );
       }
 
@@ -207,11 +229,11 @@ class AppMonitorService extends ChangeNotifier {
       _channel.setMethodCallHandler(_handleMethodCall);
     } on PlatformException catch (e) {
       if (kDebugMode) {
-        print('[AppMonitorService] Error starting monitoring: ${e.message}');
+        print('[AppMonitorService] ❌ Error starting monitoring: ${e.message}');
       }
     } on MissingPluginException {
       if (kDebugMode) {
-        print('[AppMonitorService] Platform channel not available');
+        print('[AppMonitorService] ❌ Platform channel not available');
       }
     }
   }
@@ -298,11 +320,23 @@ class AppMonitorService extends ChangeNotifier {
         break;
       case 'navigateToContent':
         if (kDebugMode) {
-          print('[AppMonitorService] Navigation requested: ${call.arguments}');
+          print(
+            '[AppMonitorService] Navigation requested from MainActivity: ${call.arguments}',
+          );
         }
         if (onNavigationRequested != null) {
           try {
-            final args = Map<String, dynamic>.from(call.arguments);
+            // Handle both warm start (from MainActivity) and other navigation requests
+            final args = call.arguments is Map
+                ? Map<String, dynamic>.from(call.arguments)
+                : <String, dynamic>{};
+
+            if (kDebugMode) {
+              print(
+                '[AppMonitorService] Invoking navigation callback with args: $args',
+              );
+            }
+
             onNavigationRequested!(args);
           } catch (e) {
             if (kDebugMode) {
@@ -311,7 +345,7 @@ class AppMonitorService extends ChangeNotifier {
           }
         } else {
           if (kDebugMode) {
-            print('[AppMonitorService] Navigation callback not set');
+            print('[AppMonitorService] Navigation callback not set yet');
           }
         }
         break;

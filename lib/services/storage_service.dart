@@ -56,6 +56,7 @@ class StorageService {
   static const String _keyLastReadAyah = 'last_read_ayah';
   static const String _keyLastReadPage = 'last_read_page';
   static const String _keyQuranContentIndex = 'quran_content_index';
+  static const String _keyLastInterruptionTime = 'last_interruption_time';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -97,6 +98,23 @@ class StorageService {
       try {
         final settings = loadSettings();
         settingsNotifier.value = settings;
+
+        // CRITICAL: Sync interval to native SharedPreferences on init
+        // This ensures native AccessibilityService has correct interval from startup
+        await _nativePrefs!.setInt(
+          'interruption_interval_minutes',
+          settings.interruptionIntervalMinutes,
+        );
+        // Verify the write was successful
+        final writtenValue = _nativePrefs!.getInt(
+          'interruption_interval_minutes',
+        );
+        if (kDebugMode) {
+          print(
+            '[StorageService] ✓ Synced interval ${settings.interruptionIntervalMinutes} '
+            'to native (verified: $writtenValue)',
+          );
+        }
       } catch (e) {
         if (kDebugMode) {
           print('[StorageService] Error loading settings for notifier: $e');
@@ -114,6 +132,19 @@ class StorageService {
       }
       rethrow;
     }
+  }
+
+  /// Reset initialization state for testing
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    _isInitialized = false;
+    if (_settingsBox != null && _settingsBox!.isOpen) {
+      // Don't close, just nullify, as Hive.deleteFromDisk handles cleanup usually
+      // But for robustness in tests:
+      await _settingsBox!.close();
+    }
+    _settingsBox = null;
+    _nativePrefs = null;
   }
 
   /// Ensure Hive boxes are initialized
@@ -141,6 +172,16 @@ class StorageService {
           'interruption_interval_minutes',
           settings.interruptionIntervalMinutes,
         );
+        // Verify the write
+        final writtenValue = _nativePrefs!.getInt(
+          'interruption_interval_minutes',
+        );
+        if (kDebugMode) {
+          print(
+            '[StorageService] ✓ Synced interval to native: ${settings.interruptionIntervalMinutes} '
+            '(verified: $writtenValue)',
+          );
+        }
       }
 
       if (kDebugMode) {
@@ -199,11 +240,17 @@ class StorageService {
   /// Load user statistics from storage (SharedPreferences for native bridge)
   ///
   /// Returns initial statistics if none are saved.
-  static Future<UserStatistics> loadStatisticsAsync() async {
+  /// OPTIMIZATION: forceReload controls whether to call expensive reload().
+  /// Set to false when you know native code hasn't changed the data.
+  static Future<UserStatistics> loadStatisticsAsync({
+    bool forceReload = true,
+  }) async {
     _ensureInitialized();
     try {
-      // Reload SharedPreferences to get latest changes from native code
-      await _nativePrefs!.reload();
+      // OPTIMIZATION: Only reload when expecting native changes
+      if (forceReload) {
+        await _nativePrefs!.reload();
+      }
       // Read from SharedPreferences (native Android code also writes here)
       final jsonString = _nativePrefs!.getString('user_stats');
       if (kDebugMode) {
@@ -392,6 +439,46 @@ class StorageService {
         print('[StorageService] Error getting daily count: $e');
       }
       return 0;
+    }
+  }
+
+  // ================== Last Interruption Time ==================
+
+  /// Save last interruption timestamp for frequency manager persistence
+  static Future<void> saveLastInterruptionTime(DateTime time) async {
+    _ensureInitialized();
+    try {
+      await _settingsBox!.put(_keyLastInterruptionTime, time.toIso8601String());
+      // Also sync to native for AccessibilityService
+      await _nativePrefs!.setString(
+        'last_interruption_time',
+        time.toIso8601String(),
+      );
+      if (kDebugMode) {
+        print('[StorageService] Last interruption time saved: $time');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving last interruption time: $e');
+      }
+    }
+  }
+
+  /// Load last interruption timestamp
+  /// Returns null if never recorded
+  static DateTime? loadLastInterruptionTime() {
+    _ensureInitialized();
+    try {
+      final timeString = _settingsBox!.get(_keyLastInterruptionTime) as String?;
+      if (timeString == null || timeString.isEmpty) {
+        return null;
+      }
+      return DateTime.parse(timeString);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading last interruption time: $e');
+      }
+      return null;
     }
   }
 
@@ -796,6 +883,77 @@ class StorageService {
         print('[StorageService] Error loading daily tasks: $e');
       }
       return [];
+    }
+  }
+
+  /// Sync daily tasks to SharedPreferences for native Android overlay
+  ///
+  /// This enables the Kotlin OverlayService to display and interact with tasks
+  static Future<void> saveDailyTasksForNative(List<DailyTask> tasks) async {
+    _ensureInitialized();
+    try {
+      // Only sync today's incomplete tasks to keep payload small
+      final today = DateTime.now();
+      final todayTasks = tasks.where((task) {
+        return task.isForDate(today) && !task.isCompleted;
+      }).toList();
+
+      final jsonList = todayTasks
+          .map(
+            (task) => {
+              'id': task.id,
+              'titleAr': task.titleAr,
+              'titleEn': task.titleEn,
+              'targetCount': task.targetCount,
+              'completedCount': task.completedCount,
+            },
+          )
+          .toList();
+
+      final jsonString = json.encode(jsonList);
+      await _nativePrefs!.setString('daily_tasks_json', jsonString);
+
+      if (kDebugMode) {
+        print(
+          '[StorageService] Daily tasks synced to native (${todayTasks.length} incomplete tasks)',
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error syncing daily tasks to native: $e');
+      }
+    }
+  }
+
+  /// Load task completion state from native overlay
+  ///
+  /// Returns map of task IDs that were completed in the overlay
+  static Map<String, bool> loadNativeTaskCompletions() {
+    _ensureInitialized();
+    try {
+      final jsonString = _nativePrefs!.getString('completed_tasks_json');
+      if (jsonString == null || jsonString.isEmpty) {
+        return {};
+      }
+      final decoded = json.decode(jsonString) as Map<String, dynamic>;
+      return decoded.map((key, value) => MapEntry(key, value as bool));
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error loading native task completions: $e');
+      }
+      return {};
+    }
+  }
+
+  /// Clear native task completions after syncing back to Flutter
+  static Future<void> clearNativeTaskCompletions() async {
+    _ensureInitialized();
+    try {
+      await _nativePrefs!.remove('completed_tasks_json');
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error clearing native task completions: $e');
+      }
     }
   }
 

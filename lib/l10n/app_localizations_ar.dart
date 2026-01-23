@@ -111,5 +111,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetCounters => 'إعادة تعيين العداد';
 
   @override
-  String get quickActions => 'الأفعال السريعة';
+  String get quickActions => 'أفعال سريعة';
+
+  @override
+  String get settingsFrequencyTitle => 'تكرار المقاطعة';
+
+  @override
+  String get frequencyAlways => 'دائماً (كل مرة)';
+
+  @override
+  String get frequencyEvery10Min => 'كل 10 دقائق';
+
+  @override
+  String get frequencyEvery20Min => 'كل 20 دقيقة';
+
+  @override
+  String get frequencyEvery30Min => 'كل 30 دقيقة';
+
+  @override
+  String get frequencyEvery60Min => 'كل 60 دقيقة';
+
+  @override
+  String get frequencyStatusActive => 'يعمل عند كل فتح للتطبيق';
+
+  @override
+  String get frequencyStatusNextTrigger =>
+      'سيتم تفعيل المحتوى عند الفتح القادم';
+
+  @override
+  String get frequencyStatusReady => 'جاهز للمقاطعة التالية';
+
+  @override
+  String frequencyStatusCountdown(int minutes) {
+    return 'المقاطعة التالية خلال ~$minutes دقيقة';
+  }
 }
