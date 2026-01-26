@@ -190,6 +190,17 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
           ),
         ),
         AppMonitorService().initialize(blockedApps),
+        // Preload Data (Warm Caches)
+        AdhkarService().initialize(),
+      ]);
+      
+      // Start data loading in parallel but await to ensure data is ready when app opens
+      // This might delay splash screen slightly but ensures instant screen loads
+      await Future.wait([
+        // Preload Surahs
+        DatabaseService().getSurahs(),
+        // Preload Adhkar Categories
+        AdhkarService().getCategories(), 
       ]);
 
       // CRITICAL FIX: Explicitly ensure settings are synced to native before starting monitoring

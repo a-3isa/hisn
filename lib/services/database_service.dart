@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/quran_pages.dart';
 import '../models/adhkar_category.dart';
 import '../models/content_item.dart';
@@ -75,20 +76,9 @@ class DatabaseService {
     return text.replaceAll(_verseCleaningRegex, '').trim();
   }
 
-  Database? _quranDatabase;
-  Database? _hisnDatabase;
-
-  // Initialization state tracking with Completer for proper async synchronization
-  bool _isInitialized = false;
-  Completer<void>? _initCompleter;
-  Object? _initError;
-
-  /// Check if the database service has been fully initialized
-  bool get isInitialized => _isInitialized;
-
-  /// Check if initialization is in progress
-  bool get isInitializing =>
-      _initCompleter != null && !_initCompleter!.isCompleted;
+  // Future futures for database initialization (prevents race conditions)
+  Future<Database>? _quranDbFuture;
+  Future<Database>? _hisnDbFuture;
 
   // Flag to track if page column exists (checked once during init)
   bool? _hasPageColumn;
@@ -102,73 +92,45 @@ class DatabaseService {
   // Static cache for Surah list (never changes, so cache permanently)
   static List<SurahInfo>? _cachedSurahs;
 
-  Future<Database> get quranDatabase async {
-    if (_quranDatabase != null) return _quranDatabase!;
-    _quranDatabase = await _initDatabase('Quraan.sqlite');
-    return _quranDatabase!;
+  /// Get Quran database (lazy loaded, singleton future)
+  Future<Database> get quranDatabase {
+    _quranDbFuture ??= _initDatabase('Quraan.sqlite');
+    return _quranDbFuture!;
   }
 
-  Future<Database> get hisnDatabase async {
-    if (_hisnDatabase != null) return _hisnDatabase!;
-    _hisnDatabase = await _initDatabase('hisnul_muslim.sqlite');
-    return _hisnDatabase!;
+  /// Get Hisn database (lazy loaded, singleton future)
+  Future<Database> get hisnDatabase {
+    _hisnDbFuture ??= _initDatabase('hisnul_muslim.sqlite');
+    return _hisnDbFuture!;
   }
 
-  /// Wait for initialization to complete (for screens to use)
-  /// Returns immediately if already initialized
-  /// Throws if initialization failed
+  /// Wait for initialization to complete
+  /// Only needed if you want to ensure BOTH are ready,
+  /// otherwise just accessing quranDatabase/hisnDatabase is sufficient.
   Future<void> waitForInitialization() async {
-    if (_isInitialized) return;
-
-    // If initialization hasn't started yet, start it
-    if (_initCompleter == null) {
-      await initialize();
-      return;
-    }
-
-    // Wait for ongoing initialization
-    await _initCompleter!.future;
-
-    // Check if initialization failed
-    if (_initError != null) {
-      throw _initError!;
+    try {
+      await Future.wait([quranDatabase, hisnDatabase]);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] waitForInitialization failed: $e');
+      }
+      rethrow;
     }
   }
 
   /// Ensure both databases are initialized and copied from assets if needed
   /// Uses parallel initialization for faster startup
   Future<void> initialize() async {
-    if (_isInitialized) {
-      if (kDebugMode) {
-        print('[DatabaseService] Already initialized');
-      }
-      return;
-    }
-
-    // If initialization is already in progress, wait for it
-    if (_initCompleter != null && !_initCompleter!.isCompleted) {
-      if (kDebugMode) {
-        print(
-          '[DatabaseService] Initialization already in progress, waiting...',
-        );
-      }
-      await _initCompleter!.future;
-      return;
-    }
-
-    // Start new initialization
-    _initCompleter = Completer<void>();
-    _initError = null;
-
+    final stopwatch = Stopwatch()..start();
     try {
-      if (kDebugMode) {
-        print('[DatabaseService] Starting initialization...');
-      }
+      debugPrint(
+        '[${DateTime.now()}] [DatabaseService] Starting initialization...',
+      );
 
-      // OPTIMIZATION: Initialize both databases in parallel instead of sequentially
+      // Initialize both databases in parallel
       await Future.wait([quranDatabase, hisnDatabase]);
 
-      // Check if page column exists (one-time check)
+      // Check if page column exists (one-time check on quran DB)
       await _checkPageColumn();
 
       // Defer index verification to avoid blocking startup (debug only)
@@ -176,21 +138,28 @@ class DatabaseService {
         Future.delayed(const Duration(seconds: 1), () => _verifyIndexes());
       }
 
-      _isInitialized = true;
-      _initCompleter!.complete();
-
-      if (kDebugMode) {
-        print('[DatabaseService] ✓ Initialization complete');
-      }
+      debugPrint(
+        '[${DateTime.now()}] [DatabaseService] ✓ Initialization complete in ${stopwatch.elapsedMilliseconds}ms',
+      );
     } catch (e) {
-      _initError = e;
-      _initCompleter!.completeError(e);
-
-      if (kDebugMode) {
-        print('[DatabaseService] ❌ Initialization failed: $e');
-      }
+      debugPrint(
+        '[${DateTime.now()}] [DatabaseService] ❌ Initialization failed: $e',
+      );
       rethrow;
     }
+  }
+
+  /// Reset initialization state to allow retrying
+  /// Call this when the user taps "Retry" after a failure
+  void retryInitialization() {
+    debugPrint(
+      '[${DateTime.now()}] [DatabaseService] 🔄 Retrying initialization...',
+    );
+    _quranDbFuture = null;
+    _hisnDbFuture = null;
+    _hasPageColumn = null;
+    // Clearing caches is also a good idea on retry
+    clearCache();
   }
 
   /// Check if page column exists in Quran database
@@ -240,16 +209,67 @@ class DatabaseService {
     }
   }
 
+  /// Set the last read index for the overlay
+  /// Calculates the 0-based linear index of the verse in the entire Quran
+  Future<void> setLastReadIndex(int surahNumber, int ayahNumber) async {
+    final db = await quranDatabase;
+    try {
+      // Calculate 0-based index of this verse in the entire Quran
+      // Count verses in previous surahs + verses in current surah before this ayah
+      // This matches the linear index used by the overlay
+      // Note: 'ALL' table has SURA_num and AYA_num
+      // Query: SELECT COUNT(*) FROM `ALL` WHERE SURA_num < ? OR (SURA_num = ? AND AYA_num < ?)
+
+      final count = Sqflite.firstIntValue(
+        await db.rawQuery(
+          '''
+        SELECT COUNT(*) FROM `ALL` 
+        WHERE SURA_num < ? OR (SURA_num = ? AND AYA_num < ?)
+      ''',
+          [surahNumber, surahNumber, ayahNumber],
+        ),
+      );
+
+      if (count != null) {
+        final prefs = await SharedPreferences.getInstance();
+        // The overlay reads 'flutter.quran_content_index' because SharedPreferences (Android) prefix keys with "flutter."
+        // We use 'quran_content_index' here which results in 'flutter.quran_content_index' in the XML.
+        await prefs.setInt('quran_content_index', count);
+        if (kDebugMode) {
+          print(
+            '[DatabaseService] Saved last read index: $count (Surah $surahNumber, Ayah $ayahNumber)',
+          );
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error setting last read index: $e');
+      }
+    }
+  }
+
   Future<Database> _initDatabase(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
+    final prefs = await SharedPreferences.getInstance();
+
+    // Version key for this specific database file
+    // We bump this version if we update the asset and want to force a copy
+    const int currentDbVersion = 2;
+    final String versionKey = 'db_version_$fileName';
+    final int savedVersion = prefs.getInt(versionKey) ?? 0;
 
     // Check if database exists
     bool exists = await databaseExists(path);
-    bool shouldCopy = !exists;
+    bool shouldCopy = !exists || savedVersion < currentDbVersion;
 
-    // For Quraan.sqlite, check if we have the new Tafseer column
-    if (exists && fileName == 'Quraan.sqlite') {
+    // For Quraan.sqlite, we historically had a schema check.
+    // If we are on the current version, we can skip the expensive schema check.
+    if (!shouldCopy &&
+        exists &&
+        fileName == 'Quraan.sqlite' &&
+        savedVersion == 0) {
+      // Legacy check: only do this if we haven't stamped with a version yet
       try {
         final db = await openDatabase(path, readOnly: true);
         try {
@@ -306,6 +326,9 @@ class DatabaseService {
 
       // After copying, run migration to ensure indexes exist
       await _runMigration(path, fileName);
+
+      // Update version stamp
+      await prefs.setInt(versionKey, currentDbVersion);
     } else {
       // Database exists and is valid - run migration once if needed
       await _runMigrationIfNeeded(path, fileName);
@@ -423,6 +446,12 @@ class DatabaseService {
   // Track which databases have been migrated this session
   static final Set<String> _migrationCompleted = {};
 
+  /// Access currently cached surahs synchronously
+  List<SurahInfo>? get cachedSurahs => _cachedSurahs;
+
+  // Future to deduplicate getSurahs calls
+  Future<List<SurahInfo>>? _surahsLoadingFuture;
+
   /// Get all Surahs (hybrid approach: static metadata + DB structure)
   /// OPTIMIZATION: Results are cached permanently since Surah metadata never changes
   Future<List<SurahInfo>> getSurahs() async {
@@ -434,6 +463,20 @@ class DatabaseService {
       return _cachedSurahs!;
     }
 
+    // Return existing future if loading is in progress
+    if (_surahsLoadingFuture != null) {
+      if (kDebugMode) {
+        print('[DatabaseService] Joining existing Surah loading future');
+      }
+      return _surahsLoadingFuture!;
+    }
+
+    // Start loading
+    _surahsLoadingFuture = _loadSurahsInternal();
+    return _surahsLoadingFuture!;
+  }
+
+  Future<List<SurahInfo>> _loadSurahsInternal() async {
     final db = await quranDatabase;
     List<SurahInfo> surahs = [];
 
@@ -506,6 +549,8 @@ class DatabaseService {
 
     // Cache the result permanently
     _cachedSurahs = surahs;
+    _surahsLoadingFuture = null; // Clear future ref
+
     if (kDebugMode) {
       print('[DatabaseService] Cached ${surahs.length} Surahs');
     }

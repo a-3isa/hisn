@@ -1,6 +1,7 @@
 // lib/services/adhkar_service.dart
 // Business logic for adhkar management
 
+import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../models/adhkar_category.dart';
 import 'database_service.dart';
@@ -10,7 +11,7 @@ import 'storage_service.dart';
 ///
 /// Provides methods for fetching categories, individual adhkar,
 /// managing counters, and tracking daily progress.
-class AdhkarService {
+class AdhkarService with WidgetsBindingObserver {
   static final AdhkarService _instance = AdhkarService._internal();
   factory AdhkarService() => _instance;
   AdhkarService._internal();
@@ -29,11 +30,39 @@ class AdhkarService {
   /// Last reset date for counters
   DateTime? _lastResetDate;
 
+  bool _isInitialized = false;
+
   /// Initialize the service
   Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    WidgetsBinding.instance.addObserver(this);
     await _loadCounters();
     _checkDailyReset();
+    _isInitialized = true;
+    debugPrint('[AdhkarService] Initialized');
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (kDebugMode) {
+        print('[AdhkarService] App resumed, reloading counters...');
+      }
+      reloadCounters();
+      _checkDailyReset();
+    }
+  }
+
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  /// Access currently cached categories synchronously
+  List<AdhkarCategory>? get cachedCategories => _categoriesCache;
+
+  // Future to deduplicate loading calls
+  Future<List<AdhkarCategory>>? _categoriesLoadingFuture;
 
   /// Get all adhkar categories
   Future<List<AdhkarCategory>> getCategories() async {
@@ -41,16 +70,33 @@ class AdhkarService {
       return _categoriesCache!;
     }
 
+    // Return existing future if loading is in progress
+    if (_categoriesLoadingFuture != null) {
+      if (kDebugMode) {
+        print('[AdhkarService] Joining existing Categories loading future');
+      }
+      return _categoriesLoadingFuture!;
+    }
+
+    _categoriesLoadingFuture = _loadCategoriesInternal();
+    return _categoriesLoadingFuture!;
+  }
+
+  Future<List<AdhkarCategory>> _loadCategoriesInternal() async {
     try {
       _categoriesCache = await _dbService.getAdhkarCategories();
+
       if (kDebugMode) {
         print('[AdhkarService] Loaded ${_categoriesCache!.length} categories');
       }
+
+      _categoriesLoadingFuture = null; // Clear future
       return _categoriesCache!;
     } catch (e) {
       if (kDebugMode) {
         print('[AdhkarService] Error loading categories: $e');
       }
+      _categoriesLoadingFuture = null; // Clear future on error
       return [];
     }
   }
@@ -239,5 +285,22 @@ class AdhkarService {
   void clearCache() {
     _categoriesCache = null;
     _adhkarCache.clear();
+  }
+
+  /// Reload counters (e.g. when returning from background)
+  Future<void> reloadCounters() async {
+    await _loadCounters();
+    // Update cached adhkar items
+    for (final adhkarList in _adhkarCache.values) {
+      for (final item in adhkarList) {
+        final savedCount = _counters[item.id];
+        if (savedCount != null) {
+          item.currentCount = savedCount;
+        }
+      }
+    }
+    if (kDebugMode) {
+      print('[AdhkarService] Counters reloaded from storage');
+    }
   }
 }

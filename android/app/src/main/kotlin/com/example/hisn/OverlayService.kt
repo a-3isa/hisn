@@ -250,8 +250,18 @@ class OverlayService : Service() {
     private fun showOverlay() {
         if (overlayView != null) return
         
-        // Container with back button handling
+        // Container with back button handling and Global Swipe Gesture
         val container = object : android.widget.FrameLayout(applicationContext) {
+            private var startX = 0f
+            private var startY = 0f
+            private var isTracking = false
+            private val swipeThreshold by lazy { 
+                applicationContext.resources.displayMetrics.widthPixels * 0.3f 
+            }
+            private val touchSlop by lazy {
+                android.view.ViewConfiguration.get(applicationContext).scaledTouchSlop
+            }
+
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                     Log.d(TAG, "Back button pressed - dismissing")
@@ -259,6 +269,65 @@ class OverlayService : Service() {
                     return true
                 }
                 return super.dispatchKeyEvent(event)
+            }
+            
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                when (ev.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        startX = ev.rawX
+                        startY = ev.rawY
+                        isTracking = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val currentX = ev.rawX
+                        val currentY = ev.rawY
+                        val deltaX = startX - currentX // Positive if swiping Left
+                        val deltaY = kotlin.math.abs(startY - currentY)
+                        
+                        if (!isTracking) {
+                            // Check if we should start tracking (more horizontal than vertical, and moved past slop)
+                            if (deltaX > touchSlop && deltaX > deltaY) {
+                                isTracking = true
+                                // Don't let children see this event anymore
+                                ev.action = android.view.MotionEvent.ACTION_CANCEL
+                                super.dispatchTouchEvent(ev)
+                                return true
+                            }
+                        }
+                        
+                        if (isTracking) {
+                            // Provide visual feedback (drag the view left)
+                            // We move the container itself or children. Moving 'this' works well.
+                            this.translationX = -deltaX
+                            return true
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        if (isTracking) {
+                            val deltaX = startX - ev.rawX
+                            
+                            if (ev.action == android.view.MotionEvent.ACTION_UP && deltaX > swipeThreshold) {
+                                // Successful swipe
+                                Log.d(TAG, "Global swipe committed: delta=$deltaX")
+                                try {
+                                    // SWAP: Swipe now means "Continue to App" (Dismiss overlay)
+                                    recordInteraction(closedApp = false)
+                                    dismiss()
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Error processing swipe action", e)
+                                    animate().translationX(0f).setDuration(200).start()
+                                }
+                            } else {
+                                // Snap back
+                                animate().translationX(0f).setDuration(200).start()
+                            }
+                            isTracking = false
+                            return true
+                        }
+                    }
+                }
+                // Pass through if not tracking
+                return super.dispatchTouchEvent(ev)
             }
         }.apply {
             isFocusable = true
@@ -330,7 +399,9 @@ class OverlayService : Service() {
         val surahId: Int = 0,
         val ayahNum: Int = 0,
         val categoryName: String = "",
-        val adhkarId: Int = 0  // Specific adhkar item ID for precise navigation
+        val adhkarId: Int = 0,  // Specific adhkar item ID for precise navigation
+        val repeatCount: Int = 1,
+        val currentCount: Int = 0
     )
     
     /**
@@ -384,6 +455,10 @@ class OverlayService : Service() {
     /**
      * Get content from SQLite databases with metadata.
      */
+    /**
+     * Get content from SQLite databases with metadata.
+     * Updated to support Chunk-based reading.
+     */
     private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         val random = Random()
@@ -391,7 +466,11 @@ class OverlayService : Service() {
         val useQuran = random.nextBoolean()
         
         if (useQuran) {
-            val quranIndex = prefs.getLong("flutter.quran_content_index", 0L).toInt()
+            val quranIndex = try {
+                prefs.getLong("flutter.quran_content_index", 0L).toInt()
+            } catch (e: ClassCastException) {
+                prefs.getInt("flutter.quran_content_index", 0)
+            }
             
             val quranDb = context.getDatabasePath("Quraan.sqlite")
             if (quranDb.exists()) {
@@ -407,34 +486,127 @@ class OverlayService : Service() {
                     countCursor.close()
 
                     if (totalVerses > 0) {
+                        // 1. Get info for current position
                         val safeIndex = quranIndex % totalVerses
-                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
+                        val cursor = db.rawQuery("SELECT SURA_num, AYA_num, chunks FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
+                        
+                        var currSura = 1
+                        var currAya = 1
+                        var currChunk = 1
                         
                         if (cursor.moveToFirst()) {
-                            val textCol = cursor.getColumnIndex("AYA")
-                            val suraCol = cursor.getColumnIndex("SURA_num")
-                            val ayahCol = cursor.getColumnIndex("AYA_num")
-                            
-                            if (textCol != -1) {
-                                val text = cursor.getString(textCol)
-                                val surahId = if (suraCol != -1) cursor.getInt(suraCol) else 0
-                                val verseId = if (ayahCol != -1) cursor.getInt(ayahCol) else 0
-                                
-                                cursor.close()
-                                db.close()
-                                
-                                prefs.edit().putLong("flutter.quran_content_index", (quranIndex + 1).toLong()).apply()
-                                
-                                return ContentWithMetadata(
-                                    arabicText = text,
-                                    reference = "Surah $surahId : Ayah $verseId",
-                                    contentType = "quran",
-                                    surahId = surahId,
-                                    ayahNum = verseId
-                                )
-                            }
+                            currSura = cursor.getInt(0)
+                            currAya = cursor.getInt(1)
+                            // 'chunks' is passed as String or Int depending on schema update, safe to read as Int
+                            currChunk = cursor.getInt(2)
                         }
                         cursor.close()
+                        
+                        // 2. Check if this is the last ayah of the current chunk
+                        // Query the last ayah of this chunk
+                        val lastAyahCursor = db.rawQuery(
+                            "SELECT SURA_num, AYA_num FROM $tableName WHERE chunks = ? ORDER BY SURA_num DESC, AYA_num DESC LIMIT 1",
+                            arrayOf(currChunk.toString())
+                        )
+                        var chunkLastSura = 0
+                        var chunkLastAya = 0
+                        if (lastAyahCursor.moveToFirst()) {
+                            chunkLastSura = lastAyahCursor.getInt(0)
+                            chunkLastAya = lastAyahCursor.getInt(1)
+                        }
+                        lastAyahCursor.close()
+                        
+                        // 3. Determine Target Chunk
+                        var targetChunk = currChunk
+                        if (currSura == chunkLastSura && currAya == chunkLastAya) {
+                            // We are at the end of the current chunk -> Move to next
+                            targetChunk = currChunk + 1
+                        } else {
+                            // We are in the middle (or start) -> Show current chunk to complete it
+                            targetChunk = currChunk
+                        }
+                        
+                        // 4. Fetch content for Target Chunk
+                        val contentCursor = db.rawQuery(
+                            "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = ? ORDER BY SURA_num ASC, AYA_num ASC",
+                            arrayOf(targetChunk.toString())
+                        )
+                        
+                        val sb = StringBuilder()
+                        var firstSura = 0
+                        var firstAya = 0
+                        var lastSura = 0
+                        var lastAya = 0
+                        var hasContent = false
+                        
+                        while (contentCursor.moveToNext()) {
+                            if (!hasContent) {
+                                firstSura = contentCursor.getInt(0)
+                                firstAya = contentCursor.getInt(1)
+                            }
+                            lastSura = contentCursor.getInt(0)
+                            lastAya = contentCursor.getInt(1)
+                            
+                            val text = contentCursor.getString(2)
+                            if (hasContent) sb.append(" \u06DD ") // Ayah separator (simple formatting)
+                            sb.append(text)
+                            hasContent = true
+                        }
+                        contentCursor.close()
+                        
+                        // Handle wrap-around or empty result (end of Quran)
+                        if (!hasContent && targetChunk > 1) {
+                            // Wrap to chunk 1
+                            val retryCursor = db.rawQuery(
+                                "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = '1' ORDER BY SURA_num ASC, AYA_num ASC",
+                                null
+                            )
+                             while (retryCursor.moveToNext()) {
+                                if (!hasContent) {
+                                    firstSura = retryCursor.getInt(0)
+                                    firstAya = retryCursor.getInt(1)
+                                }
+                                lastSura = retryCursor.getInt(0)
+                                lastAya = retryCursor.getInt(1)
+                                val text = retryCursor.getString(2)
+                                if (hasContent) sb.append(" \u06DD ") 
+                                sb.append(text)
+                                hasContent = true
+                            }
+                            retryCursor.close()
+                        }
+                        
+                        db.close()
+                        
+                        if (hasContent) {
+                             // 5. Update Index to point to the LAST ayah of the displayed chunk
+                             // We need to find the absolute index (OFFSET) of (lastSura, lastAya)
+                             // Re-open DB slightly inefficient but safe
+                             val checkDb = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                             val countQuery = "SELECT COUNT(*) FROM $tableName WHERE (SURA_num < ?) OR (SURA_num = ? AND AYA_num <= ?)"
+                             val idxCursor = checkDb.rawQuery(countQuery, arrayOf(lastSura.toString(), lastSura.toString(), lastAya.toString()))
+                             var newIndex = quranIndex // Fallback
+                             if (idxCursor.moveToFirst()) {
+                                 newIndex = (idxCursor.getLong(0) - 1).toInt()
+                             }
+                             idxCursor.close()
+                             checkDb.close()
+                             
+                             prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
+                             
+                             val refText = if (firstSura == lastSura) 
+                                 "Surah $firstSura : $firstAya-$lastAya" 
+                             else 
+                                 "Surah $firstSura:$firstAya - $lastSura:$lastAya"
+
+                             return ContentWithMetadata(
+                                 arabicText = sb.toString(),
+                                 reference = refText,
+                                 contentType = "quran",
+                                 surahId = firstSura,
+                                 ayahNum = firstAya // Navigate to start of chunk when clicked
+                             )
+                        }
                     }
                     db.close()
                 } catch (e: Exception) {
@@ -459,8 +631,6 @@ class OverlayService : Service() {
 
                     if (totalSupplications > 0) {
                         val safeIndex = hisnIndex % totalSupplications
-                        // JOIN with categories to get the correct category name (name_ar)
-                        // Also get adhkar ID for precise navigation
                         val query = """
                             SELECT a.id, a.arabic_text, c.name_ar 
                             FROM adhkar a 
@@ -475,6 +645,11 @@ class OverlayService : Service() {
                             val categoryIdx = cursor.getColumnIndex("name_ar")
                             val adhkarId = if (idIdx != -1) cursor.getInt(idIdx) else 0
                             val text = if (textIdx != -1) cursor.getString(textIdx) else ""
+                            // Check repetitions column if exists (it should based on schema)
+                            val repeatIdx = cursor.getColumnIndex("repetitions")
+                            var repeatCount = if (repeatIdx != -1) cursor.getInt(repeatIdx) else 1
+                            if (repeatCount < 1) repeatCount = 1
+
                             val category = if (categoryIdx != -1) cursor.getString(categoryIdx) ?: "أذكار" else "أذكار"
 
                             cursor.close()
@@ -483,12 +658,25 @@ class OverlayService : Service() {
                             if (text.isNotEmpty()) {
                                 prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
                                 
+                                // Load current count from SharedPreferences (Synced from Flutter)
+                                var currentCount = 0
+                                try {
+                                    val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                                    val countersMap = JSONObject(countersJson)
+                                    val key = "adhkar_${adhkarId}"
+                                    currentCount = countersMap.optInt(key, 0)
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Error loading adhkar counters", e)
+                                }
+
                                 return ContentWithMetadata(
                                     arabicText = text,
                                     reference = "Hisn ul-Muslim",
                                     contentType = "hisn",
                                     categoryName = category,
-                                    adhkarId = adhkarId
+                                    adhkarId = adhkarId,
+                                    repeatCount = repeatCount,
+                                    currentCount = currentCount
                                 )
                             }
                         }
@@ -783,7 +971,8 @@ class OverlayService : Service() {
         
         // Create floating particles
         val random = java.util.Random()
-        val particleCount = 12
+        // Reduced particle count for better performance/less lag
+        val particleCount = 4
         for (i in 0 until particleCount) {
             val particleSize = dp(random.nextInt(6) + 3)
             val startX = random.nextInt(screenWidth)
@@ -869,27 +1058,28 @@ class OverlayService : Service() {
         // })
         
         // ===== COMPACT TITLE WITH INLINE ICON =====
-        // val titleText = if (isQuran) "آية من القرآن" else "ذكرٌ من حصن المسلم"
-        // val titleRow = android.widget.LinearLayout(applicationContext).apply {
-        //     orientation = android.widget.LinearLayout.HORIZONTAL
-        //     gravity = Gravity.CENTER
-        //     layoutParams = android.widget.LinearLayout.LayoutParams(
-        //         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-        //         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-        //     ).apply {
-        //         bottomMargin = dp(16)
-        //     }
-        // }
+        val titleText = if (isQuran) "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ" else ""
+        val titleRow = android.widget.LinearLayout(applicationContext).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+                topMargin = dp(32)
+            }
+        }
         
         // Small icon
-        titleRow.addView(android.widget.ImageView(applicationContext).apply {
-            setImageResource(iconResource)
-            layoutParams = android.widget.LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-                marginEnd = dp(10)
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        })
+        // titleRow.addView(android.widget.ImageView(applicationContext).apply {
+        //     setImageResource(iconResource)
+        //     layoutParams = android.widget.LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+        //         marginEnd = dp(10)
+        //         gravity = Gravity.CENTER_VERTICAL
+        //     }
+        //     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        // })
         
         // Title text
         titleRow.addView(android.widget.TextView(applicationContext).apply {
@@ -914,6 +1104,7 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(20)
+                topMargin = dp(50)
             }
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.parseColor(cardGlassColor))
@@ -962,6 +1153,118 @@ class OverlayService : Service() {
             letterSpacing = 0.06f
         })
         
+        // ===== PROGRESS TRACKER (NEW FEATURE) =====
+        if (!isQuran && contentData.repeatCount > 1) {
+            val progressContainer = android.widget.LinearLayout(applicationContext).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(16)
+                    bottomMargin = dp(8)
+                }
+            }
+
+            // Circular Progress Background
+            val progressSize = dp(60)
+            val progressView = android.widget.FrameLayout(applicationContext).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(progressSize, progressSize)
+                
+                // Click to increment
+                isClickable = true
+                isFocusable = true
+                
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.parseColor("#15FFFFFF"))
+                    setStroke(dp(2), android.graphics.Color.parseColor("#30FFFFFF"))
+                }
+            }
+
+            // Progress Text
+            val progressText = android.widget.TextView(applicationContext).apply {
+                text = "${contentData.currentCount}/${contentData.repeatCount}"
+                setTextColor(android.graphics.Color.parseColor(goldColor))
+                textSize = 16f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+            
+            progressView.addView(progressText)
+            
+            // Helper to update progress
+            var currentCount = contentData.currentCount
+            val targetCount = contentData.repeatCount
+            
+            // Handle Increment
+            progressView.setOnClickListener {
+                if (currentCount < targetCount) {
+                    currentCount++
+                    progressText.text = "$currentCount/$targetCount"
+                    
+                    // Visual feedback
+                    progressView.animate().scaleX(0.9f).scaleY(0.9f).setDuration(50).withEndAction {
+                        progressView.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                    }.start()
+                    
+                    if (currentCount == targetCount) {
+                        progressText.setTextColor(android.graphics.Color.parseColor(successColor))
+                        progressView.background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(android.graphics.Color.parseColor("#204CAF50"))
+                            setStroke(dp(2), android.graphics.Color.parseColor(successColor))
+                        }
+                    }
+
+                    // Save to SharedPreferences
+                    Thread {
+                        try {
+                            val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                            val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                            val countersMap = JSONObject(countersJson)
+                            countersMap.put("adhkar_${contentData.adhkarId}", currentCount)
+                            prefs.edit().putString("flutter.adhkar_counters_json", countersMap.toString()).apply()
+                            Log.d(TAG, "Adhkar progress updated: adhkar_${contentData.adhkarId} = $currentCount")
+                            
+                            // Also update legacy/stats if needed (but we have separate stats for that)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error saving adhkar progress", e)
+                        }
+                    }.start()
+                } else {
+                     // Already done - visual bump
+                     progressView.animate().rotation(10f).setDuration(50).withEndAction {
+                         progressView.animate().rotation(0f).setDuration(50).start()
+                     }.start()
+                }
+            }
+
+            // Label
+            val labelText = android.widget.TextView(applicationContext).apply {
+                text = if (isArabic) "التكرار" else "Repetition"
+                setTextColor(android.graphics.Color.parseColor("#A0FFFFFF"))
+                textSize = 12f
+                gravity = Gravity.CENTER
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(12)
+                }
+            }
+            
+            progressContainer.addView(progressView)
+            progressContainer.addView(labelText)
+            
+            cardContainer.addView(progressContainer)
+        }
+        
         content.addView(cardContainer)
         
         // ===== DAILY TASKS SECTION =====
@@ -973,26 +1276,26 @@ class OverlayService : Service() {
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(16)
+                    bottomMargin = dp(24)
                 }
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(android.graphics.Color.parseColor(cardGlassColor))
-                    cornerRadius = dpf(16f)
-                    setStroke(dp(1), android.graphics.Color.parseColor("#30FFD700"))
+                    cornerRadius = dpf(24f)
+                    setStroke(dp(1), android.graphics.Color.parseColor(glassBorderColor))
                 }
-                setPadding(dp(16), dp(14), dp(16), dp(14))
+                setPadding(dp(20), dp(16), dp(20), dp(16))
             }
             
             // Tasks header
-            val headerText = if (isArabic) "مهامي اليوم" else "Today's Tasks"
+            val headerText = if (isArabic) "🎯 مهامي اليوم" else "🎯 Today's Tasks"
             tasksContainer.addView(android.widget.TextView(applicationContext).apply {
                 text = headerText
                 setTextColor(android.graphics.Color.parseColor(goldColor))
-                textSize = 12f * textScaleFactor
+                textSize = 14f * textScaleFactor
                 gravity = if (isArabic) Gravity.END else Gravity.START
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(12))
-                letterSpacing = 0.02f
+                setPadding(0, 0, 0, dp(16))
+                letterSpacing = 0.03f
             })
             
             val prefs = applicationContext.getSharedPreferences(
@@ -1003,6 +1306,22 @@ class OverlayService : Service() {
             dailyTasks.take(3).forEach { task ->
                 val taskTitle = if (isArabic) task.titleAr else task.titleEn
                 
+                // Item Container for better hit area and visual separation
+                val itemContainer = android.widget.LinearLayout(applicationContext).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dp(12)
+                    }
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#08FFFFFF"))
+                        cornerRadius = dpf(12f)
+                    }
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                }
+
                 val checkbox = android.widget.CheckBox(applicationContext).apply {
                     text = taskTitle
                     setTextColor(android.graphics.Color.WHITE)
@@ -1013,9 +1332,7 @@ class OverlayService : Service() {
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(8)
-                    }
+                    )
                     
                     setOnCheckedChangeListener { _, isChecked ->
                         if (isChecked) {
@@ -1033,7 +1350,9 @@ class OverlayService : Service() {
                         }
                     }
                 }
-                tasksContainer.addView(checkbox)
+                
+                itemContainer.addView(checkbox)
+                tasksContainer.addView(itemContainer)
             }
             
             content.addView(tasksContainer)
@@ -1048,24 +1367,25 @@ class OverlayService : Service() {
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(16)
+                    bottomMargin = dp(24)
                 }
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.parseColor("#18FFD700"))
-                    cornerRadius = dpf(16f)
-                    setStroke(dp(1), android.graphics.Color.parseColor("#40FFD700"))
+                    setColor(android.graphics.Color.parseColor(cardGlassColor))
+                    cornerRadius = dpf(24f)
+                    setStroke(dp(1), android.graphics.Color.parseColor("#40FFD700")) // Subtle gold border for importance
                 }
-                setPadding(dp(16), dp(14), dp(16), dp(14))
+                setPadding(dp(20), dp(16), dp(20), dp(16))
             }
 
             val prayerHeaderText = if (isArabic) "صلوات فائتة" else "Missed Prayers"
             prayersContainer.addView(android.widget.TextView(applicationContext).apply {
                 text = prayerHeaderText
                 setTextColor(android.graphics.Color.parseColor(goldColor))
-                textSize = 12f * textScaleFactor
+                textSize = 14f * textScaleFactor
                 gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(12))
+                setPadding(0, 0, 0, dp(16))
+                letterSpacing = 0.03f
             })
 
             val prefs = applicationContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -1073,20 +1393,73 @@ class OverlayService : Service() {
             
             val arabicNames = mapOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
 
-            for ((pName, _) in missedPrayersList) {
-                val displayName = if (isArabic) "صليت ${arabicNames[pName] ?: pName}" else "I prayed $pName"
+            val rowsContainer = android.widget.LinearLayout(applicationContext).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            val totalPrayers = missedPrayersList.size
+            val splitIndex = (totalPrayers + 1) / 2
             
+            var currentRow = android.widget.LinearLayout(applicationContext).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (totalPrayers > splitIndex) bottomMargin = dp(8)
+                }
+                weightSum = if (totalPrayers < splitIndex) totalPrayers.toFloat() else splitIndex.toFloat()
+            }
+            rowsContainer.addView(currentRow)
+
+            var index = 0
+            for ((pName, _) in missedPrayersList) {
+                if (index == splitIndex) {
+                    currentRow = android.widget.LinearLayout(applicationContext).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                        weightSum = (totalPrayers - splitIndex).toFloat()
+                    }
+                    rowsContainer.addView(currentRow)
+                }
+
+                val displayName = if (isArabic) "صليت ${arabicNames[pName] ?: pName}" else "$pName"
+            
+                // Item Container
+                val itemContainer = android.widget.LinearLayout(applicationContext).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1.0f
+                    ).apply {
+                        val isFirstInRow = (index == 0 || index == splitIndex)
+                        if (!isFirstInRow) marginStart = dp(6)
+                    }
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#10FFD700")) 
+                        cornerRadius = dpf(12f)
+                    }
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    gravity = Gravity.CENTER
+                }
+
                 val pCheckBox = android.widget.CheckBox(applicationContext).apply {
                     text = displayName
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 13f * textScaleFactor
+                    textSize = 12f * textScaleFactor
                     buttonTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(goldColor))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                          android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(6)
-                    }
+                    )
                     
                     setOnCheckedChangeListener { _, isChecked ->
                         if (isChecked) {
@@ -1100,99 +1473,72 @@ class OverlayService : Service() {
                         }
                     }
                 }
-                prayersContainer.addView(pCheckBox)
+                itemContainer.addView(pCheckBox)
+                currentRow.addView(itemContainer)
+                index++
             }
+            
+            prayersContainer.addView(rowsContainer)
             
             content.addView(prayersContainer)
         }
         
-        // ===== SPACER =====
-        content.addView(android.widget.Space(applicationContext).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(12)
-            )
-        })
+        // // ===== SPACER =====
+        // content.addView(android.widget.Space(applicationContext).apply {
+        //     layoutParams = android.widget.LinearLayout.LayoutParams(
+        //         android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(16)
+        //     )
+        // })
         
-        // ===== BUTTON HEIGHT (responsive) =====
-        val buttonHeight = dp(52)
-        val buttonCornerRadius = dpf(26f)
+        // // ===== BUTTON HEIGHT (responsive) =====
+        // val buttonHeight = dp(56)
+        // val buttonCornerRadius = dpf(20f)
         
-        // ===== PREMIUM BUTTON: KEEP READING =====
-        content.addView(android.widget.Button(applicationContext).apply {
-            text = getString(R.string.keep_reading)
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 14f * textScaleFactor
-            isAllCaps = false
-            letterSpacing = 0.02f
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                buttonHeight
-            ).apply {
-                bottomMargin = dp(10)
-            }
-            
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    android.graphics.Color.parseColor(accentColor),
-                    android.graphics.Color.parseColor(accentColorDim)
-                )
-            ).apply {
-                cornerRadius = buttonCornerRadius
-            }
-            
-            elevation = dpf(4f)
-            stateListAnimator = null
-            
-            setOnClickListener {
-                recordInteraction(closedApp = true)
-                navigateToContent()
-                dismiss()
-            }
-        })
+
         
-        // ===== PREMIUM BUTTON: CLOSE AND RETURN =====
-        content.addView(android.widget.Button(applicationContext).apply {
-            text = getString(R.string.close_and_return)
-            setTextColor(android.graphics.Color.parseColor("#E8F8E8"))
-            textSize = 14f * textScaleFactor
-            isAllCaps = false
-            letterSpacing = 0.02f
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                buttonHeight
-            ).apply {
-                bottomMargin = dp(16)
-            }
+        // // ===== PREMIUM BUTTON: CLOSE AND RETURN =====
+        // content.addView(android.widget.Button(applicationContext).apply {
+        //     text = getString(R.string.close_and_return)
+        //     // Use lighter green text for better contrast on dark glass
+        //     setTextColor(android.graphics.Color.parseColor("#B9F6CA")) 
+        //     textSize = 15f * textScaleFactor
+        //     isAllCaps = false
+        //     letterSpacing = 0.04f
+        //     layoutParams = android.widget.LinearLayout.LayoutParams(
+        //         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+        //         buttonHeight
+        //     ).apply {
+        //         bottomMargin = dp(24)
+        //     }
             
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.parseColor(successColor))
-                cornerRadius = buttonCornerRadius
-                setStroke(dp(1), android.graphics.Color.parseColor("#25FFFFFF"))
-            }
+        //     background = android.graphics.drawable.GradientDrawable().apply {
+        //         // Glassy background instead of solid color
+        //         setColor(android.graphics.Color.parseColor("#15FFFFFF")) 
+        //         cornerRadius = buttonCornerRadius
+        //         // Success color stroke
+        //         setStroke(dp(1), android.graphics.Color.parseColor(successColor))
+        //     }
             
-            elevation = dpf(3f)
-            stateListAnimator = null
+        //     elevation = dpf(0f) // Flat for secondary action
+        //     stateListAnimator = null
             
-            setOnClickListener {
-                recordInteraction(closedApp = true)
-                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_HOME)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                startActivity(homeIntent)
-                dismiss()
-            }
-        })
+        //     setOnClickListener {
+        //         recordInteraction(closedApp = true)
+        //         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+        //             addCategory(Intent.CATEGORY_HOME)
+        //             flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        //         }
+        //         startActivity(homeIntent)
+        //         dismiss()
         
         scrollView.addView(content)
         container.addView(scrollView)
         
-        // ===== CONTINUE ANYWAY LINK (Top Right) =====
+        // ===== KEEP READING BUTTON (Top Right) =====
         container.addView(android.widget.TextView(applicationContext).apply {
-            text = getString(R.string.continue_anyway)
+            text = getString(R.string.keep_reading)
             setTextColor(android.graphics.Color.parseColor("#60FFFFFF"))
-            textSize = 12f * textScaleFactor
+            textSize = 16f * textScaleFactor
             isClickable = true
             setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutParams = android.widget.FrameLayout.LayoutParams(
@@ -1200,12 +1546,14 @@ class OverlayService : Service() {
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.END
-                topMargin = dp(40)
+                topMargin = dp(30)
                 marginEnd = dp(8)
             }
             
             setOnClickListener {
-                recordInteraction(closedApp = false)
+                // SWAP: Button now means "Keep Reading Content" (Navigate to app)
+                recordInteraction(closedApp = true)
+                navigateToContent()
                 dismiss()
             }
         })

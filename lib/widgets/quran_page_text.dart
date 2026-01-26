@@ -9,14 +9,14 @@ import '../utils/constants.dart';
 
 class QuranPageText extends StatefulWidget {
   final Map<int, List<QuranVerse>> versesBySurah;
-  final double fontSize;
+  final Size layoutSize;
   final int? highlightAyah;
   final int pageNumber;
 
   const QuranPageText({
     super.key,
     required this.versesBySurah,
-    this.fontSize = 26.0,
+    required this.layoutSize,
     this.highlightAyah,
     required this.pageNumber,
   });
@@ -33,30 +33,9 @@ class _QuranPageTextState extends State<QuranPageText>
   late AnimationController _highlightController;
   late Animation<double> _glowAnimation;
 
-  void _prepareRecognizers() {
-    for (var recognizer in _recognizers) {
-      recognizer.dispose();
-    }
-    _recognizers.clear();
-
-    for (var entry in widget.versesBySurah.entries) {
-      for (var verse in entry.value) {
-        final recognizer = LongPressGestureRecognizer(
-          duration: const Duration(milliseconds: 300),
-        );
-        recognizer.onLongPress = () => _handleAyahLongPress(verse);
-        _recognizers.add(recognizer);
-      }
-    }
-  }
-
-  @override
-  void didUpdateWidget(QuranPageText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.versesBySurah != oldWidget.versesBySurah) {
-      _prepareRecognizers();
-    }
-  }
+  // Cached layout calculation
+  double _fontSize = 20.0;
+  double _lineHeight = 1.8;
 
   @override
   void initState() {
@@ -68,22 +47,24 @@ class _QuranPageTextState extends State<QuranPageText>
 
     _glowAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.0, end: 0.7).chain(
-          CurveTween(curve: Curves.easeInOut),
-        ), // Smoother rise, lower max intensity
+        tween: Tween(
+          begin: 0.0,
+          end: 0.7,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 40,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 0.7, end: 0.4).chain(
-          CurveTween(curve: Curves.easeInOut),
-        ), // Gentle dip aka "breathing"
+        tween: Tween(
+          begin: 0.7,
+          end: 0.4,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 30,
       ),
       TweenSequenceItem(
         tween: Tween(
           begin: 0.4,
           end: 0.0,
-        ).chain(CurveTween(curve: Curves.easeInOut)), // Smooth fade out
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 30,
       ),
     ]).animate(_highlightController);
@@ -121,35 +102,9 @@ class _QuranPageTextState extends State<QuranPageText>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Text(
-            //   'Ayah ${verse.ayaNumber}',
-            //   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            // ),
-            // const SizedBox(height: 16),
-            // Text(verse.text),
-            // const SizedBox(height: 16),
-            // Text(verse.text),
-            // const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                // _buildActionButton(Icons.copy, 'Copy', () {
-                //   Clipboard.setData(
-                //     ClipboardData(
-                //       text:
-                //           '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
-                //     ),
-                //   ).then((_) {
-                //     if (context.mounted) {
-                //       ScaffoldMessenger.of(context).showSnackBar(
-                //         const SnackBar(
-                //           content: Text('Ayah copied to clipboard'),
-                //         ),
-                //       );
-                //       Navigator.pop(context);
-                //     }
-                //   });
-                // }),
                 _buildActionButton(
                   Icons.bookmark_added_rounded, // Distinct icon for Last Read
                   'Set Last Read',
@@ -184,8 +139,6 @@ class _QuranPageTextState extends State<QuranPageText>
                           await StorageService.addBookmark(verse);
                         }
                         setState(() {});
-                        // Optional: Close sheet or keep open to show state change?
-                        // Navigator.pop(context);
                       },
                       color: isBookmarked ? AppConstants.primaryGreen : null,
                     );
@@ -234,217 +187,319 @@ class _QuranPageTextState extends State<QuranPageText>
     );
   }
 
+  void _prepareRecognizers() {
+    for (var recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+
+    for (var entry in widget.versesBySurah.entries) {
+      for (var verse in entry.value) {
+        final recognizer = LongPressGestureRecognizer(
+          duration: const Duration(milliseconds: 300),
+        );
+        recognizer.onLongPress = () => _handleAyahLongPress(verse);
+        _recognizers.add(recognizer);
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(QuranPageText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.versesBySurah != oldWidget.versesBySurah) {
+      _prepareRecognizers();
+    }
+    // Recalculate if size or content changed
+    if (widget.layoutSize != oldWidget.layoutSize ||
+        widget.versesBySurah != oldWidget.versesBySurah) {
+      // Logic will run in build
+    }
+  }
+
+  /// Calculates the best font size and line height to fit the content exactly
+  void _calculateOptimalLayout() {
+    // Safety buffer to prevent overflow due to rendering differences
+    // Global fix: Increased to 0.98 now that we have precise constraints from LayoutBuilder
+    double safetyFactor = 0.98;
+
+    // Pages 1 and 2 are special (Fatiha and Baqarah start)
+    // They usually have more margins/decorations.
+    if (widget.pageNumber == 1 || widget.pageNumber == 2) {
+      safetyFactor = 0.85; // More vertical space for "frame" look
+    }
+
+    final effectiveHeight = widget.layoutSize.height * safetyFactor;
+
+    // Also consider special width for pages 1/2
+    double effectiveWidth = widget.layoutSize.width;
+    if (widget.pageNumber == 1 || widget.pageNumber == 2) {
+      effectiveWidth = widget.layoutSize.width * 0.85;
+    }
+
+    // Binary search for font size
+    double minFs = 10.0;
+    double maxFs = 80.0; // Unlikely to be bigger
+    double bestFs = minFs;
+    double bestContentHeight = 0;
+
+    // Tolerance
+    const double epsilon = 0.5;
+
+    // First pass: Find max font size that fits with default tight line height (e.g. 1.5)
+    // We want to maximize font size first.
+    while (maxFs - minFs > epsilon) {
+      final midFs = (minFs + maxFs) / 2;
+      final height = _measureTotalHeight(
+        midFs,
+        1.8,
+        effectiveWidth,
+      ); // Standard line height
+
+      if (height <= effectiveHeight) {
+        // Use effectiveHeight here too
+        bestFs = midFs;
+        bestContentHeight = height;
+        minFs = midFs;
+      } else {
+        maxFs = midFs;
+      }
+    }
+
+    _fontSize = bestFs;
+
+    // Second pass: Adjust line height to fill vertical space if needed (stretch)
+    // We stretch to fill the *effective* height, or maybe the full layout height?
+    // If we stretch to full layout height on Page 1/2, it might look spread out.
+    // Better to center it.
+    // Let's stretch to effectiveHeight for now to keep consistency with "safety".
+
+    final targetHeight = effectiveHeight;
+
+    // If we are close enough, just use it.
+    if (targetHeight - bestContentHeight < 0.0) {
+      _lineHeight = 1.8;
+      return;
+    }
+
+    // Stretch logic
+    if (bestContentHeight > 0) {
+      double ratio = targetHeight / bestContentHeight;
+      double newHeight = 1.8 * ratio;
+      if (newHeight > 2.8) newHeight = 2.8;
+
+      _lineHeight = newHeight;
+    } else {
+      _lineHeight = 1.8;
+    }
+  }
+
+  double _measureTotalHeight(
+    double fontSize,
+    double distinctLineHeight,
+    double width,
+  ) {
+    double totalHeight = 0;
+
+    for (var entry in widget.versesBySurah.entries) {
+      final surahVerses = entry.value;
+      final isStartOfSurah = surahVerses.first.ayaNumber == 1;
+
+      if (isStartOfSurah) {
+        totalHeight += 10; // Top padding
+
+        // Surah Name (approx height)
+        // We removed the box based on code in view, but kept space?
+        // Wait, the viewed code had comments around Surah Name.
+        // But it had Bismillah text.
+
+        final surahNum = entry.key;
+        if (surahNum != 9) {
+          // No Bismillah for Repentance
+          final bismillahPainter = TextPainter(
+            text: TextSpan(
+              text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: fontSize,
+                height: 1.5, // Tighter for bismillah usually
+              ),
+            ),
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            textScaleFactor: 1.0, // Force no scaling
+          );
+          bismillahPainter.layout(maxWidth: width);
+          totalHeight += bismillahPainter.height + 10;
+        }
+      }
+
+      // Verses
+      final textSpan = TextSpan(
+        style: TextStyle(
+          fontFamily: 'Amiri',
+          fontSize: fontSize,
+          height: distinctLineHeight,
+        ),
+        children: surahVerses.map((verse) {
+          return TextSpan(
+            children: [
+              TextSpan(text: verse.text),
+              TextSpan(
+                text: ' \u06dd${_toArabicNumeral(verse.ayaNumber)} ',
+                style: TextStyle(fontSize: fontSize - 4),
+              ),
+            ],
+          );
+        }).toList(),
+      );
+
+      final painter = TextPainter(
+        text: textSpan,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.justify,
+        textScaleFactor: 1.0, // Force no scaling
+      );
+
+      // Use effective width (considering padding passed in parent or here?)
+      // Parent passes container max width. But Text touches edges?
+      // QuranPageText build has horizontal padding 8.0 in previous code.
+      // Wait, let's check previous build method.
+      // "Padding(padding: const EdgeInsets.symmetric(horizontal: 8.0)..."
+      // So effective width for text is layoutWidth - 16.
+
+      painter.layout(maxWidth: width - 16);
+      totalHeight += painter.height + 10; // +10 bottom padding per block
+    }
+    return totalHeight;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_recognizers.isEmpty && widget.versesBySurah.isNotEmpty) {
       _prepareRecognizers();
     }
 
+    _calculateOptimalLayout();
+
     int recognizerIndex = 0;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: widget.versesBySurah.entries
-          .map((entry) {
-            final surahNum = entry.key;
-            final surahVerses = entry.value;
-            final isStartOfSurah = surahVerses.first.ayaNumber == 1;
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: SizedBox(
+        height: widget.layoutSize.height,
+        width: widget.layoutSize.width,
+        child: Center(
+          child: SizedBox(
+            width: (widget.pageNumber == 1 || widget.pageNumber == 2)
+                ? widget.layoutSize.width * 0.85
+                : widget.layoutSize.width,
+            child: Column(
+              mainAxisSize: MainAxisSize.min, // or Max? We want to fill.
+              mainAxisAlignment: MainAxisAlignment.center, // Center vertically
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: widget.versesBySurah.entries.map((entry) {
+                final surahNum = entry.key;
+                final surahVerses = entry.value;
+                final isStartOfSurah = surahVerses.first.ayaNumber == 1;
 
-            final int startIndex = recognizerIndex;
-            recognizerIndex += surahVerses.length;
+                final int startIndex = recognizerIndex;
+                recognizerIndex += surahVerses.length;
 
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isStartOfSurah) ...[
-                  const SizedBox(height: 8),
-                  // Decorative Surah Header
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          const Color(0xFF228B22).withValues(alpha: 0.15),
-                          const Color(0xFF228B22).withValues(alpha: 0.25),
-                          const Color(0xFF228B22).withValues(alpha: 0.15),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: const Color(0xFF228B22).withValues(alpha: 0.4),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          '❁',
-                          style: TextStyle(
-                            color: Color(0xFFDDA0DD),
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isStartOfSurah) ...[
+                      const SizedBox(height: 10),
+                      // Bismillah
+                      if (surahNum != 9) ...[
                         Text(
-                          'سُورَةُ ${surahVerses.first.surahName}',
+                          'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
                           style: TextStyle(
                             fontFamily: 'Amiri',
-                            fontSize: widget.fontSize - 4,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFF1B5E20),
+                            fontSize: _fontSize, // Use calculated size
+                            color: Colors.black,
                           ),
+                          textAlign: TextAlign.center,
                           textDirection: TextDirection.rtl,
                         ),
-                        const SizedBox(width: 8),
-                        const Text(
-                          '❁',
-                          style: TextStyle(
-                            color: Color(0xFFDDA0DD),
-                            fontSize: 14,
-                          ),
-                        ),
+                        const SizedBox(height: 10),
                       ],
+                    ],
+
+                    // Verses Text
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                      child: AnimatedBuilder(
+                        animation: _glowAnimation,
+                        builder: (context, child) {
+                          int localIndex = startIndex;
+                          return RichText(
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.justify,
+                            text: TextSpan(
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: _fontSize, // Use calculated
+                                height: _lineHeight, // Use calculated
+                                color: Colors.black,
+                              ),
+                              children: surahVerses.map((verse) {
+                                String cleanText = verse.text;
+                                final recognizer = _recognizers[localIndex++];
+
+                                final isLongPressed = _selectedVerse == verse;
+                                final isTemporaryHighlight =
+                                    verse.ayaNumber == _temporaryHighlightAyah;
+
+                                final double glowIntensity =
+                                    isTemporaryHighlight
+                                    ? _glowAnimation.value
+                                    : (isLongPressed ? 1.0 : 0.0);
+
+                                return TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: cleanText,
+                                      recognizer: recognizer,
+                                      style: TextStyle(
+                                        backgroundColor: glowIntensity > 0
+                                            ? AppConstants.primaryGreen
+                                                  .withValues(
+                                                    alpha: 0.3 * glowIntensity,
+                                                  )
+                                            : null,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          ' \u06dd${_toArabicNumeral(verse.ayaNumber)} ',
+                                      style: TextStyle(
+                                        color: Colors.black,
+                                        fontSize: _fontSize - 4,
+                                        fontFamily: 'Amiri',
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  // Bismillah
-                  if (surahNum != 9) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFB8860B).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
-                        style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: widget.fontSize - 2,
-                          color: const Color(0xFF8B4513),
-                        ),
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.rtl,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
+                    const SizedBox(height: 10),
                   ],
-                ],
-
-                // Verses Text
-                AnimatedBuilder(
-                  animation: _glowAnimation,
-                  builder: (context, child) {
-                    int localIndex = startIndex;
-                    return RichText(
-                      textDirection: TextDirection.rtl,
-                      textAlign: TextAlign.center,
-                      text: TextSpan(
-                        style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: widget.fontSize,
-                          height: 1.8,
-                          color: const Color(0xFF2C1810),
-                        ),
-                        children: surahVerses.map((verse) {
-                          String cleanText = verse.text;
-                          final recognizer = _recognizers[localIndex++];
-
-                          final isLongPressed = _selectedVerse == verse;
-                          final isTemporaryHighlight =
-                              verse.ayaNumber == _temporaryHighlightAyah;
-
-                          final double glowIntensity = isTemporaryHighlight
-                              ? _glowAnimation.value
-                              : (isLongPressed ? 1.0 : 0.0);
-
-                          final highlightColor = Color.alphaBlend(
-                            AppConstants.primaryGreen.withValues(alpha: 0.6),
-                            const Color(0xFFFFFDD0),
-                          );
-
-                          return TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '$cleanText ',
-                                recognizer: recognizer,
-                                style: TextStyle(
-                                  color: glowIntensity > 0.5
-                                      ? Colors.red
-                                      : Colors.black,
-                                  fontWeight: glowIntensity > 0.5
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  shadows: glowIntensity > 0
-                                      ? [
-                                          Shadow(
-                                            color: highlightColor.withValues(
-                                              alpha: glowIntensity * 0.6,
-                                            ),
-                                            blurRadius: 70 * glowIntensity,
-                                          ),
-                                          Shadow(
-                                            color: highlightColor.withValues(
-                                              alpha: glowIntensity * 0.6,
-                                            ),
-                                            blurRadius: 50 * glowIntensity,
-                                          ),
-                                          Shadow(
-                                            color: highlightColor.withValues(
-                                              alpha: glowIntensity * 0.6,
-                                            ),
-                                            blurRadius: 30 * glowIntensity,
-                                          ),
-                                          Shadow(
-                                            color: highlightColor.withValues(
-                                              alpha: glowIntensity * 0.6,
-                                            ),
-                                            blurRadius: 10 * glowIntensity,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                              ),
-                              TextSpan(
-                                text: ' ۝${_toArabicNumeral(verse.ayaNumber)} ',
-                                style: TextStyle(
-                                  color: const Color(0xFF2E7D32), // Dark green
-                                  fontSize: widget.fontSize - 4,
-                                  fontWeight: FontWeight.bold,
-                                  backgroundColor: const Color(
-                                    0xFFE8F5E9,
-                                  ).withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-              ],
-            );
-          })
-          .map((widget) {
-            // Increment global index by the number of verses in this entry
-            // Wait, this map structure is a bit tricky for index management
-            // because of the nest structures.
-            // Actually, since surahVerses.map is INSIDE AnimatedBuilder,
-            // and AnimatedBuilder is INSIDE the entries.map,
-            // I need to be careful with the index.
-            return widget;
-          })
-          .toList(),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ),
     );
   }
+
+  // Unused helpers removed
 
   void _showTafseer(BuildContext context, QuranVerse verse) {
     showModalBottomSheet(

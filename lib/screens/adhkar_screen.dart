@@ -30,60 +30,98 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCategories();
+    final cached = _adhkarService.cachedCategories;
+    if (cached != null && cached.isNotEmpty) {
+      _categories = cached;
+      _isLoading = false;
+    } else {
+      _loadCategories();
+    }
   }
 
   Future<void> _loadCategories() async {
-    try {
-      // Wait for database initialization using proper async mechanism
-      await DatabaseService().waitForInitialization().timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          throw TimeoutException('Database initialization timed out');
-        },
-      );
+    // Guard against multiple calls
+    if (!_isLoading && _categories.isNotEmpty) return;
 
-      await _adhkarService.initialize().timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {
-          throw TimeoutException('Adhkar service initialization timed out');
-        },
-      );
-
-      final categories = await _adhkarService.getCategories().timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {
-          throw TimeoutException('Loading categories timed out');
-        },
-      );
-
-      if (mounted) {
-        setState(() {
-          _categories = categories;
-          _isLoading = false;
-        });
-      }
-    } on TimeoutException catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Loading timed out. Please try again.';
-          _isLoading = false;
-        });
-      }
-      if (kDebugMode) {
-        print('[AdhkarScreen] Timeout: $e');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _isLoading = false;
-        });
-      }
-      if (kDebugMode) {
-        print('[AdhkarScreen] Error loading categories: $e');
-      }
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
     }
+
+    int retryCount = 0;
+    const maxRetries = 3;
+
+    while (retryCount < maxRetries) {
+      try {
+        debugPrint(
+          '[${DateTime.now()}] [AdhkarScreen] Loading categories (Attempt ${retryCount + 1}/$maxRetries)...',
+        );
+
+        // Formerly called waitForInitialization() here.
+        // We now rely on _adhkarService to lazily load only the Hisn DB.
+
+        await _adhkarService.initialize().timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            throw TimeoutException('Adhkar service initialization timed out');
+          },
+        );
+
+        final categories = await _adhkarService.getCategories().timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            throw TimeoutException('Loading categories timed out');
+          },
+        );
+
+        if (mounted) {
+          setState(() {
+            _categories = categories;
+            _isLoading = false;
+            _error = null;
+          });
+        }
+        debugPrint(
+          '[${DateTime.now()}] [AdhkarScreen] Categories loaded successfully',
+        );
+        return; // Success
+      } on TimeoutException catch (e) {
+        debugPrint('[${DateTime.now()}] [AdhkarScreen] Timeout: $e');
+        if (retryCount >= maxRetries - 1) {
+          _handleError('Connection timed out. Please try again.', e);
+          break;
+        }
+      } catch (e) {
+        debugPrint(
+          '[${DateTime.now()}] [AdhkarScreen] Error loading categories: $e',
+        );
+        if (retryCount >= maxRetries - 1) {
+          _handleError(e.toString(), e);
+          break;
+        }
+      }
+
+      // Exponential backoff: 1s, 2s, 4s...
+      final delay = Duration(seconds: 1 << retryCount);
+      debugPrint(
+        '[${DateTime.now()}] [AdhkarScreen] Retrying in ${delay.inSeconds}s...',
+      );
+      await Future.delayed(delay);
+      retryCount++;
+
+      // Attempt to reset DB init on retry
+      DatabaseService().retryInitialization();
+    }
+  }
+
+  void _handleError(String message, Object error) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _isLoading = false;
+    });
   }
 
   @override
@@ -157,6 +195,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             const SizedBox(height: 8),
             TextButton(
               onPressed: () {
+                DatabaseService().retryInitialization();
                 setState(() {
                   _isLoading = true;
                   _error = null;

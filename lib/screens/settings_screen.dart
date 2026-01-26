@@ -296,6 +296,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final notificationStatus = await Permission.notification.status;
     final overlayStatus = await Permission.systemAlertWindow.status;
     final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+    print("usageStatus: $usageStatus");
+    print("overlayStatus: ${overlayStatus.isGranted}");
+    print("notificationStatus: ${notificationStatus.isGranted}");
 
     return {
       'usage': usageStatus,

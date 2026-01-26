@@ -29,54 +29,92 @@ class _QuranScreenState extends State<QuranScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSurahs();
+    final cached = DatabaseService().cachedSurahs;
+    if (cached != null && cached.isNotEmpty) {
+      _surahs = cached;
+      _isLoading = false;
+    } else {
+      _loadSurahs();
+    }
   }
 
   Future<void> _loadSurahs() async {
-    try {
-      // Wait for database initialization using proper async mechanism
-      await DatabaseService().waitForInitialization().timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          throw TimeoutException('Database initialization timed out');
-        },
-      );
+    // Guard against multiple calls
+    if (!_isLoading && _surahs.isNotEmpty) return;
 
-      final surahs = await DatabaseService().getSurahs().timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {
-          throw TimeoutException('Loading surahs timed out');
-        },
-      );
-
-      if (mounted) {
-        setState(() {
-          _surahs = surahs;
-
-          _isLoading = false;
-        });
-      }
-    } on TimeoutException catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Loading timed out. Please try again.';
-          _isLoading = false;
-        });
-      }
-      if (kDebugMode) {
-        print('[QuranScreen] Timeout: $e');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _isLoading = false;
-        });
-      }
-      if (kDebugMode) {
-        print('[QuranScreen] Error loading surahs: $e');
-      }
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
     }
+
+    int retryCount = 0;
+    const maxRetries = 3;
+
+    while (retryCount < maxRetries) {
+      try {
+        debugPrint(
+          '[${DateTime.now()}] [QuranScreen] Loading surahs (Attempt ${retryCount + 1}/$maxRetries)...',
+        );
+
+        // Formerly called waitForInitialization() here.
+        // We now rely on getSurahs() to lazily load only the Quran DB.
+        // This prevents blocking on Hisn DB if it's having issues.
+
+        final surahs = await DatabaseService().getSurahs().timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            throw TimeoutException('Loading surahs timed out');
+          },
+        );
+
+        if (mounted) {
+          setState(() {
+            _surahs = surahs;
+            _isLoading = false;
+            _error = null;
+          });
+        }
+        debugPrint(
+          '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully',
+        );
+        return; // Success
+      } on TimeoutException catch (e) {
+        debugPrint('[${DateTime.now()}] [QuranScreen] Timeout: $e');
+        if (retryCount >= maxRetries - 1) {
+          _handleError('Connection timed out. Please try again.', e);
+          break;
+        }
+      } catch (e) {
+        debugPrint(
+          '[${DateTime.now()}] [QuranScreen] Error loading surahs: $e',
+        );
+        if (retryCount >= maxRetries - 1) {
+          _handleError(e.toString(), e);
+          break;
+        }
+      }
+
+      // Exponential backoff: 1s, 2s, 4s...
+      final delay = Duration(seconds: 1 << retryCount);
+      debugPrint(
+        '[${DateTime.now()}] [QuranScreen] Retrying in ${delay.inSeconds}s...',
+      );
+      await Future.delayed(delay);
+      retryCount++;
+
+      // Attempt to reset DB init on retry if it was a timeout/error
+      DatabaseService().retryInitialization();
+    }
+  }
+
+  void _handleError(String message, Object error) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _isLoading = false;
+    });
   }
 
   @override
@@ -114,20 +152,6 @@ class _QuranScreenState extends State<QuranScreen> {
           color: theme.textTheme.bodyLarge?.color,
         ),
       ),
-      // actions: [
-      //   IconButton(
-      //     icon: const Icon(Icons.bookmarks_rounded),
-      //     color: AppConstants.textSecondary,
-      //     onPressed: () => Navigator.of(
-      //       context,
-      //     ).push(MaterialPageRoute(builder: (_) => const BookmarksScreen())),
-      //   ),
-      //   IconButton(
-      //     icon: const Icon(Icons.search_rounded),
-      //     color: AppConstants.textSecondary,
-      //     onPressed: _showSearchDialog,
-      //   ),
-      // ],
     );
   }
 
@@ -164,6 +188,7 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 8),
             TextButton(
               onPressed: () {
+                DatabaseService().retryInitialization();
                 setState(() {
                   _isLoading = true;
                   _error = null;

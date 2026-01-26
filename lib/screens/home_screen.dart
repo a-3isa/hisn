@@ -736,34 +736,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToQuran() async {
+    // 1. Try to use the loaded verse first (has accurate Page from DB)
+    if (_lastReadVerse != null) {
+      try {
+        final surahId = _lastReadVerse!.surahNumber;
+        final surahs = await DatabaseService().getSurahs();
+        final surah = surahs.firstWhere(
+          (s) => s.id == surahId,
+          orElse: () => surahs.first,
+        );
+
+        if (!mounted) return;
+
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SurahDetailScreen(
+              surah: surah,
+              initialPage: _lastReadVerse!.page, // Accurate from DB
+              initialAyah: _lastReadVerse!.ayaNumber,
+              highlightAyah: _lastReadVerse!.ayaNumber,
+            ),
+          ),
+        );
+        _loadData();
+        return;
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    // 2. Fallback to Storage (Legacy/Approximate)
     final lastRead = StorageService.loadLastReadPosition();
 
     if (lastRead != null) {
       try {
         final surahId = lastRead['surah']!;
-        // Fetch surah info for the detail screen
-        // We only need basic info to construct SurahInfo or fetch it
-        // Ideally we should use DatabaseService to get real object
         final surahs = await DatabaseService().getSurahs();
         final surah = surahs.firstWhere(
           (s) => s.id == surahId,
-          orElse: () => surahs.first, // Fallback (shouldn't happen if ID valid)
+          orElse: () => surahs.first,
         );
 
         if (!mounted) return;
 
-        Navigator.of(context)
-            .push(
-              MaterialPageRoute(
-                builder: (_) => SurahDetailScreen(
-                  surah: surah,
-                  initialPage: lastRead['page'],
-                  initialAyah: lastRead['ayah'],
-                  highlightAyah: lastRead['ayah'],
-                ),
-              ),
-            )
-            .then((_) => _loadData());
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SurahDetailScreen(
+              surah: surah,
+              initialPage: lastRead['page'],
+              initialAyah: lastRead['ayah'],
+              highlightAyah: lastRead['ayah'],
+            ),
+          ),
+        );
+        _loadData();
         return;
       } catch (e) {
         // Fallback to list if error

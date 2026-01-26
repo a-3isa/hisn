@@ -57,6 +57,7 @@ class StorageService {
   static const String _keyLastReadPage = 'last_read_page';
   static const String _keyQuranContentIndex = 'quran_content_index';
   static const String _keyLastInterruptionTime = 'last_interruption_time';
+  static const String _keyAdhkarCountersJson = 'adhkar_counters_json';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -963,30 +964,58 @@ class StorageService {
   static Future<void> saveAdhkarCounters(Map<String, int> counters) async {
     _ensureInitialized();
     try {
+      // 1. Save to Hive (Flutter internal)
+      await _settingsBox!.put(_keyAdhkarCounters, counters);
+
+      // 2. Save to SharedPreferences as JSON (Native Bridge)
+      // Native code expects key: "flutter.adhkar_counters_json"
       final jsonString = json.encode(counters);
-      await _settingsBox!.put(_keyAdhkarCounters, jsonString);
+      await _nativePrefs!.setString(_keyAdhkarCountersJson, jsonString);
+
       if (kDebugMode) {
         print(
-          '[StorageService] Adhkar counters saved (${counters.length} entries)',
+          '[StorageService] Adhkar counters saved (synced to native): $jsonString',
         );
       }
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving adhkar counters: $e');
       }
+      rethrow;
     }
   }
 
-  /// Load adhkar counters from storage
+  /// Load adhkar counters from storage (prioritizing Native changes)
   static Map<String, int> loadAdhkarCounters() {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get(_keyAdhkarCounters) as String?;
-      if (jsonString == null || jsonString.isEmpty) {
+      // 1. Check Native SharedPreferences first (Native might have updated it)
+      // We reload prefs to ensure we have the latest from Native
+      if (_nativePrefs != null) {
+        // _nativePrefs.reload() is async, but we can't await here easily if we want sync return.
+        // Ideally, call reload() before calling this.
+        // For now, we rely on the fact that simple reads might be cached,
+        // but we'll try to use the latest if available.
+        final jsonString = _nativePrefs!.getString(_keyAdhkarCountersJson);
+        if (jsonString != null && jsonString.isNotEmpty) {
+          try {
+            final Map<String, dynamic> jsonMap = json.decode(jsonString);
+            // Convert to Map<String, int>
+            return jsonMap.map((key, value) => MapEntry(key, value as int));
+          } catch (e) {
+            if (kDebugMode)
+              print('[StorageService] Error parsing native counters: $e');
+          }
+        }
+      }
+
+      // 2. Fallback to Hive
+      final counters = _settingsBox!.get(_keyAdhkarCounters);
+      if (counters == null) {
         return {};
       }
-      final decoded = json.decode(jsonString) as Map<String, dynamic>;
-      return decoded.map((key, value) => MapEntry(key, value as int));
+      // Hive might return Map<dynamic, dynamic>, cast properly
+      return Map<String, int>.from(counters as Map);
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error loading adhkar counters: $e');
@@ -1117,8 +1146,35 @@ class StorageService {
     }
   }
 
-  // ================== Quran Last Read Position ==================
+  // ================== Quran Last Read Position (Unified System) ==================
 
+  /// Calculate Surah and Ayah from global linear index (0-based)
+  /// Uses surahStaticData to reverse engineer the position
+  static Map<String, int> getSurahAyahFromLinearIndex(int linearIndex) {
+    int remainingVerses = linearIndex;
+
+    for (final s in surahStaticData) {
+      final id = s['id'] as int;
+      final verses = s['verses'] as int;
+
+      if (remainingVerses < verses) {
+        // Found the surah
+        return {
+          'surah': id,
+          'ayah': remainingVerses + 1, // 0-based index -> 1-based ayah
+          'page': s['page'] as int, // Approximate page (start of Surah)
+        };
+      }
+
+      remainingVerses -= verses;
+    }
+
+    // Fallback if index is out of bounds (e.g. finished Quran)
+    return {'surah': 1, 'ayah': 1, 'page': 1};
+  }
+
+  /// Save the last read position (manually set by user via bookmark)
+  /// Also updates the global content index for the Android Overlay
   /// Save the last read position (manually set by user via bookmark)
   /// Also updates the global content index for the Android Overlay
   static Future<void> saveLastReadPosition({
@@ -1128,13 +1184,16 @@ class StorageService {
   }) async {
     _ensureInitialized();
     try {
-      // 1. Save locally for Flutter navigation
+      // 1. Save locally for Flutter navigation (Legacy/Cache)
       await _settingsBox!.put(_keyLastReadSurah, surah);
       await _settingsBox!.put(_keyLastReadAyah, ayah);
       await _settingsBox!.put(_keyLastReadPage, page);
 
       // 2. Calculate global verse index for Native Overlay
-      // Overlay uses a single 0-based index for the entire Quran
+      // Overlay uses a single 0-based index for the entire Quran.
+      // logic: we want the Overlay to show the NEXT ayah (Ayah X+1).
+      // So we calculate index of CURRENT ayah X, then add 1.
+
       int globalIndex = 0;
 
       // Add verses from all previous surahs
@@ -1149,33 +1208,19 @@ class StorageService {
         }
       }
 
-      // Add current ayah (1-based to 0-based adjustment: ayah - 1)
-      // BUT if we want the overlay to START from this ayah, we should set the index
-      // to this ayah's index.
+      // Add current ayah (1-based), converting to 0-based index of this ayah
       globalIndex += (ayah - 1);
+
+      // Now increment by 1 to set the POINTER to the NEXT ayah
+      final nextIndex = globalIndex + 1;
 
       // 3. Save to SharedPreferences for Native Overlay
       // The key expected by OverlayService.kt is "flutter.quran_content_index"
-      // Wait, standard SharedPrefs in Flutter adds 'flutter.' prefix automatically?
-      // Yes, usually. But let's check how we initialized it.
-      // If we use SharedPreferences.getInstance(), it uses the default file.
-      // OverlayService.kt uses "FlutterSharedPreferences".
-      // We need to ensure we use the correct key format.
-      // The native code reads: prefs.getLong("flutter.quran_content_index", 0L)
-      // So in Dart (SharedPrefs), we should save key "quran_content_index"
-      // and the plugin adds "flutter." prefix.
-
-      await _nativePrefs!.setInt(
-        _keyQuranContentIndex,
-        globalIndex,
-      ); // flutter.quran_content_index
-
-      // Also sync standard content index just in case, though they are separate in native logic
-      // await saveContentIndex(globalIndex);
+      await _nativePrefs!.setInt(_keyQuranContentIndex, nextIndex);
 
       if (kDebugMode) {
         print(
-          '[StorageService] Saved last read: Surah $surah, Ayah $ayah, Page $page (Global Index: $globalIndex)',
+          '[StorageService] Saved last read: Surah $surah, Ayah $ayah. Next Overlay Index: $nextIndex',
         );
       }
     } catch (e) {
@@ -1187,9 +1232,28 @@ class StorageService {
 
   /// Load the last read position
   /// Returns null if not set
+  /// Load the last read position
+  /// Returns null if not set
+  /// PRIORITIZES Native Shared Prefs (Source of Truth) to sync with Overlay
   static Map<String, int>? loadLastReadPosition() {
     _ensureInitialized();
     try {
+      // 1. Try to read from Native Prefs (Master Source)
+      if (_nativePrefs?.containsKey(_keyQuranContentIndex) == true) {
+        try {
+          // Get the pointer index (0-based)
+          final index = _nativePrefs!.getInt(_keyQuranContentIndex) ?? 0;
+
+          if (index >= 0) {
+            // Convert to Surah/Ayah directly
+            return getSurahAyahFromLinearIndex(index);
+          }
+        } catch (e) {
+          // Fallback to Hive
+        }
+      }
+
+      // 2. Fallback to Hive (Legacy or if native key missing)
       final surah = _settingsBox!.get(_keyLastReadSurah) as int?;
       final ayah = _settingsBox!.get(_keyLastReadAyah) as int?;
       final page = _settingsBox!.get(_keyLastReadPage) as int?;

@@ -6,7 +6,6 @@ import '../models/quran_verse.dart';
 import '../models/surah_info.dart';
 import '../services/database_service.dart';
 import '../utils/constants.dart';
-import '../widgets/quran_page_frame.dart';
 import '../widgets/quran_page_text.dart';
 import 'quran_screen.dart';
 import 'bookmarks_screen.dart';
@@ -37,7 +36,6 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
   bool _showAppBar = true;
   late final PageController _pageController;
   int _currentPage = 1; // 1-based Mushaf page
-  double _fontSize = 26.0; // Default font size
 
   // LRU cache for loaded pages (max 100 pages to prevent memory issues)
   static const int _maxCacheSize = 100;
@@ -62,6 +60,8 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     // Preload adjacent pages
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _preloadAdjacentPages(_currentPage);
+      // Sync initial page to overlay
+      _updateLastReadForPage(_currentPage);
     });
   }
 
@@ -76,13 +76,6 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
   void _toggleAppBar() {
     setState(() {
       _showAppBar = !_showAppBar;
-    });
-  }
-
-  void _changeFontSize(double delta) {
-    setState(() {
-      // Clamp font size between 16 and 40
-      _fontSize = (_fontSize + delta).clamp(16.0, 40.0);
     });
   }
 
@@ -155,13 +148,40 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     }
   }
 
+  /// Update the last read index for the overlay based on the first verse of the page
+  void _updateLastReadForPage(int page) {
+    // We need the first verse of the page to get Surah/Ayah numbers
+    // Use the cached version or fetch it
+    _dbService
+        .getVersesForPage(page)
+        .then((verses) {
+          if (verses.isNotEmpty && mounted) {
+            final firstVerse = verses.first;
+            _dbService.setLastReadIndex(
+              firstVerse.surahNumber,
+              firstVerse.ayaNumber,
+            );
+          }
+        })
+        .catchError((e) {
+          debugPrint('Error updating last read index: $e');
+        });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFFFDD0), // Cream paper color
       extendBodyBehindAppBar: true,
       appBar: _showAppBar ? _buildAppBar() : null,
-      body: GestureDetector(onTap: _toggleAppBar, child: _buildBody()),
+      body: GestureDetector(
+        onTap: _toggleAppBar,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return _buildBody(constraints);
+          },
+        ),
+      ),
       bottomNavigationBar: _showAppBar ? _buildBottomBar() : null,
     );
   }
@@ -273,11 +293,6 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
               icon: Icons.bookmark_border_rounded,
               label: 'Saved',
               onTap: _navigateToBookmarks,
-            ),
-            _buildBottomAction(
-              icon: Icons.format_size_rounded,
-              label: 'Font',
-              onTap: _showFontSettings,
             ),
           ],
         ),
@@ -640,77 +655,6 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     );
   }
 
-  void _showFontSettings() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppConstants.backgroundDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) {
-          return Container(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Font Size',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppConstants.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.format_size,
-                      size: 20,
-                      color: AppConstants.textSecondary,
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: _fontSize,
-                        min: 16.0,
-                        max: 40.0,
-                        divisions: 12,
-                        activeColor: AppConstants.primaryGreen,
-                        label: _fontSize.round().toString(),
-                        onChanged: (value) {
-                          setModalState(() {}); // Update slider locally
-                          _changeFontSize(value - _fontSize); // Update parent
-                        },
-                      ),
-                    ),
-                    Icon(
-                      Icons.format_size,
-                      size: 32,
-                      color: AppConstants.textPrimary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Center(
-                  child: Text(
-                    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                    style: TextStyle(
-                      fontFamily: 'Amiri',
-                      fontSize: _fontSize,
-                      color: AppConstants.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _jumpToPage(int page) {
     if (page < 1) page = 1;
     if (page > 604) page = 604;
@@ -722,7 +666,13 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     _pageController.jumpToPage(index);
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(BoxConstraints constraints) {
+    // Pass the available size to the child for precise auto-fitting
+    final layoutSize = Size(
+      constraints.maxWidth,
+      constraints.maxHeight - 20, // Small buffer for safety
+    );
+
     return Column(
       children: [
         Expanded(
@@ -736,10 +686,12 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
               });
               // Preload next/prev pages
               _preloadAdjacentPages(_currentPage);
+              // Sync to overlay
+              _updateLastReadForPage(_currentPage);
             },
             itemBuilder: (context, index) {
               // index 0 -> page 1
-              return _buildPageContent(index + 1);
+              return _buildPageContent(index + 1, layoutSize);
             },
           ),
         ),
@@ -747,12 +699,12 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     );
   }
 
-  Widget _buildPageContent(int pageNumber) {
+  Widget _buildPageContent(int pageNumber, Size layoutSize) {
     // Check cache first for instant display
     final cached = _getCachedPage(pageNumber);
     if (cached != null) {
       // Cache hit - return synchronously
-      return _buildPage(cached, pageNumber);
+      return _buildPage(cached, pageNumber, layoutSize);
     }
 
     // Cache miss - load from database
@@ -779,12 +731,12 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
         }
 
         // Convert key layout info
-        return _buildPage(verses, pageNumber);
+        return _buildPage(verses, pageNumber, layoutSize);
       },
     );
   }
 
-  Widget _buildPage(List<QuranVerse> verses, int pageNumber) {
+  Widget _buildPage(List<QuranVerse> verses, int pageNumber, Size layoutSize) {
     // Group verses by Surah
     final versesBySurah = <int, List<QuranVerse>>{};
     for (var v in verses) {
@@ -794,24 +746,27 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
       versesBySurah[v.surahNumber]!.add(v);
     }
 
-    return QuranPageFrame(
+    return Container(
+      color: const Color(0xFFFFFDD0),
       child: SafeArea(
         bottom: true,
         child: Center(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 600),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: QuranPageText(
-                pageNumber: pageNumber,
-                versesBySurah: versesBySurah,
-                fontSize: _fontSize,
-                highlightAyah:
-                    pageNumber == (widget.initialPage ?? widget.surah.startPage)
-                    ? widget.highlightAyah
-                    : null,
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return QuranPageText(
+                  pageNumber: pageNumber,
+                  versesBySurah: versesBySurah,
+                  layoutSize: constraints.biggest, // Use precise available size
+                  highlightAyah:
+                      pageNumber ==
+                          (widget.initialPage ?? widget.surah.startPage)
+                      ? widget.highlightAyah
+                      : null,
+                );
+              },
             ),
           ),
         ),
