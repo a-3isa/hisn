@@ -170,11 +170,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return FutureBuilder<Map<String, bool>>(
       future: _checkAllPermissions(),
       builder: (context, snapshot) {
+        if (!snapshot.hasData) return const SizedBox.shrink();
+
         final usageGranted = snapshot.data?['usage'] ?? false;
         final overlayGranted = snapshot.data?['overlay'] ?? false;
         final notificationGranted = snapshot.data?['notification'] ?? false;
         final allGranted =
             usageGranted && overlayGranted && notificationGranted;
+
+        // Hide section if all permissions are granted
+        if (allGranted) return const SizedBox.shrink();
 
         if (!_showPermissionsSection) return const SizedBox.shrink();
 
@@ -186,7 +191,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 _buildSectionHeader(
                   '🔒',
-                  LocaleHelper.isArabic ? 'الصلاحيات' : 'Permissions',
+                  LocaleHelper.isArabic
+                      ? 'الصلاحيات المطلوبة'
+                      : 'Required Permissions',
                 ),
                 IconButton(
                   icon: const Icon(Icons.close, size: 20),
@@ -205,84 +212,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: allGranted
-                      ? AppConstants.primaryGreen.withValues(alpha: 0.3)
-                      : AppConstants.error.withValues(alpha: 0.3),
+                  color: AppConstants.error.withValues(alpha: 0.3),
                 ),
               ),
               child: Column(
                 children: [
-                  if (allGranted)
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.check_circle,
-                          color: AppConstants.primaryGreen,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            LocaleHelper.isArabic
-                                ? 'جميع الصلاحيات ممنوحة ✓'
-                                : 'All permissions granted ✓',
-                            style: TextStyle(
-                              fontFamily: LocaleHelper.isArabic
-                                  ? 'Amiri'
-                                  : 'Inter',
-                              color: AppConstants.primaryGreen,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Text(
-                      LocaleHelper.isArabic
-                          ? 'بعض الصلاحيات مطلوبة لعمل التطبيق بشكل صحيح'
-                          : 'Some permissions are required for the app to work properly',
-                      style: TextStyle(
-                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                        fontSize: 12,
-                        color: Theme.of(context).textTheme.bodySmall?.color,
-                      ),
+                  if (!usageGranted)
+                    _buildPermissionTile(
+                      icon: Icons.data_usage_rounded,
+                      title: LocaleHelper.isArabic
+                          ? 'إذن الوصول للاستخدام'
+                          : 'Usage Access',
+                      subtitle: LocaleHelper.isArabic
+                          ? 'للكشف عن التطبيقات المفتوحة'
+                          : 'To detect which apps are opened',
+                      isGranted: usageGranted,
+                      onTap: _openUsageAccessSettings,
                     ),
-                  const SizedBox(height: 16),
-                  _buildPermissionTile(
-                    icon: Icons.data_usage_rounded,
-                    title: LocaleHelper.isArabic
-                        ? 'إذن الوصول للاستخدام'
-                        : 'Usage Access',
-                    subtitle: LocaleHelper.isArabic
-                        ? 'للكشف عن التطبيقات المفتوحة'
-                        : 'To detect which apps are opened',
-                    isGranted: usageGranted,
-                    onTap: _openUsageAccessSettings,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildPermissionTile(
-                    icon: Icons.layers_rounded,
-                    title: LocaleHelper.isArabic
-                        ? 'العرض فوق التطبيقات'
-                        : 'Display Over Apps',
-                    subtitle: LocaleHelper.isArabic
-                        ? 'لإظهار شاشة التذكير'
-                        : 'To show reminder overlay',
-                    isGranted: overlayGranted,
-                    onTap: _openOverlaySettings,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildPermissionTile(
-                    icon: Icons.notifications_active_rounded,
-                    title: LocaleHelper.isArabic
-                        ? 'الإشعارات'
-                        : 'Notifications',
-                    subtitle: LocaleHelper.isArabic
-                        ? 'لإشعارات أوقات الصلاة'
-                        : 'For prayer time notifications',
-                    isGranted: notificationGranted,
-                    onTap: _requestNotificationPermission,
-                  ),
+                  if (!usageGranted &&
+                      (!overlayGranted || !notificationGranted))
+                    const SizedBox(height: 8),
+
+                  if (!overlayGranted)
+                    _buildPermissionTile(
+                      icon: Icons.layers_rounded,
+                      title: LocaleHelper.isArabic
+                          ? 'العرض فوق التطبيقات'
+                          : 'Display Over Apps',
+                      subtitle: LocaleHelper.isArabic
+                          ? 'لإظهار شاشة التذكير'
+                          : 'To show reminder overlay',
+                      isGranted: overlayGranted,
+                      onTap: _openOverlaySettings,
+                    ),
+                  if (!overlayGranted && !notificationGranted)
+                    const SizedBox(height: 8),
+
+                  if (!notificationGranted)
+                    _buildPermissionTile(
+                      icon: Icons.notifications_active_rounded,
+                      title: LocaleHelper.isArabic
+                          ? 'الإشعارات'
+                          : 'Notifications',
+                      subtitle: LocaleHelper.isArabic
+                          ? 'لإشعارات أوقات الصلاة'
+                          : 'For prayer time notifications',
+                      isGranted: notificationGranted,
+                      onTap: _requestNotificationPermission,
+                    ),
                 ],
               ),
             ),

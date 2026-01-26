@@ -78,6 +78,9 @@ class PrayerSchedulerService : Service() {
         scheduleAlarm("Isha", ishaTime)
         
         Log.d(TAG, "Prayer alarms scheduled for today")
+        
+        // Stop the service now that work is done, removing the notification
+        stopSelf()
     }
 
     private fun scheduleAlarm(prayerName: String, timeMillis: Long) {

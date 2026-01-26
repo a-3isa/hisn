@@ -594,10 +594,15 @@ class OverlayService : Service() {
                              
                              prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
                              
+                             val isArabic = java.util.Locale.getDefault().language == "ar"
+                             val surahName = SurahNames.getName(firstSura, isArabic)
+                             
                              val refText = if (firstSura == lastSura) 
-                                 "Surah $firstSura : $firstAya-$lastAya" 
-                             else 
-                                 "Surah $firstSura:$firstAya - $lastSura:$lastAya"
+                                 "Surah $surahName : $firstAya-$lastAya" 
+                             else {
+                                 val lastSurahName = SurahNames.getName(lastSura, isArabic)
+                                 "Surah $surahName:$firstAya - $lastSurahName:$lastAya"
+                             }
 
                              return ContentWithMetadata(
                                  arabicText = sb.toString(),
@@ -620,23 +625,50 @@ class OverlayService : Service() {
             if (hisnDb.exists()) {
                 try {
                     val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    val tableName = "adhkar"
-
-                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
+                    
+                    // Check if we have user favorites
                     var totalSupplications = 0
-                    if (countCursor.moveToFirst()) {
-                        totalSupplications = countCursor.getInt(0)
+                    var useFavorites = false
+                    
+                    val favoritesCountCursor = db.rawQuery("SELECT COUNT(*) FROM user_favorites", null)
+                    if (favoritesCountCursor.moveToFirst()) {
+                        val count = favoritesCountCursor.getInt(0)
+                        if (count > 0) {
+                            totalSupplications = count
+                            useFavorites = true
+                        }
                     }
-                    countCursor.close()
+                    favoritesCountCursor.close()
+                    
+                    if (!useFavorites) {
+                        // Fallback to all adhkar
+                        val countCursor = db.rawQuery("SELECT COUNT(*) FROM adhkar", null)
+                        if (countCursor.moveToFirst()) {
+                            totalSupplications = countCursor.getInt(0)
+                        }
+                        countCursor.close()
+                    }
 
                     if (totalSupplications > 0) {
                         val safeIndex = hisnIndex % totalSupplications
-                        val query = """
-                            SELECT a.id, a.arabic_text, c.name_ar 
+                        
+                        val query = if (useFavorites) {
+                            """
+                            SELECT a.id, a.arabic_text, c.name_ar, a.repetitions 
+                            FROM user_favorites uf
+                            INNER JOIN adhkar a ON uf.adhkar_id = a.id
+                            LEFT JOIN categories c ON a.category_id = c.id 
+                            LIMIT 1 OFFSET $safeIndex
+                            """
+                        } else {
+                            """
+                            SELECT a.id, a.arabic_text, c.name_ar, a.repetitions
                             FROM adhkar a 
                             LEFT JOIN categories c ON a.category_id = c.id 
                             LIMIT 1 OFFSET $safeIndex
-                        """
+                            """
+                        }
+                        
                         val cursor = db.rawQuery(query, null)
                         
                         if (cursor.moveToFirst()) {
@@ -882,7 +914,7 @@ class OverlayService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Overlay Service",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -893,7 +925,8 @@ class OverlayService : Service() {
             .setContentTitle("Hisn Protection")
             .setContentText("Intervention active")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setShowWhen(false)
             .build()
     }
 
@@ -1066,8 +1099,8 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dp(8)
-                topMargin = dp(32)
+                // bottomMargin = dp(8)
+                topMargin = dp(40)
             }
         }
         
