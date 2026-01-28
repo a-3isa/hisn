@@ -20,7 +20,8 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   late AppSettings _settings;
   bool _isLoading = true;
   bool _showPermissionsSection = true;
@@ -28,7 +29,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Trigger a rebuild to re-check permissions when returning from settings
+      setState(() {});
+    }
   }
 
   void _loadSettings() {
@@ -175,8 +191,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final usageGranted = snapshot.data?['usage'] ?? false;
         final overlayGranted = snapshot.data?['overlay'] ?? false;
         final notificationGranted = snapshot.data?['notification'] ?? false;
+        final locationGranted = snapshot.data?['location'] ?? false;
         final allGranted =
-            usageGranted && overlayGranted && notificationGranted;
+            usageGranted &&
+            overlayGranted &&
+            notificationGranted &&
+            locationGranted;
 
         // Hide section if all permissions are granted
         if (allGranted) return const SizedBox.shrink();
@@ -260,6 +280,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       isGranted: notificationGranted,
                       onTap: _requestNotificationPermission,
                     ),
+                  if (!notificationGranted && !locationGranted)
+                    const SizedBox(height: 8),
+
+                  if (!locationGranted)
+                    _buildPermissionTile(
+                      icon: Icons.location_on_rounded,
+                      title: LocaleHelper.isArabic ? 'الموقع' : 'Location',
+                      subtitle: LocaleHelper.isArabic
+                          ? 'لتحديد أوقات الصلاة بدقة'
+                          : 'For accurate prayer times',
+                      isGranted: locationGranted,
+                      onTap: _requestLocationPermission,
+                    ),
                 ],
               ),
             ),
@@ -281,6 +314,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'usage': usageStatus,
       'overlay': overlayStatus.isGranted,
       'notification': notificationStatus.isGranted,
+      'location': await Permission.location.isGranted,
     };
   }
 
@@ -383,6 +417,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await openAppSettings();
     } else {
       await Permission.notification.request();
+    }
+    setState(() {}); // Trigger rebuild to update status
+  }
+
+  Future<void> _requestLocationPermission() async {
+    final status = await Permission.location.status;
+    if (status.isPermanentlyDenied) {
+      await openAppSettings();
+    } else {
+      await Permission.location.request();
     }
     setState(() {}); // Trigger rebuild to update status
   }

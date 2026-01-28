@@ -88,9 +88,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adhkar => 'Adhkar';
 
   @override
-  String get dailyTasks => 'Daily Tasks';
-
-  @override
   String get morningAdhkar => 'Morning Remembrance';
 
   @override

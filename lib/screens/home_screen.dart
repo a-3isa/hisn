@@ -11,6 +11,9 @@ import 'package:android_intent_plus/flag.dart';
 import '../utils/constants.dart';
 import '../utils/themes.dart';
 import '../services/services.dart';
+import '../services/location_service.dart';
+import '../services/prayer_service_helper.dart';
+
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
 import '../models/quran_verse.dart'; // Added import
@@ -20,9 +23,9 @@ import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'statistics_screen.dart';
 import 'adhkar_screen.dart';
-import 'daily_tasks_screen.dart';
+
 import 'quran_screen.dart';
-import 'qibla_screen.dart';
+
 import 'surah_detail_screen.dart';
 import '../services/database_service.dart';
 
@@ -145,6 +148,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Dependency on Localizations to force rebuild on language change
+    Localizations.localeOf(context);
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -242,8 +247,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const PrayerTimesWidget(),
-            const _PermissionStatusCard(),
+            PrayerTimesWidget(forceRefresh: _lastLoadTime),
+            _PermissionStatusCard(onPermissionChanged: _onPermissionGranted),
             SizedBox(
               height: MediaQuery.of(context).size.height * spaceConstant,
             ),
@@ -415,23 +420,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           children: [
             Expanded(
               child: _buildQuickActionCard(
-                icon: Icons.check_circle_outline_rounded,
-                title: 'Daily Tasks',
-                titleAr: 'المهام اليومية',
-                color: AppConstants.secondaryGold,
-                onTap: () => _navigateTo(const DailyTasksScreen()),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildQuickActionCard(
                 icon: Icons.explore_rounded,
-                title: 'Qibla',
-                titleAr: 'القبلة',
-                color: const Color(0xFFE91E63),
-                onTap: () => _navigateTo(const QiblaScreen()),
+                title: 'Qibla (Soon)',
+                titleAr: 'القبلة (قريباً)',
+                color: Colors.grey,
+                onTap: () {},
               ),
             ),
+            // const SizedBox(width: 12),
+            // const Spacer(), // Empty space for the 4th item slot
           ],
         ),
       ],
@@ -800,6 +797,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _navigateTo(const QuranScreen());
   }
 
+  void _onPermissionGranted() async {
+    // 1. Fetch location
+    final position = await LocationService().determinePosition();
+
+    if (position != null) {
+      // 2. Update settings
+      var settings = StorageService.loadPrayerSettings();
+      settings = settings.copyWith(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        enabled: true,
+      );
+
+      // 3. Save & Notify Helper
+      await PrayerServiceHelper.updatePrayerSettings(settings);
+    }
+
+    // 4. Reload UI
+    _loadData();
+  }
+
   void _navigateTo(Widget screen) {
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => screen))
@@ -808,7 +826,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 }
 
 class _PermissionStatusCard extends StatefulWidget {
-  const _PermissionStatusCard();
+  final VoidCallback? onPermissionChanged;
+
+  const _PermissionStatusCard({this.onPermissionChanged});
 
   @override
   State<_PermissionStatusCard> createState() => _PermissionStatusCardState();
@@ -819,6 +839,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
   bool _usageGranted = false;
   bool _overlayGranted = false;
   bool _notificationGranted = false;
+  bool _locationGranted = false;
   bool _isChecking = true;
 
   @override
@@ -843,7 +864,10 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
 
   /// Returns true if all permissions are granted
   bool get _allPermissionsGranted =>
-      _usageGranted && _overlayGranted && _notificationGranted;
+      _usageGranted &&
+      _overlayGranted &&
+      _notificationGranted &&
+      _locationGranted;
 
   Future<void> _checkPermissions() async {
     // Check Notification
@@ -851,18 +875,30 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     final overlayStatus = await Permission.systemAlertWindow.status;
 
     // Check Usage stats via AppMonitorService
+    // Check Usage stats via AppMonitorService
     final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+
+    // Check Location
+    final locationStatus = await Permission.location.status;
 
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
       _overlayGranted = overlayStatus.isGranted;
       _usageGranted = usageStatus;
+      _locationGranted = locationStatus.isGranted;
       _isChecking = false;
     });
+
+    if (mounted && _allPermissionsGranted) {
+      widget.onPermissionChanged?.call();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Dependency on Localizations to force rebuild on language change
+    Localizations.localeOf(context);
+
     // Hide widget if still checking or if all permissions are granted
     if (_isChecking || _allPermissionsGranted) return const SizedBox.shrink();
 
@@ -879,10 +915,13 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 12),
-          const Text(
-            'REQUIRED PERMISSIONS',
-            style: TextStyle(
-              fontFamily: 'Inter',
+          Text(
+            LocaleHelper.isArabic
+                ? 'الصلاحيات المطلوبة'
+                : 'REQUIRED PERMISSIONS',
+            style: const TextStyle(
+              fontFamily:
+                  'Inter', // Or Amiri if needed, but Inter handles Arabic reasonably well for bold headers usually, checking LocaleHelper usage elsewhere it switches font.
               fontSize: 12,
               fontWeight: FontWeight.bold,
               color: AppConstants.textSecondary,
@@ -892,21 +931,25 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
           const SizedBox(height: 12),
           _buildPermissionRow(
             icon: Icons.data_usage_rounded,
-            label: 'Usage Access',
+            label: LocaleHelper.isArabic
+                ? 'إذن الوصول للاستخدام'
+                : 'Usage Access',
             isGranted: _usageGranted,
             onTap: () => _openUsageAccessSettings(),
           ),
           const Divider(height: 16, color: Colors.white10),
           _buildPermissionRow(
             icon: Icons.layers_rounded,
-            label: 'Display Over Apps',
+            label: LocaleHelper.isArabic
+                ? 'العرض فوق التطبيقات'
+                : 'Display Over Apps',
             isGranted: _overlayGranted,
             onTap: () => _openOverlaySettings(),
           ),
           const Divider(height: 16, color: Colors.white10),
           _buildPermissionRow(
             icon: Icons.notifications_active_rounded,
-            label: 'Notifications',
+            label: LocaleHelper.isArabic ? 'الإشعارات' : 'Notifications',
             isGranted: _notificationGranted,
             onTap: () async {
               final status = await Permission.notification.status;
@@ -918,6 +961,27 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
                 await Permission.notification.request();
               }
               _checkPermissions(); // Re-check after returning
+              if (await Permission.notification.status.isGranted) {
+                widget.onPermissionChanged?.call();
+              }
+            },
+          ),
+          const Divider(height: 16, color: Colors.white10),
+          _buildPermissionRow(
+            icon: Icons.location_on_rounded,
+            label: LocaleHelper.isArabic ? 'الموقع' : 'Location',
+            isGranted: _locationGranted,
+            onTap: () async {
+              final status = await Permission.location.status;
+              if (status.isPermanentlyDenied) {
+                await openAppSettings();
+              } else {
+                await Permission.location.request();
+              }
+              _checkPermissions();
+              if (await Permission.location.status.isGranted) {
+                widget.onPermissionChanged?.call();
+              }
             },
           ),
         ],
@@ -940,8 +1004,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 14,
                 color: AppConstants.textPrimary,
               ),
@@ -959,8 +1023,11 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  isGranted ? 'GRANTED' : 'FIX',
+                  isGranted
+                      ? (LocaleHelper.isArabic ? 'ممنوح' : 'GRANTED')
+                      : (LocaleHelper.isArabic ? 'إصلاح' : 'FIX'),
                   style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     color: isGranted

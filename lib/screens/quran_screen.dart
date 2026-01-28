@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hisn/screens/bookmarks_screen.dart';
 
 import '../models/surah_info.dart';
 import '../services/database_service.dart';
@@ -24,6 +25,7 @@ class _QuranScreenState extends State<QuranScreen> {
   List<SurahInfo> _surahs = [];
 
   bool _isLoading = true;
+  bool _isFetching = false;
   String? _error;
 
   @override
@@ -40,9 +42,11 @@ class _QuranScreenState extends State<QuranScreen> {
 
   Future<void> _loadSurahs() async {
     // Guard against multiple calls
-    if (!_isLoading && _surahs.isNotEmpty) return;
+    if (_isFetching) return;
 
-    if (mounted) {
+    _isFetching = true;
+
+    if (mounted && _surahs.isEmpty) {
       setState(() {
         _isLoading = true;
         _error = null;
@@ -62,8 +66,9 @@ class _QuranScreenState extends State<QuranScreen> {
         // We now rely on getSurahs() to lazily load only the Quran DB.
         // This prevents blocking on Hisn DB if it's having issues.
 
+        // INCREASED TIMEOUT: 30 seconds to allow for DB copy on first run/slow devices
         final surahs = await DatabaseService().getSurahs().timeout(
-          const Duration(seconds: 10),
+          const Duration(seconds: 30),
           onTimeout: () {
             throw TimeoutException('Loading surahs timed out');
           },
@@ -79,6 +84,7 @@ class _QuranScreenState extends State<QuranScreen> {
         debugPrint(
           '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully',
         );
+        _isFetching = false;
         return; // Success
       } on TimeoutException catch (e) {
         debugPrint('[${DateTime.now()}] [QuranScreen] Timeout: $e');
@@ -107,6 +113,7 @@ class _QuranScreenState extends State<QuranScreen> {
       // Attempt to reset DB init on retry if it was a timeout/error
       DatabaseService().retryInitialization();
     }
+    _isFetching = false;
   }
 
   void _handleError(String message, Object error) {
@@ -152,6 +159,19 @@ class _QuranScreenState extends State<QuranScreen> {
           color: theme.textTheme.bodyLarge?.color,
         ),
       ),
+      actions: [
+        IconButton(
+          padding: EdgeInsets.symmetric(horizontal: 30),
+          iconSize: 30,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const BookmarksScreen()),
+            );
+          },
+          icon: Icon(Icons.bookmark),
+        ),
+      ],
     );
   }
 

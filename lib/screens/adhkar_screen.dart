@@ -2,7 +2,6 @@
 // Screen for browsing adhkar categories and content
 
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,29 +20,44 @@ class AdhkarScreen extends StatefulWidget {
   State<AdhkarScreen> createState() => _AdhkarScreenState();
 }
 
-class _AdhkarScreenState extends State<AdhkarScreen> {
+class _AdhkarScreenState extends State<AdhkarScreen>
+    with WidgetsBindingObserver {
   final AdhkarService _adhkarService = AdhkarService();
   List<AdhkarCategory> _categories = [];
   bool _isLoading = true;
+  bool _isFetching = false; // Track active async operation separately
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    final cached = _adhkarService.cachedCategories;
-    if (cached != null && cached.isNotEmpty) {
-      _categories = cached;
-      _isLoading = false;
-    } else {
+    WidgetsBinding.instance.addObserver(this);
+    // Always load fresh to check time constraints
+    _loadCategories();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Refresh categories when app resumes to update based on new time
       _loadCategories();
     }
   }
 
   Future<void> _loadCategories() async {
-    // Guard against multiple calls
-    if (!_isLoading && _categories.isNotEmpty) return;
+    // Prevent overlapping calls
+    if (_isFetching) return;
 
-    if (mounted) {
+    _isFetching = true;
+
+    // Silent update if we already have data
+    if (_categories.isEmpty && mounted) {
       setState(() {
         _isLoading = true;
         _error = null;
@@ -55,11 +69,6 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
     while (retryCount < maxRetries) {
       try {
-        debugPrint(
-          '[${DateTime.now()}] [AdhkarScreen] Loading categories (Attempt ${retryCount + 1}/$maxRetries)...',
-        );
-
-        // Formerly called waitForInitialization() here.
         // We now rely on _adhkarService to lazily load only the Hisn DB.
 
         await _adhkarService.initialize().timeout(
@@ -69,7 +78,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           },
         );
 
-        final categories = await _adhkarService.getCategories().timeout(
+        // Changed to getVisibleCategories to apply time filtering
+        final categories = await _adhkarService.getVisibleCategories().timeout(
           const Duration(seconds: 10),
           onTimeout: () {
             throw TimeoutException('Loading categories timed out');
@@ -83,9 +93,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             _error = null;
           });
         }
-        debugPrint(
-          '[${DateTime.now()}] [AdhkarScreen] Categories loaded successfully',
-        );
+        _isFetching = false;
         return; // Success
       } on TimeoutException catch (e) {
         debugPrint('[${DateTime.now()}] [AdhkarScreen] Timeout: $e');
@@ -105,15 +113,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
       // Exponential backoff: 1s, 2s, 4s...
       final delay = Duration(seconds: 1 << retryCount);
-      debugPrint(
-        '[${DateTime.now()}] [AdhkarScreen] Retrying in ${delay.inSeconds}s...',
-      );
       await Future.delayed(delay);
       retryCount++;
 
       // Attempt to reset DB init on retry
       DatabaseService().retryInitialization();
     }
+    _isFetching = false;
   }
 
   void _handleError(String message, Object error) {

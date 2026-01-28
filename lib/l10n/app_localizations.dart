@@ -248,12 +248,6 @@ abstract class AppLocalizations {
   /// **'Adhkar'**
   String get adhkar;
 
-  /// No description provided for @dailyTasks.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily Tasks'**
-  String get dailyTasks;
-
   /// No description provided for @morningAdhkar.
   ///
   /// In en, this message translates to:

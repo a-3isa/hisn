@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/adhkar_category.dart';
 import 'database_service.dart';
 import 'storage_service.dart';
+import 'prayer_service.dart';
 
 /// AdhkarService handles all adhkar-related business logic.
 ///
@@ -38,7 +39,7 @@ class AdhkarService with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addObserver(this);
     await _loadCounters();
-    _checkDailyReset();
+    await _checkResets();
     _isInitialized = true;
     debugPrint('[AdhkarService] Initialized');
   }
@@ -50,7 +51,7 @@ class AdhkarService with WidgetsBindingObserver {
         print('[AdhkarService] App resumed, reloading counters...');
       }
       reloadCounters();
-      _checkDailyReset();
+      _checkResets();
     }
   }
 
@@ -99,6 +100,59 @@ class AdhkarService with WidgetsBindingObserver {
       _categoriesLoadingFuture = null; // Clear future on error
       return [];
     }
+  }
+
+  /// Get categories for smart display (e.g. Home Screen widgets)
+  ///
+  /// Logic:
+  /// - Morning/Evening: Returns Category 1 (Morning & Evening Adhkar)
+  /// - Other times / Disabled settings: Returns Favorites (virtual category)
+  Future<List<AdhkarCategory>> getSmartCategories() async {
+    final prayerService = PrayerService();
+    final prayerTimes = await prayerService.getTodayPrayerTimes();
+    final now = DateTime.now();
+
+    bool isMorning = false;
+    bool isEvening = false;
+
+    if (prayerTimes != null) {
+      // Morning: Fajr -> Dhuhr
+      if (now.isAfter(prayerTimes.fajr) && now.isBefore(prayerTimes.dhuhr)) {
+        isMorning = true;
+      }
+      // Evening: Asr -> Maghrib
+      if (now.isAfter(prayerTimes.asr) && now.isBefore(prayerTimes.maghrib)) {
+        isEvening = true;
+      }
+    }
+
+    if (isMorning || isEvening) {
+      try {
+        // Fetch Category ID 1 explicitly
+        final all = await getCategories();
+        final cat1 = all.firstWhere((c) => c.id == 1, orElse: () => all.first);
+        return [cat1];
+      } catch (e) {
+        return getCategories();
+      }
+    }
+
+    // Default / Fallback: Favorites
+    return [
+      const AdhkarCategory(
+        id: -1,
+        nameAr: 'المفضلات',
+        nameEn: 'Favorites',
+        iconName: 'favorite',
+        adhkarCount: 0,
+      ),
+    ];
+  }
+
+  /// Get visible categories based on current time (for Morning/Evening restrictions)
+  /// NOTE: Reverted to show ALL categories for the main Adhkar Screen list
+  Future<List<AdhkarCategory>> getVisibleCategories() async {
+    return await getCategories();
   }
 
   /// Get adhkar for a specific category
@@ -263,21 +317,66 @@ class AdhkarService with WidgetsBindingObserver {
     }
   }
 
-  /// Check if we need to reset counters (new day)
-  void _checkDailyReset() {
+  /// Check if we need to reset counters (new day or after Fajr/Asr)
+  Future<void> _checkResets() async {
+    final now = DateTime.now();
+
+    // 1. Daily Reset Check
     if (_lastResetDate == null) {
-      _lastResetDate = DateTime.now();
+      _lastResetDate = now;
+      await _saveCounters(); // Ensure we save the initial reset date
       return;
     }
 
-    final now = DateTime.now();
     final lastDate = _lastResetDate!;
 
     // Reset if it's a new day
     if (now.day != lastDate.day ||
         now.month != lastDate.month ||
         now.year != lastDate.year) {
-      resetAllCounters();
+      if (kDebugMode) {
+        print('[AdhkarService] Resetting counters: New Day');
+      }
+      await resetAllCounters();
+      return;
+    }
+
+    // 2. Prayer-based Reset Check (Fajr & Asr)
+    try {
+      // We rely on PrayerService to get today's times
+      // Note: This relies on PrayerService being usable.
+      // If PrayerService isn't initialized or settings are disabled, this might return null.
+      final prayerService = PrayerService();
+      final prayerTimes = await prayerService.getTodayPrayerTimes();
+
+      if (prayerTimes != null) {
+        // Check Fajr Reset
+        // If now is after Fajr AND last reset was before Fajr
+        if (now.isAfter(prayerTimes.fajr) &&
+            lastDate.isBefore(prayerTimes.fajr)) {
+          if (kDebugMode) {
+            print('[AdhkarService] Resetting counters: After Fajr');
+          }
+          await resetAllCounters();
+          return;
+        }
+
+        // Check Asr Reset
+        // If now is after Asr AND last reset was before Asr
+        if (now.isAfter(prayerTimes.asr) &&
+            lastDate.isBefore(prayerTimes.asr)) {
+          if (kDebugMode) {
+            print('[AdhkarService] Resetting counters: After Asr');
+          }
+          await resetAllCounters();
+          return;
+        }
+      }
+    } catch (e) {
+      // Fail silently for prayer reset logic to avoid disrupting app flow
+      if (kDebugMode) {
+        print('[AdhkarService] Error checking prayer resets: $e');
+      }
     }
   }
 

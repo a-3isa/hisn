@@ -1,4 +1,4 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 object SurahNames {
     data class SurahName(val ar: String, val en: String)

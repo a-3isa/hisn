@@ -1,4 +1,4 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
@@ -24,7 +26,7 @@ class AdhanService : Service() {
         private const val CHANNEL_ID = "adhan_channel"
         private const val NOTIFICATION_ID = 4001
         
-        const val ACTION_STOP = "com.example.hisn.ACTION_STOP_ADHAN"
+        const val ACTION_STOP = "com.ahmed.hisn.ACTION_STOP_ADHAN"
         const val EXTRA_PRAYER_NAME = "prayer_name"
 
         fun start(context: Context, prayerName: String) {
@@ -32,7 +34,17 @@ class AdhanService : Service() {
                 putExtra(EXTRA_PRAYER_NAME, prayerName)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
+                try {
+                    context.startForegroundService(intent)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to start foreground AdhanService", e)
+                    // Fallback
+                    try {
+                        context.startService(intent)
+                    } catch (e2: Exception) {
+                        Log.e(TAG, "Failed to start AdhanService (fallback)", e2)
+                    }
+                }
             } else {
                 context.startService(intent)
             }
@@ -42,6 +54,39 @@ class AdhanService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var prayerName: String = "Prayer"
+    private lateinit var audioManager: AudioManager
+    private var audioFocusRequest: AudioFocusRequest? = null
+    
+    // Focus listener (simple implementation: we just stop if we lose focus, or do nothing)
+    private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                Log.d(TAG, "Audio focus lost, stopping playback")
+                stopSelf() // Stop service if we lose focus permanently
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                 Log.d(TAG, "Audio focus lost transiently, pausing")
+                 if (mediaPlayer?.isPlaying == true) {
+                     mediaPlayer?.pause()
+                 }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                // We want to be loud, but if we must duck, so be it. 
+                // Alternatively, we could lower volume. For now, keep playing.
+                 Log.d(TAG, "Audio focus ducking requested")
+                 if (mediaPlayer?.isPlaying == true) {
+                     mediaPlayer?.setVolume(0.1f, 0.1f)
+                 }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                Log.d(TAG, "Audio focus gained/regained")
+                if (mediaPlayer != null && !mediaPlayer!!.isPlaying) {
+                    mediaPlayer?.setVolume(1.0f, 1.0f)
+                    mediaPlayer?.start()
+                }
+            }
+        }
+    }
 
     private val stopRunnable = Runnable {
         Log.d(TAG, "13 seconds elapsed, stopping Adhan audio")
@@ -59,6 +104,7 @@ class AdhanService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createNotificationChannel()
     }
 
@@ -90,6 +136,12 @@ class AdhanService : Service() {
     }
 
     private fun playAdhan() {
+        if (!requestAudioFocus()) {
+            Log.e(TAG, "Failed to gain audio focus, skipping Adhan playback")
+            stopSelf()
+            return
+        }
+
         try {
             if (mediaPlayer?.isPlaying == true) {
                 Log.d(TAG, "Adhan already playing, skipping start")
@@ -184,8 +236,51 @@ class AdhanService : Service() {
             }
             mediaPlayer?.release()
             mediaPlayer = null
+            abandonAudioFocus()
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping audio", e)
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(audioAttributes)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener(focusChangeListener)
+                .build()
+                
+            audioManager.requestAudioFocus(audioFocusRequest!!)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                focusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+        }
+        
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (audioFocusRequest != null) {
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest!!)
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(focusChangeListener)
+            }
+            Log.d(TAG, "Audio focus abandoned")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error abandoning audio focus", e)
         }
     }
 
@@ -229,7 +324,7 @@ class AdhanService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm) // Use standard icon or app icon
+            .setSmallIcon(R.drawable.ic_notification_shield) // Use standard icon or app icon
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
             .setContentIntent(stopPendingIntent) // Stop on click content

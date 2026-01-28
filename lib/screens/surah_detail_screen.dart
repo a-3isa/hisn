@@ -60,8 +60,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     // Preload adjacent pages
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _preloadAdjacentPages(_currentPage);
-      // Sync initial page to overlay
-      _updateLastReadForPage(_currentPage);
+      // _updateLastReadForPage(_currentPage); // Removed automatic update
     });
   }
 
@@ -77,6 +76,28 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     setState(() {
       _showAppBar = !_showAppBar;
     });
+  }
+
+  void _handleTap(TapUpDetails details) {
+    final width = MediaQuery.of(context).size.width;
+    final dx = details.globalPosition.dx;
+    // For Arabic RTL reading:
+    // Left side (end of line) -> Next Page
+    // Right side (start of line) -> Previous Page
+    // This matches the physical action of turning a page in an Arabic book.
+    if (dx < width * 0.25) {
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    } else if (dx > width * 0.75) {
+      _pageController.previousPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _toggleAppBar();
+    }
   }
 
   /// Preload adjacent pages (next and previous)
@@ -148,26 +169,6 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     }
   }
 
-  /// Update the last read index for the overlay based on the first verse of the page
-  void _updateLastReadForPage(int page) {
-    // We need the first verse of the page to get Surah/Ayah numbers
-    // Use the cached version or fetch it
-    _dbService
-        .getVersesForPage(page)
-        .then((verses) {
-          if (verses.isNotEmpty && mounted) {
-            final firstVerse = verses.first;
-            _dbService.setLastReadIndex(
-              firstVerse.surahNumber,
-              firstVerse.ayaNumber,
-            );
-          }
-        })
-        .catchError((e) {
-          debugPrint('Error updating last read index: $e');
-        });
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -175,7 +176,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
       extendBodyBehindAppBar: true,
       appBar: _showAppBar ? _buildAppBar() : null,
       body: GestureDetector(
-        onTap: _toggleAppBar,
+        onTapUp: _handleTap,
         child: LayoutBuilder(
           builder: (context, constraints) {
             return _buildBody(constraints);
@@ -210,13 +211,13 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
             future: _getRubForCurrentPage(),
             builder: (context, snapshot) {
               final rub = snapshot.data;
-              final pageText = 'Page $_currentPage';
+              final pageText = 'صفحة $_currentPage';
               if (rub == null) {
                 return Text(
                   pageText,
                   style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
+                    fontFamily: 'Amiri',
+                    fontSize: 14,
                     color: AppConstants.textSecondary,
                   ),
                 );
@@ -233,10 +234,10 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
 
               // Compact format: Juz 1 • Hizb 1 • 1/4
               return Text(
-                '$pageText • Juz $juz • Hizb $hizb • $quarter/4',
+                '$pageText • الجزء $juz • الحزب $hizb • $quarter/4',
                 style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 10, // Slightly smaller to fit
+                  fontFamily: 'Amiri',
+                  fontSize: 12, // Slightly smaller to fit
                   color: AppConstants.textSecondary,
                 ),
               );
@@ -678,6 +679,8 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
         Expanded(
           child: PageView.builder(
             controller: _pageController,
+            physics:
+                const FastPageScrollPhysics(), // Custom physics for faster swipes
             // standard Mushaf has 604 pages
             itemCount: 604,
             onPageChanged: (index) {
@@ -686,8 +689,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
               });
               // Preload next/prev pages
               _preloadAdjacentPages(_currentPage);
-              // Sync to overlay
-              _updateLastReadForPage(_currentPage);
+              // _updateLastReadForPage(_currentPage); // Removed automatic update
             },
             itemBuilder: (context, index) {
               // index 0 -> page 1
@@ -773,4 +775,20 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
       ),
     );
   }
+}
+
+class FastPageScrollPhysics extends PageScrollPhysics {
+  const FastPageScrollPhysics({super.parent});
+
+  @override
+  FastPageScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return FastPageScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  SpringDescription get spring => const SpringDescription(
+    mass: 0.2, // Lighter mass
+    stiffness: 400.0, // Snappy response
+    damping: 18.0, // Critical damping (2 * sqrt(0.2 * 400) ≈ 17.9)
+  );
 }

@@ -115,6 +115,8 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       actions: [
         if (!_isLoading && _adhkarList.isNotEmpty)
           IconButton(
+            iconSize: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 30),
             icon: const Icon(Icons.refresh_rounded),
             color: AppConstants.textSecondary,
             onPressed: _resetCurrentCounter,
@@ -486,7 +488,10 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       // Show completion animation
       if (adhkar.isComplete) {
         HapticFeedback.heavyImpact();
-        _showCompletionFeedback();
+        // Only show completion feedback for the last adhkar
+        if (_currentIndex == _adhkarList.length - 1) {
+          _showCompletionFeedback();
+        }
 
         // Auto-advance to next if available
         if (_currentIndex < _adhkarList.length - 1) {

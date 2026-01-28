@@ -13,7 +13,7 @@ import '../models/user_statistics.dart';
 import '../models/content_item.dart';
 import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
-import '../models/daily_task.dart';
+
 import '../models/quran_verse.dart';
 import '../utils/constants.dart';
 
@@ -48,7 +48,7 @@ class StorageService {
   static const String _keyContentIndex = 'content_index';
   static const String _keyScheduledContent = 'scheduled_content';
   static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
-  static const String _keyDailyTasks = 'daily_tasks';
+
   static const String _keyAdhkarCounters = 'adhkar_counters';
   static const String _keyAdhkarLastReset = 'adhkar_last_reset';
   static const String _keyBookmarks = 'bookmarks';
@@ -106,6 +106,13 @@ class StorageService {
           'interruption_interval_minutes',
           settings.interruptionIntervalMinutes,
         );
+
+        // Sync app language to native SharedPreferences
+        await _nativePrefs!.setString(
+          'app_language',
+          settings.appLanguage ?? 'ar',
+        );
+
         // Verify the write was successful
         final writtenValue = _nativePrefs!.getInt(
           'interruption_interval_minutes',
@@ -173,6 +180,13 @@ class StorageService {
           'interruption_interval_minutes',
           settings.interruptionIntervalMinutes,
         );
+
+        // Sync app language to native SharedPreferences
+        await _nativePrefs!.setString(
+          'app_language',
+          settings.appLanguage ?? 'ar',
+        );
+
         // Verify the write
         final writtenValue = _nativePrefs!.getInt(
           'interruption_interval_minutes',
@@ -840,120 +854,6 @@ class StorageService {
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error marking prayer completed for native: $e');
-      }
-    }
-  }
-
-  // ================== Daily Tasks ==================
-
-  /// Save daily tasks to storage
-  static Future<void> saveDailyTasks(List<DailyTask> tasks) async {
-    _ensureInitialized();
-    try {
-      final jsonList = tasks.map((task) => task.toJson()).toList();
-      final jsonString = json.encode(jsonList);
-      await _settingsBox!.put(_keyDailyTasks, jsonString);
-      if (kDebugMode) {
-        print('[StorageService] Daily tasks saved (${tasks.length} tasks)');
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving daily tasks: $e');
-      }
-      rethrow;
-    }
-  }
-
-  /// Load daily tasks from storage
-  static List<DailyTask> loadDailyTasks() {
-    _ensureInitialized();
-    try {
-      final jsonString = _settingsBox!.get(_keyDailyTasks) as String?;
-      if (jsonString == null || jsonString.isEmpty) {
-        if (kDebugMode) {
-          print('[StorageService] No saved daily tasks, returning empty list');
-        }
-        return [];
-      }
-      final jsonList = json.decode(jsonString) as List<dynamic>;
-      return jsonList
-          .map((item) => DailyTask.fromJson(item as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading daily tasks: $e');
-      }
-      return [];
-    }
-  }
-
-  /// Sync daily tasks to SharedPreferences for native Android overlay
-  ///
-  /// This enables the Kotlin OverlayService to display and interact with tasks
-  static Future<void> saveDailyTasksForNative(List<DailyTask> tasks) async {
-    _ensureInitialized();
-    try {
-      // Only sync today's incomplete tasks to keep payload small
-      final today = DateTime.now();
-      final todayTasks = tasks.where((task) {
-        return task.isForDate(today) && !task.isCompleted;
-      }).toList();
-
-      final jsonList = todayTasks
-          .map(
-            (task) => {
-              'id': task.id,
-              'titleAr': task.titleAr,
-              'titleEn': task.titleEn,
-              'targetCount': task.targetCount,
-              'completedCount': task.completedCount,
-            },
-          )
-          .toList();
-
-      final jsonString = json.encode(jsonList);
-      await _nativePrefs!.setString('daily_tasks_json', jsonString);
-
-      if (kDebugMode) {
-        print(
-          '[StorageService] Daily tasks synced to native (${todayTasks.length} incomplete tasks)',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error syncing daily tasks to native: $e');
-      }
-    }
-  }
-
-  /// Load task completion state from native overlay
-  ///
-  /// Returns map of task IDs that were completed in the overlay
-  static Map<String, bool> loadNativeTaskCompletions() {
-    _ensureInitialized();
-    try {
-      final jsonString = _nativePrefs!.getString('completed_tasks_json');
-      if (jsonString == null || jsonString.isEmpty) {
-        return {};
-      }
-      final decoded = json.decode(jsonString) as Map<String, dynamic>;
-      return decoded.map((key, value) => MapEntry(key, value as bool));
-    } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading native task completions: $e');
-      }
-      return {};
-    }
-  }
-
-  /// Clear native task completions after syncing back to Flutter
-  static Future<void> clearNativeTaskCompletions() async {
-    _ensureInitialized();
-    try {
-      await _nativePrefs!.remove('completed_tasks_json');
-    } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error clearing native task completions: $e');
       }
     }
   }

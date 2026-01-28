@@ -1,8 +1,9 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -29,7 +30,7 @@ class OverlayService : Service() {
         private const val NOTIFICATION_ID = 2001
         
         // Broadcast action to notify HesnMonitorService that overlay was dismissed
-        const val ACTION_OVERLAY_DISMISSED = "com.example.hisn.OVERLAY_DISMISSED"
+        const val ACTION_OVERLAY_DISMISSED = "com.ahmed.hisn.OVERLAY_DISMISSED"
                 
         fun show(context: Context, packageName: String) {
             val intent = Intent(context, OverlayService::class.java).apply {
@@ -625,50 +626,23 @@ class OverlayService : Service() {
             if (hisnDb.exists()) {
                 try {
                     val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    
-                    // Check if we have user favorites
+                    val tableName = "adhkar"
+
+                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
                     var totalSupplications = 0
-                    var useFavorites = false
-                    
-                    val favoritesCountCursor = db.rawQuery("SELECT COUNT(*) FROM user_favorites", null)
-                    if (favoritesCountCursor.moveToFirst()) {
-                        val count = favoritesCountCursor.getInt(0)
-                        if (count > 0) {
-                            totalSupplications = count
-                            useFavorites = true
-                        }
+                    if (countCursor.moveToFirst()) {
+                        totalSupplications = countCursor.getInt(0)
                     }
-                    favoritesCountCursor.close()
-                    
-                    if (!useFavorites) {
-                        // Fallback to all adhkar
-                        val countCursor = db.rawQuery("SELECT COUNT(*) FROM adhkar", null)
-                        if (countCursor.moveToFirst()) {
-                            totalSupplications = countCursor.getInt(0)
-                        }
-                        countCursor.close()
-                    }
+                    countCursor.close()
 
                     if (totalSupplications > 0) {
                         val safeIndex = hisnIndex % totalSupplications
-                        
-                        val query = if (useFavorites) {
-                            """
-                            SELECT a.id, a.arabic_text, c.name_ar, a.repetitions 
-                            FROM user_favorites uf
-                            INNER JOIN adhkar a ON uf.adhkar_id = a.id
-                            LEFT JOIN categories c ON a.category_id = c.id 
-                            LIMIT 1 OFFSET $safeIndex
-                            """
-                        } else {
-                            """
-                            SELECT a.id, a.arabic_text, c.name_ar, a.repetitions
+                        val query = """
+                            SELECT a.id, a.arabic_text, c.name_ar 
                             FROM adhkar a 
                             LEFT JOIN categories c ON a.category_id = c.id 
                             LIMIT 1 OFFSET $safeIndex
-                            """
-                        }
-                        
+                        """
                         val cursor = db.rawQuery(query, null)
                         
                         if (cursor.moveToFirst()) {
@@ -914,19 +888,27 @@ class OverlayService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Overlay Service",
-                NotificationManager.IMPORTANCE_MIN
+                NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun createNotification(): Notification {
+        val notificationIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            notificationIntent,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Hisn Protection")
             .setContentText("Intervention active")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setShowWhen(false)
+            .setSmallIcon(R.drawable.ic_notification_shield)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 
@@ -951,9 +933,27 @@ class OverlayService : Service() {
         fun dp(value: Int): Int = (value * density).toInt()
         fun dpf(value: Float): Float = value * density
         
+        // Helper to get localized context based on app settings
+        fun getLocalizedContext(context: Context): Context {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val langCode = prefs.getString("app_language", "ar") ?: "ar" // Default to Arabic
+            val locale = java.util.Locale(langCode)
+            java.util.Locale.setDefault(locale)
+            
+            val config = android.content.res.Configuration(context.resources.configuration)
+            config.setLocale(locale)
+            config.setLayoutDirection(locale)
+            return context.createConfigurationContext(config)
+        }
+
+        val localizedContext = getLocalizedContext(applicationContext)
+
         // Determine content type and locale
         val isQuran = currentContentType == "quran"
-        val isArabic = java.util.Locale.getDefault().language == "ar"
+        // Use the preference-based locale logic
+        val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val appLang = prefs.getString("app_language", "ar") ?: "ar"
+        val isArabic = appLang == "ar"
         
         // ===== PREMIUM COLOR PALETTE =====
         val primaryGradientStart = if (isQuran) "#0D1B2A" else "#071210"
@@ -993,6 +993,7 @@ class OverlayService : Service() {
                 android.graphics.Color.parseColor(primaryGradientEnd)
             )
         )
+
         
         // ===== FLOATING PARTICLES LAYER =====
         val particlesContainer = android.widget.FrameLayout(applicationContext).apply {
@@ -1100,7 +1101,7 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 // bottomMargin = dp(8)
-                topMargin = dp(40)
+                topMargin = dp(70)
             }
         }
         
@@ -1137,7 +1138,7 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(20)
-                topMargin = dp(50)
+                topMargin = dp(10)
             }
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.parseColor(cardGlassColor))
@@ -1300,96 +1301,7 @@ class OverlayService : Service() {
         
         content.addView(cardContainer)
         
-        // ===== DAILY TASKS SECTION =====
-        val dailyTasks = loadDailyTasksFromPrefs()
-        if (dailyTasks.isNotEmpty()) {
-            val tasksContainer = android.widget.LinearLayout(applicationContext).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dp(24)
-                }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.parseColor(cardGlassColor))
-                    cornerRadius = dpf(24f)
-                    setStroke(dp(1), android.graphics.Color.parseColor(glassBorderColor))
-                }
-                setPadding(dp(20), dp(16), dp(20), dp(16))
-            }
-            
-            // Tasks header
-            val headerText = if (isArabic) "🎯 مهامي اليوم" else "🎯 Today's Tasks"
-            tasksContainer.addView(android.widget.TextView(applicationContext).apply {
-                text = headerText
-                setTextColor(android.graphics.Color.parseColor(goldColor))
-                textSize = 14f * textScaleFactor
-                gravity = if (isArabic) Gravity.END else Gravity.START
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(16))
-                letterSpacing = 0.03f
-            })
-            
-            val prefs = applicationContext.getSharedPreferences(
-                Constants.PREFS_NAME, Context.MODE_PRIVATE
-            )
-            
-            // Create checkboxes for each task (max 3 for space)
-            dailyTasks.take(3).forEach { task ->
-                val taskTitle = if (isArabic) task.titleAr else task.titleEn
-                
-                // Item Container for better hit area and visual separation
-                val itemContainer = android.widget.LinearLayout(applicationContext).apply {
-                    orientation = android.widget.LinearLayout.HORIZONTAL
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(12)
-                    }
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(android.graphics.Color.parseColor("#08FFFFFF"))
-                        cornerRadius = dpf(12f)
-                    }
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                }
 
-                val checkbox = android.widget.CheckBox(applicationContext).apply {
-                    text = taskTitle
-                    setTextColor(android.graphics.Color.WHITE)
-                    textSize = 13f * textScaleFactor
-                    buttonTintList = android.content.res.ColorStateList.valueOf(
-                        android.graphics.Color.parseColor(goldColor)
-                    )
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
-                    
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) {
-                            try {
-                                val completedJson = prefs.getString("flutter.completed_tasks_json", "{}") ?: "{}"
-                                val completedMap = try { JSONObject(completedJson) } catch (e: Exception) { JSONObject() }
-                                completedMap.put(task.id, true)
-                                prefs.edit().putString("flutter.completed_tasks_json", completedMap.toString()).apply()
-                                paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-                                setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
-                                Log.d(TAG, "Task completed in overlay: ${task.id}")
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error saving task completion", e)
-                            }
-                        }
-                    }
-                }
-                
-                itemContainer.addView(checkbox)
-                tasksContainer.addView(itemContainer)
-            }
-            
-            content.addView(tasksContainer)
-        }
         
         // ===== MISSED PRAYERS SECTION =====
         if (missedPrayersList.isNotEmpty()) {
@@ -1569,8 +1481,8 @@ class OverlayService : Service() {
         
         // ===== KEEP READING BUTTON (Top Right) =====
         container.addView(android.widget.TextView(applicationContext).apply {
-            text = getString(R.string.keep_reading)
-            setTextColor(android.graphics.Color.parseColor("#60FFFFFF"))
+            text = localizedContext.getString(R.string.keep_reading)
+            setTextColor(android.graphics.Color.parseColor("#ffffffff"))
             textSize = 16f * textScaleFactor
             isClickable = true
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -1592,46 +1504,7 @@ class OverlayService : Service() {
         })
     }
     
-    /**
-     * Data class for daily task from SharedPreferences
-     */
-    private data class DailyTaskData(
-        val id: String,
-        val titleAr: String,
-        val titleEn: String,
-        val targetCount: Int,
-        val completedCount: Int
-    )
-    
-    /**
-     * Load daily tasks from SharedPreferences (synced from Flutter)
-     */
-    private fun loadDailyTasksFromPrefs(): List<DailyTaskData> {
-        return try {
-            val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val jsonString = prefs.getString("flutter.daily_tasks_json", null) ?: return emptyList()
-            
-            val jsonArray = JSONArray(jsonString)
-            val tasks = mutableListOf<DailyTaskData>()
-            
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                tasks.add(DailyTaskData(
-                    id = obj.getString("id"),
-                    titleAr = obj.getString("titleAr"),
-                    titleEn = obj.getString("titleEn"),
-                    targetCount = obj.optInt("targetCount", 1),
-                    completedCount = obj.optInt("completedCount", 0)
-                ))
-            }
-            
-            Log.d(TAG, "Loaded ${tasks.size} daily tasks from SharedPreferences")
-            tasks
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading daily tasks", e)
-            emptyList()
-        }
-    }
+
 
     override fun onDestroy() {
         super.onDestroy()

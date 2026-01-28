@@ -1,8 +1,9 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -34,17 +35,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private val overlayDismissReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == OverlayService.ACTION_OVERLAY_DISMISSED) {
-                Log.d(TAG, "Received overlay dismissed broadcast - restoring monitor notification")
+                Log.d(TAG, "Received overlay dismissed broadcast - resetting overlayShowing")
                 overlayShowing = false
-                
-                // Restore the monitor notification since overlay is gone
-                 try {
-                    // We need to restart foreground to show the notification again
-                    // Just calling startForeground updates it if service is running
-                    startForeground(NOTIFICATION_ID, createNotification())
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error restoring monitor notification", e)
-                }
+                // Don't reset lastBlockedPackage here, let the throttle logic handle re-display
             }
         }
     }
@@ -319,21 +312,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             // Save the current time as last shown time
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putLong(KEY_LAST_OVERLAY_SHOWN, System.currentTimeMillis()).apply()
-            
-            // Hide OUR notification while overlay is showing to reduce clutter
-            // We stay alive because the OverlayService is now foreground (or we rely on OS grace period)
-            // But OverlayService starts separate process? No, same process usually.
-            // Safe approach: We are bound or started. 
-            // If we call stopForeground(STOP_FOREGROUND_REMOVE), we might be killed if system is aggressive,
-            // BUT OverlayService is also a foreground service in the same app process, so the process remains foreground.
-            // So this is safe.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
-            
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show overlay", e)
         }
@@ -405,7 +383,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Hisn Protection",
-                NotificationManager.IMPORTANCE_MIN
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Keeps Hisn protection active"
                 setShowBadge(false)
@@ -415,13 +393,21 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     }
     
     private fun createNotification(): Notification {
+        val notificationIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            notificationIntent,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Hisn Protection Active")
-            .setContentText("Monitoring based on your settings")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            // .setContentText("Monitoring ${blockedPackages.size} apps")
+            .setSmallIcon(R.drawable.ic_notification_shield)
+            .setContentIntent(pendingIntent)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 }

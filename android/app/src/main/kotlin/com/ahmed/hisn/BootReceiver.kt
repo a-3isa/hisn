@@ -1,4 +1,4 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 import android.content.BroadcastReceiver
 import android.content.Context

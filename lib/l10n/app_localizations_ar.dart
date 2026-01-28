@@ -87,9 +87,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get adhkar => 'الأذكار';
 
   @override
-  String get dailyTasks => 'المهام اليومية';
-
-  @override
   String get morningAdhkar => 'أذكار الصباح';
 
   @override

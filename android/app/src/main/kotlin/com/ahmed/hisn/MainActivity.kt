@@ -1,5 +1,6 @@
-package com.example.hisn
+package com.ahmed.hisn
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -136,6 +137,9 @@ class MainActivity: FlutterActivity() {
                     stopMonitorService()
                     result.success(true)
                 }
+                "isMonitorServiceRunning" -> {
+                    result.success(isServiceRunning(HesnMonitorService::class.java))
+                }
                 "requestIgnoreBatteryOptimizations" -> {
                     requestIgnoreBatteryOptimizations()
                     result.success(true)
@@ -171,14 +175,25 @@ class MainActivity: FlutterActivity() {
                         }
                     }
                 }
+                "isPrayerServiceRunning" -> {
+                    val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
+                        action = "com.ahmed.hisn.ACTION_PRAYER_TIME"
+                    }
+                    // Check if FAJR alarm exists (Request code 1001)
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        this,
+                        1001,
+                        intent,
+                        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    result.success(pendingIntent != null)
+                }
                 else -> result.notImplemented()
             }
         }
         
         // Setup stats method channel
         statsMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATS_CHANNEL)
-        
-
         
         // Initialize location client
         fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)
@@ -284,5 +299,16 @@ class MainActivity: FlutterActivity() {
             android.util.Log.e("MainActivity", "Security exception: ${e.message}")
             callback(null, null)
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private fun isServiceRunning(serviceClass: Class<*>): Boolean {
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        for (service in manager.getRunningServices(Int.MAX_VALUE)) {
+            if (serviceClass.name == service.service.className) {
+                return true
+            }
+        }
+        return false
     }
 }

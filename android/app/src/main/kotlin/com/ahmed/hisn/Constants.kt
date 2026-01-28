@@ -1,4 +1,4 @@
-package com.example.hisn
+package com.ahmed.hisn
 
 object Constants {
     const val PREFS_NAME = "FlutterSharedPreferences"

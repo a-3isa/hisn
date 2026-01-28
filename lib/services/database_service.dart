@@ -1196,6 +1196,41 @@ class DatabaseService {
     }
   }
 
+  /// Get favorite adhkar
+  /// Joins adhkar table with user_favorites table
+  Future<List<AdhkarItem>> getFavoriteAdhkar() async {
+    final db = await hisnDatabase;
+    try {
+      // Check if table exists first prevents crashes if table missing
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='user_favorites'",
+      );
+
+      if (tables.isEmpty) {
+        if (kDebugMode) {
+          print('[DatabaseService] user_favorites table not found');
+        }
+        return [];
+      }
+
+      final List<Map<String, dynamic>> maps = await db.rawQuery('''
+        SELECT a.* 
+        FROM adhkar a
+        JOIN user_favorites f ON a.id = f.adhkar_id
+        ORDER BY f.added_date DESC
+      ''');
+
+      return List.generate(maps.length, (i) {
+        return AdhkarItem.fromDb(maps[i]);
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        print('[DatabaseService] Error loading favorites: $e');
+      }
+      return [];
+    }
+  }
+
   /// Get multiple surahs in a single query (for batched initialization)
   Future<List<ContentItem>> getVersesForMultipleSurahs(
     List<int> surahIds,

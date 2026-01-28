@@ -16,6 +16,9 @@
     <!-- Required for media playback foreground service on Android 14+ -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     
+    <!-- 3b. Wake Lock - Keep CPU running during alarm processing -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    
     <!-- ==================== RECOMMENDED PERMISSIONS ==================== -->
     
     <!-- 4. Ignore battery optimizations - Prevent system from killing service -->

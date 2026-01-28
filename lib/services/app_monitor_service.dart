@@ -74,6 +74,9 @@ class AppMonitorService extends ChangeNotifier {
     if (_isMonitoring) {
       stopMonitoring();
       startMonitoring();
+    } else if (apps.isNotEmpty) {
+      // If not monitoring but we now have apps, start monitoring!
+      startMonitoring();
     }
 
     if (kDebugMode) {
@@ -166,14 +169,34 @@ class AppMonitorService extends ChangeNotifier {
   Future<void> startMonitoring() async {
     if (kDebugMode) {
       print('[AppMonitorService] startMonitoring() called');
-      print(
-        '[AppMonitorService] _isMonitoring=$_isMonitoring, blockedApps count=${_blockedApps.length}',
-      );
+    }
+
+    // Check Native Service Status First (Idempotency)
+    try {
+      final bool nativeRunning =
+          await _channel.invokeMethod('isMonitorServiceRunning') ?? false;
+      if (nativeRunning) {
+        if (kDebugMode) {
+          print(
+            '[AppMonitorService] Native service already running, skipping start',
+          );
+        }
+        _isMonitoring = true; // Sync local state
+        _channel.setMethodCallHandler(
+          _handleMethodCall,
+        ); // Ensure handler is set
+        return;
+      }
+    } catch (e) {
+      // Ignore error and proceed
+      if (kDebugMode) {
+        print('[AppMonitorService] Error checking native status: $e');
+      }
     }
 
     if (_isMonitoring) {
       if (kDebugMode) {
-        print('[AppMonitorService] Already monitoring');
+        print('[AppMonitorService] Already monitoring (local check)');
       }
       return;
     }
@@ -184,6 +207,21 @@ class AppMonitorService extends ChangeNotifier {
           '[AppMonitorService] ❌ No apps to monitor - _blockedApps is EMPTY',
         );
       }
+      return;
+    }
+
+    // Check Permissions (Safety)
+    final bool hasUsage = await hasUsageStatsPermission();
+    final bool hasOverlay = await canDrawOverlays();
+
+    if (!hasUsage || !hasOverlay) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] ❌ Missing permissions (Usage: $hasUsage, Overlay: $hasOverlay), aborting start',
+        );
+      }
+      // We cannot start if permissions are missing.
+      // Retrying later or relying on UI prompts.
       return;
     }
 
@@ -235,6 +273,25 @@ class AppMonitorService extends ChangeNotifier {
       if (kDebugMode) {
         print('[AppMonitorService] ❌ Platform channel not available');
       }
+    }
+  }
+
+  /// Check if the native monitor service is already running
+  Future<bool> isMonitorServiceRunning() async {
+    try {
+      final bool isRunning = await _channel.invokeMethod(
+        'isMonitorServiceRunning',
+      );
+      return isRunning;
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error checking service status: ${e.message}',
+        );
+      }
+      return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -378,6 +435,14 @@ class AppMonitorService extends ChangeNotifier {
     // Sync list for native service
     await _syncToNative();
 
+    // Check if we need to start monitoring (if not already running and we have apps)
+    if (!_isMonitoring && _blockedApps.isNotEmpty) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Auto-starting monitoring after app toggle');
+      }
+      await startMonitoring();
+    }
+
     notifyListeners();
   }
 
@@ -509,7 +574,7 @@ class AppMonitorService extends ChangeNotifier {
     _fetchFuture =
         DeviceApps.getInstalledApplications(
               includeAppIcons: true,
-              includeSystemApps: false,
+              includeSystemApps: true,
               onlyAppsWithLaunchIntent: true,
             )
             .then((apps) {

@@ -29,7 +29,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   bool _isLoading = true;
   bool _hasChanges = false;
 
-  static const int _maxFreeApps = 3;
+  // static const int _maxFreeApps = 3;
 
   @override
   void initState() {
@@ -155,10 +155,10 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         _hasChanges = true;
       });
     } else {
-      if (_selectedPackages.length >= _maxFreeApps) {
-        _showLimitDialog();
-        return;
-      }
+      // if (_selectedPackages.length >= _maxFreeApps) {
+      //   _showLimitDialog();
+      //   return;
+      // }
       setState(() {
         _selectedPackages.add(packageName);
         _hasChanges = true;
@@ -166,47 +166,47 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     }
   }
 
-  void _showLimitDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppConstants.backgroundDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          LocaleHelper.isArabic
-              ? '🔒 حد الباقة المجانية'
-              : '🔒 Free Tier Limit',
-          style: const TextStyle(color: AppConstants.textPrimary),
-        ),
-        content: Text(
-          LocaleHelper.isArabic
-              ? 'تسمح الباقة المجانية بحماية ما يصل إلى 3 تطبيقات.\n\nقم بالترقية للباقة المميزة لحماية غير محدودة!'
-              : 'Free tier allows protecting up to 3 apps.\n\nUpgrade to Premium for unlimited app protection!',
-          style: TextStyle(
-            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-            color: AppConstants.textSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // TODO: Show premium upgrade dialog
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppConstants.secondaryGold,
-              foregroundColor: Colors.black,
-            ),
-            child: const Text('Upgrade'),
-          ),
-        ],
-      ),
-    );
-  }
+  // void _showLimitDialog() {
+  //   showDialog(
+  //     context: context,
+  //     builder: (context) => AlertDialog(
+  //       backgroundColor: AppConstants.backgroundDark,
+  //       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+  //       title: Text(
+  //         LocaleHelper.isArabic
+  //             ? '🔒 حد الباقة المجانية'
+  //             : '🔒 Free Tier Limit',
+  //         style: const TextStyle(color: AppConstants.textPrimary),
+  //       ),
+  //       content: Text(
+  //         LocaleHelper.isArabic
+  //             ? 'تسمح الباقة المجانية بحماية ما يصل إلى 3 تطبيقات.\n\nقم بالترقية للباقة المميزة لحماية غير محدودة!'
+  //             : 'Free tier allows protecting up to 3 apps.\n\nUpgrade to Premium for unlimited app protection!',
+  //         style: TextStyle(
+  //           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+  //           color: AppConstants.textSecondary,
+  //         ),
+  //       ),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: const Text('OK'),
+  //         ),
+  //         ElevatedButton(
+  //           onPressed: () {
+  //             Navigator.pop(context);
+  //             // TODO: Show premium upgrade dialog
+  //           },
+  //           style: ElevatedButton.styleFrom(
+  //             backgroundColor: AppConstants.secondaryGold,
+  //             foregroundColor: Colors.black,
+  //           ),
+  //           child: const Text('Upgrade'),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   Future<void> _saveAndPop() async {
     // Convert selected packages to BlockedApp objects
@@ -227,6 +227,10 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     // Log analytics
     AnalyticsService().logAppsSaved(_selectedPackages.length);
 
+    // Update the AppMonitorService singleton so it knows about the new apps
+    // This will triggers startMonitoring() if needed
+    AppMonitorService().updateBlockedApps(blockedApps);
+
     // CRITICAL: Sync to native SharedPreferences for AccessibilityService
     await StorageService.saveBlockedAppsListForNative(
       _selectedPackages.toList(),
@@ -234,6 +238,46 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     print(
       '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
     );
+
+    // Check permissions and warn if missing
+    if (mounted && _selectedPackages.isNotEmpty) {
+      final hasUsage = await AppMonitorService().hasUsageStatsPermission();
+      final hasOverlay = await AppMonitorService().canDrawOverlays();
+
+      if (!hasUsage || !hasOverlay) {
+        if (!mounted) return;
+        await showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: AppConstants.backgroundDark,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Text(
+              LocaleHelper.isArabic
+                  ? '⚠️ أذونات مفقودة'
+                  : '⚠️ Missing Permissions',
+              style: const TextStyle(color: AppConstants.error),
+            ),
+            content: Text(
+              LocaleHelper.isArabic
+                  ? 'لكي تعمل الحماية، يحتاج حصن إلى إذن "الوصول للاستخدام" و "الظهور فوق التطبيقات". يرجى منح هذه الأذونات في الشاشة الرئيسية.'
+                  : 'For protection to work, Hisn needs "Usage Access" and "Display Over Apps" permissions. Please grant them on the Home Screen.',
+              style: const TextStyle(color: AppConstants.textPrimary),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  LocaleHelper.isArabic ? 'حسناً' : 'OK',
+                  style: const TextStyle(color: AppConstants.primaryGreen),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
 
     if (!mounted) return;
 
@@ -351,40 +395,39 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         ),
 
         // Info banner
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppConstants.primaryGreen.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.info_outline,
-                color: AppConstants.primaryGreen,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  LocaleHelper.isArabic
-                      ? 'الباقة المجانية: ${_selectedPackages.length}/$_maxFreeApps تطبيقات محددة'
-                      : 'Free tier: ${_selectedPackages.length}/$_maxFreeApps apps selected',
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    fontSize: 13,
-                    color: AppConstants.primaryGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
+        // Container(
+        //   margin: const EdgeInsets.symmetric(horizontal: 16),
+        //   padding: const EdgeInsets.all(12),
+        //   decoration: BoxDecoration(
+        //     color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+        //     borderRadius: BorderRadius.circular(12),
+        //     border: Border.all(
+        //       color: AppConstants.primaryGreen.withValues(alpha: 0.3),
+        //     ),
+        //   ),
+        //   child: Row(
+        //     children: [
+        //       const Icon(
+        //         Icons.info_outline,
+        //         color: AppConstants.primaryGreen,
+        //         size: 20,
+        //       ),
+        //       const SizedBox(width: 12),
+        //       Expanded(
+        //         child: Text(
+        //           LocaleHelper.isArabic
+        //               ? 'الباقة المجانية: ${_selectedPackages.length}/$_maxFreeApps تطبيقات محددة'
+        //               : 'Free tier: ${_selectedPackages.length}/$_maxFreeApps apps selected',
+        //           style: TextStyle(
+        //             fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+        //             fontSize: 13,
+        //             color: AppConstants.primaryGreen,
+        //           ),
+        //         ),
+        //       ),
+        //     ],
+        //   ),
+        // ),
         const SizedBox(height: 16),
 
         // Apps grid

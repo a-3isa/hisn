@@ -2,6 +2,7 @@
 // Prayer service for calculating prayer times and managing prayer tracking
 
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:adhan/adhan.dart';
 
@@ -18,6 +19,9 @@ class PrayerService {
   static final PrayerService _instance = PrayerService._internal();
   factory PrayerService() => _instance;
   PrayerService._internal();
+
+  /// Platform channel for native communication
+  static const MethodChannel _channel = MethodChannel('com.hesn.app/prayer');
 
   /// Get today's prayer times based on user settings
   Future<PrayerTimes?> getTodayPrayerTimes() async {
@@ -230,26 +234,93 @@ class PrayerService {
     };
   }
 
-  /// Write today's prayer times to SharedPreferences for native code
+  /// Write next applicable prayer times to SharedPreferences for native code
   Future<void> syncPrayerTimesToNative() async {
     try {
-      final prayerTimes = await getTodayPrayerTimes();
-      if (prayerTimes == null) return;
+      final now = DateTime.now();
+      final todayPrayerTimes = await getTodayPrayerTimes();
+
+      if (todayPrayerTimes == null) return;
+
+      // Logic: For each prayer, if it has passed, use tomorrow's time.
+      // This ensures that when native reads it, we are scheduling for the FUTURE.
+      // However, native now STRICTLY checks for future times.
+      // So if we send a past time, native will skip it (correctly preventing double-trigger).
+      // But we want to ensure the *next* occurrence is scheduled.
+
+      final tomorrow = now.add(const Duration(days: 1));
+      final tomorrowPrayerTimes = await getPrayerTimesForDate(tomorrow);
+
+      int getNextTime(DateTime todayTime, DateTime? tomorrowTime) {
+        if (todayTime.isAfter(now)) {
+          return todayTime.millisecondsSinceEpoch;
+        } else {
+          // Today's time passed, use tomorrow's if available
+          return tomorrowTime?.millisecondsSinceEpoch ?? 0;
+        }
+      }
 
       await StorageService.savePrayerTimesForNative({
-        'fajr': prayerTimes.fajr.millisecondsSinceEpoch,
-        'dhuhr': prayerTimes.dhuhr.millisecondsSinceEpoch,
-        'asr': prayerTimes.asr.millisecondsSinceEpoch,
-        'maghrib': prayerTimes.maghrib.millisecondsSinceEpoch,
-        'isha': prayerTimes.isha.millisecondsSinceEpoch,
+        'fajr': getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr),
+        'dhuhr': getNextTime(
+          todayPrayerTimes.dhuhr,
+          tomorrowPrayerTimes?.dhuhr,
+        ),
+        'asr': getNextTime(todayPrayerTimes.asr, tomorrowPrayerTimes?.asr),
+        'maghrib': getNextTime(
+          todayPrayerTimes.maghrib,
+          tomorrowPrayerTimes?.maghrib,
+        ),
+        'isha': getNextTime(todayPrayerTimes.isha, tomorrowPrayerTimes?.isha),
       });
 
       if (kDebugMode) {
-        print('[PrayerService] Prayer times synced to native storage');
+        print(
+          '[PrayerService] Prayer times synced to native storage (Next Occurrences)',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
         print('[PrayerService] Error syncing prayer times to native: $e');
+      }
+    }
+  }
+
+  /// Check if the native prayer scheduler service is already running
+  Future<bool> isPrayerSchedulerRunning() async {
+    try {
+      final bool isRunning = await _channel.invokeMethod(
+        'isPrayerServiceRunning',
+      );
+      return isRunning;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[PrayerService] Error checking service status: $e');
+      }
+      return false;
+    }
+  }
+
+  /// Start the native prayer scheduler service
+  Future<void> startPrayerScheduler() async {
+    try {
+      // Always start/restart to ensure new alarms are scheduled
+      // if (await isPrayerSchedulerRunning()) {
+      //   if (kDebugMode) {
+      //     print(
+      //       '[PrayerService] Native service already running, skipping re-init',
+      //     );
+      //   }
+      //   return;
+      // }
+
+      await _channel.invokeMethod('startPrayerScheduler');
+      if (kDebugMode) {
+        print('[PrayerService] Started native prayer scheduler');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[PrayerService] Error starting prayer scheduler: $e');
       }
     }
   }

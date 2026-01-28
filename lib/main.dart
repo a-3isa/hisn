@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_localizations.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -16,6 +17,7 @@ import 'utils/performance_logger.dart';
 import 'services/services.dart';
 import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
+import 'services/prayer_service.dart';
 import 'models/app_settings.dart';
 import 'models/content_item.dart';
 import 'models/adhkar_category.dart';
@@ -161,15 +163,21 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     final perfLogger = PerformanceLogger();
     perfLogger.startPhase('Background Init');
 
+    // Request vital permissions if missed (User Requirement)
+    // try {
+    //   if (await Permission.notification.isDenied) {
+    //     await Permission.notification.request();
+    //   }
+    //   // Note: Location is needed for Prayer Times if not manually set
+    //   if (await Permission.location.isDenied) {
+    //     await Permission.location.request();
+    //   }
+    // } catch (e) {
+    //   if (kDebugMode) print('[Main] Error requesting permissions: $e');
+    // }
+
     try {
-      // Initialize Database (needed for content)
-      await DatabaseService().initialize();
-
-      // Load Content
-      final initializer = ContentInitializer();
-      await initializer.loadLocalContent();
-
-      // Load settings and blocked apps
+      // Load settings and blocked apps immediately
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
 
@@ -182,28 +190,50 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         }
       }
 
-      // Initialize dependent services
-      await Future.wait([
-        Future(
-          () => FrequencyManager().initialize(
-            settings.interruptionIntervalMinutes,
-          ),
-        ),
-        AppMonitorService().initialize(blockedApps),
-        // Preload Data (Warm Caches)
-        AdhkarService().initialize(),
-      ]);
-      
+      // CRITICAL FIX: Initialize and Start Monitoring IMMEDIATELY
+      // This ensures the service runs as the first thing when the home screen starts loading
+      await AppMonitorService().initialize(blockedApps);
+
+      if (blockedApps.isNotEmpty) {
+        if (kDebugMode) {
+          print('[Main] Starting monitoring service immediately...');
+        }
+        // Don't wait for this to finish to avoid blocking UI, but start it now
+        AppMonitorService().startMonitoring();
+      }
+
+      // Initialize Database (needed for content)
+      await DatabaseService().initialize();
+
+      // Load Content
+      final initializer = ContentInitializer();
+      await initializer.loadLocalContent();
+
+      // Initialize dependent services (FrequencyManager)
+      // AppMonitorService is already initialized above
+      await Future(
+        () =>
+            FrequencyManager().initialize(settings.interruptionIntervalMinutes),
+      );
+
+      // Preload Data (Warm Caches)
+      await AdhkarService().initialize();
+
       // Start data loading in parallel but await to ensure data is ready when app opens
       // This might delay splash screen slightly but ensures instant screen loads
       await Future.wait([
         // Preload Surahs
         DatabaseService().getSurahs(),
         // Preload Adhkar Categories
-        AdhkarService().getCategories(), 
+        AdhkarService().getCategories(),
+        // Initialize Prayer Service and Scheduler
+        Future(() async {
+          await PrayerService().syncPrayerTimesToNative();
+          await PrayerService().startPrayerScheduler();
+        }),
       ]);
 
-      // CRITICAL FIX: Explicitly ensure settings are synced to native before starting monitoring
+      // CRITICAL FIX: Explicitly ensure settings are synced to native
       // This fixes the race condition where native service starts before SharedPreferences is written
       await StorageService.saveSettings(settings);
       if (kDebugMode) {
@@ -220,16 +250,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
           // Ensure content is scheduled for overlays
           await ContentScheduler().scheduleNextContent();
 
-          // Start monitoring if there are blocked apps
-          if (blockedApps.isNotEmpty) {
-            // CRITICAL FIX: Add small delay to ensure SharedPreferences is fully written to disk
-            // before native service starts reading
-            await Future.delayed(const Duration(milliseconds: 200));
-            if (kDebugMode) {
-              print('[Main] Starting monitoring service...');
-            }
-            await AppMonitorService().startMonitoring();
-          }
+          // Monitoring is already started above!
         });
       }
 

@@ -8,13 +8,16 @@ import '../services/prayer_service_helper.dart';
 import '../utils/locale_helper.dart'; // Assuming this exists or similar
 
 class PrayerTimesWidget extends StatefulWidget {
-  const PrayerTimesWidget({super.key});
+  final Object? forceRefresh; // Trigger to reload data
+
+  const PrayerTimesWidget({super.key, this.forceRefresh});
 
   @override
   State<PrayerTimesWidget> createState() => _PrayerTimesWidgetState();
 }
 
-class _PrayerTimesWidgetState extends State<PrayerTimesWidget> {
+class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
+    with WidgetsBindingObserver {
   PrayerTimes? _prayerTimes;
   Map<PrayerName, bool> _prayerStatus = {};
   bool _isLoading = true;
@@ -22,7 +25,29 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(PrayerTimesWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.forceRefresh != oldWidget.forceRefresh) {
+      _loadData();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadData();
+    }
   }
 
   Future<void> _loadData() async {
@@ -51,6 +76,9 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget> {
     if (_isLoading) {
       return const SizedBox.shrink(); // Or a loading skeleton
     }
+
+    // Dependency on Localizations to force rebuild on language change
+    Localizations.localeOf(context);
 
     if (_prayerTimes == null) {
       return const SizedBox.shrink(); // Hide if no data (e.g. disabled)
