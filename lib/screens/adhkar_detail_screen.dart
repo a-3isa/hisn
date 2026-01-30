@@ -253,7 +253,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                 child:
                     // LocaleHelper.isArabic
                     Text(
-                      adhkar.arabic,
+                      adhkar.arabic.replaceAll(RegExp(r'[()]'), ''),
                       style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: arabicFontSize,
@@ -495,12 +495,12 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
 
         // Auto-advance to next if available
         if (_currentIndex < _adhkarList.length - 1) {
-          Future.delayed(const Duration(milliseconds: 500), () {
-            _pageController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          });
+          // Future.delayed(const Duration(milliseconds: 500), () {
+          _pageController.nextPage(
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeInOut,
+          );
+          // });
         }
       }
     }

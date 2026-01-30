@@ -324,4 +324,18 @@ class PrayerService {
       }
     }
   }
+
+  /// Trigger a test Adhan immediately (Debug/Test purpose)
+  Future<void> testAdhan() async {
+    try {
+      await _channel.invokeMethod('testAdhan');
+      if (kDebugMode) {
+        print('[PrayerService] Triggered test Adhan');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[PrayerService] Error triggering test Adhan: $e');
+      }
+    }
+  }
 }

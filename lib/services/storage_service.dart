@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:io';
+import 'app_monitor_service.dart';
 
 import '../data/surah_static_data.dart';
 import '../models/app_settings.dart';
@@ -201,6 +203,13 @@ class StorageService {
 
       if (kDebugMode) {
         print('[StorageService] Settings saved (and synced to native)');
+      }
+
+      // Sync unlock duration to iOS App Group
+      if (Platform.isIOS) {
+        await AppMonitorService().syncUnlockDuration(
+          settings.interruptionIntervalMinutes,
+        );
       }
     } catch (e) {
       if (kDebugMode) {
@@ -551,6 +560,11 @@ class StorageService {
       await _settingsBox!.put(_keyScheduledContent, jsonString);
       if (kDebugMode) {
         print('[StorageService] ✅ Scheduled content saved: ${content.id}');
+      }
+
+      // Sync to iOS App Group
+      if (Platform.isIOS) {
+        await AppMonitorService().syncAyahDataToAppGroup(content);
       }
     } catch (e) {
       if (kDebugMode) {
@@ -903,8 +917,9 @@ class StorageService {
             // Convert to Map<String, int>
             return jsonMap.map((key, value) => MapEntry(key, value as int));
           } catch (e) {
-            if (kDebugMode)
+            if (kDebugMode) {
               print('[StorageService] Error parsing native counters: $e');
+            }
           }
         }
       }

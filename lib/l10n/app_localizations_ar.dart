@@ -21,33 +21,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String get onboardingGetStarted => 'ابدأ الآن';
 
   @override
-  String get onboarding1Headline => 'حوّل كل لحظة إلى نمو روحي';
+  String get onboarding1Headline => 'دعنا نبني عادة جديدة';
 
   @override
   String get onboarding1Body =>
-      'كل مرة تفتح فيها تطبيقاً مُلهياً، شاهد آيات قرآنية جميلة وأحاديث وحكم بدلاً منه.';
+      'اجعل من كل مرة تمسك فيها هاتفك فرصة لذكر الله، لتملأ يومك بالسكينة.';
 
   @override
-  String get onboarding1Arabic => 'حوّل كل لحظة إلى نمو روحي';
+  String get onboarding1Arabic => 'دعنا نبني عادة جديدة';
 
   @override
-  String get onboarding2Headline => 'أنت تختار طريقك';
+  String get onboarding2Headline => 'نحن هنا للتذكير';
 
   @override
   String get onboarding2Body =>
-      'أغلق التطبيق وكن منتجاً، أو استمر. بدون حكم، فقط وعي.';
+      'واجهتك بسيطة: اقرأ لتزداد أجراً، أو تابع طريقك بذكر. المهم أن يبقى قلبك موصولاً.';
 
   @override
-  String get onboarding2Arabic => 'أنت تختار طريقك';
+  String get onboarding2Arabic => 'نحن هنا للتذكير';
 
   @override
-  String get onboarding3Headline => 'شاهد نموك';
+  String get onboarding3Headline => 'ننمو معك';
 
   @override
-  String get onboarding3Body => 'تابع تقدمك، وابنِ عادات أفضل، وقوِّ انضباطك.';
+  String get onboarding3Body =>
+      'قليل دائم خير من كثير منقطع. ابدأ خطوات صغيرة لتقوية صلتك بالله.';
 
   @override
-  String get onboarding3Arabic => 'شاهد نموك';
+  String get onboarding3Arabic => 'ننمو معك';
 
   @override
   String get onboarding4Headline => 'فعّل الحماية';

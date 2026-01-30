@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../services/prayer_service.dart';
 import '../models/prayer_record.dart';
 import '../utils/constants.dart';
-import '../services/prayer_service_helper.dart';
 import '../utils/locale_helper.dart'; // Assuming this exists or similar
 
 class PrayerTimesWidget extends StatefulWidget {
@@ -58,8 +57,9 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     // Sync to native for overlay
     if (times != null) {
       await prayerService.syncPrayerTimesToNative();
-      // Explicitly start/update the native scheduler service
-      await PrayerServiceHelper.startPrayerScheduler();
+      // Optimization: Don't restart scheduler on every UI refresh.
+      // Alarms are persistent and recursively verified.
+      // await PrayerServiceHelper.startPrayerScheduler();
     }
 
     if (mounted) {

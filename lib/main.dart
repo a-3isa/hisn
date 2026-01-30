@@ -402,10 +402,11 @@ class _HesnAppState extends State<HesnApp> {
       final categoryName = args['categoryName'] as String?;
       final adhkarId = args['adhkarId'] as int?;
 
-      if (kDebugMode)
+      if (kDebugMode) {
         print(
           'Azkar navigation: adhkarId=$adhkarId, categoryName=$categoryName',
         );
+      }
 
       try {
         AdhkarCategory? category;
@@ -413,14 +414,16 @@ class _HesnAppState extends State<HesnApp> {
         // Try to get category by adhkarId first (more precise)
         if (adhkarId != null && adhkarId > 0) {
           category = await DatabaseService().getCategoryForAdhkar(adhkarId);
-          if (kDebugMode)
+          if (kDebugMode) {
             print('Found category by adhkarId: ${category?.nameAr}');
+          }
         }
 
         // Fallback to category name lookup
         if (category == null && categoryName != null) {
-          if (kDebugMode)
+          if (kDebugMode) {
             print('Falling back to category name lookup: $categoryName');
+          }
           category = await DatabaseService().getCategoryByName(categoryName);
         }
 

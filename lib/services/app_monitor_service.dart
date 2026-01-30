@@ -7,6 +7,9 @@ import 'package:device_apps/device_apps.dart';
 
 import '../models/blocked_app.dart';
 import 'storage_service.dart';
+import 'dart:io';
+import '../models/content_item.dart';
+import 'content_scheduler.dart';
 
 /// AppMonitorService handles monitoring of blocked apps on Android.
 ///
@@ -26,6 +29,11 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Platform channel for native communication
   static const MethodChannel _channel = MethodChannel('com.hesn.app/monitor');
+
+  /// iOS Shield Channel
+  static const MethodChannel _iosShieldChannel = MethodChannel(
+    'com.hesn.app/ios_shield',
+  );
 
   /// List of blocked apps
   List<BlockedApp> _blockedApps = [];
@@ -57,11 +65,53 @@ class AppMonitorService extends ChangeNotifier {
     // Set up method call handler to receive calls from native service
     // showInterruptionOverlay calls from the AccessibilityService at any time
     _channel.setMethodCallHandler(_handleMethodCall);
+
+    // Set up iOS Method Channel handler
+    if (Platform.isIOS) {
+      _iosShieldChannel.setMethodCallHandler(_handleIOSMethodCall);
+    }
+
     if (kDebugMode) {
       print('[AppMonitorService] Method call handler set up');
     }
 
     await _syncToNative();
+
+    // [NEW] Proactive Sync: Ensure App Group has latest ayah data on launch
+    if (Platform.isIOS) {
+      try {
+        final content = ContentScheduler().getScheduledContent();
+        if (content != null) {
+          await syncAyahDataToAppGroup(content);
+          if (kDebugMode) {
+            print('[AppMonitorService] Proactively synced ayah data on init');
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          print('[AppMonitorService] Error syncing on init: $e');
+        }
+      }
+    }
+
+    // [NEW] Proactive Sync: Ensure App Group has latest unlock duration on launch
+    if (Platform.isIOS) {
+      try {
+        final settings = StorageService.loadSettings();
+        await syncUnlockDuration(settings.interruptionIntervalMinutes);
+        if (kDebugMode) {
+          print(
+            '[AppMonitorService] Proactively synced unlock duration: ${settings.interruptionIntervalMinutes}m',
+          );
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          print(
+            '[AppMonitorService] Error syncing unlock duration on init: $e',
+          );
+        }
+      }
+    }
 
     _isInitialized = true;
   }
@@ -606,4 +656,303 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Get count of enabled blocked apps
   int get enabledAppsCount => _blockedApps.where((app) => app.isEnabled).length;
+
+  // ===========================================================================
+  // iOS Screen Time & Shield Methods
+  // ===========================================================================
+
+  /// Check Screen Time authorization status (iOS only)
+  Future<String> checkScreenTimeAuthorizationStatus() async {
+    if (!Platform.isIOS) return "notApplicable";
+
+    try {
+      final String status = await _iosShieldChannel.invokeMethod(
+        'checkAuthorizationStatus',
+      );
+      return status;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error checking Screen Time auth status: $e');
+      }
+      return "error";
+    }
+  }
+
+  /// Request Screen Time authorization (iOS only)
+  Future<bool> requestScreenTimeAuthorization() async {
+    if (!Platform.isIOS) return false;
+
+    try {
+      final bool granted =
+          await _iosShieldChannel.invokeMethod('requestScreenTimeAuthorization')
+              as bool;
+      if (kDebugMode) {
+        print('[AppMonitorService] Screen Time auth granted: $granted');
+      }
+      return granted;
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error requesting Screen Time auth: $e');
+      }
+      return false;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error requesting Screen Time auth: $e');
+      }
+      return false;
+    }
+  }
+
+  /// Present native iOS FamilyActivityPicker to select apps
+  Future<List<String>> presentAppPicker() async {
+    if (!Platform.isIOS) return [];
+
+    try {
+      final List<dynamic>? result = await _iosShieldChannel.invokeMethod(
+        'presentAppPicker',
+      );
+      if (result != null) {
+        return result.cast<String>();
+      }
+      return [];
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error presenting app picker: $e');
+      }
+      // Rethrow so UI can handle specific errors (NO_SELECTION, PRIVACY_RESTRICTION, etc.)
+      rethrow;
+    }
+  }
+
+  /// Apply shields to specific bundle IDs (iOS only)
+  Future<void> applyShields(List<String> appBundleIds) async {
+    if (!Platform.isIOS) return;
+
+    try {
+      await _iosShieldChannel.invokeMethod('applyShields', {
+        'bundleIds': appBundleIds,
+      });
+      if (kDebugMode) {
+        print('[AppMonitorService] Shields applied to $appBundleIds');
+      }
+
+      // [NEW] Proactive Sync: Sync ayah data immediately after applying shields
+      // Logic moved here from AppSelectionScreen to centralize it.
+      try {
+        // Ensure we have content to show
+        var content = ContentScheduler().getScheduledContent();
+        if (content == null) {
+          if (kDebugMode) {
+            print(
+              '[AppMonitorService] No content scheduled, forcing schedule for shield sync',
+            );
+          }
+          await ContentScheduler().scheduleNextContent(force: true);
+          content = ContentScheduler().getScheduledContent();
+        }
+
+        if (content != null) {
+          if (kDebugMode) {
+            print(
+              '[AppMonitorService] Syncing ayah data to App Group proactively',
+            );
+          }
+          await syncAyahDataToAppGroup(content);
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          print('[AppMonitorService] Error syncing ayah data during logic: $e');
+        }
+      }
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error applying shields: $e');
+      }
+    }
+  }
+
+  /// Remove all shields (iOS only)
+  Future<void> removeShields() async {
+    if (!Platform.isIOS) return;
+
+    try {
+      await _iosShieldChannel.invokeMethod('removeShields');
+      if (kDebugMode) {
+        print('[AppMonitorService] Shields removed');
+      }
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error removing shields: $e');
+      }
+    }
+  }
+
+  /// Get Notification Payload (iOS -> Flutter)
+  Future<Map<String, String>> getNotificationPayload() async {
+    final content = StorageService.getNextScheduledContent();
+    if (content == null) {
+      return {};
+    }
+    return {
+      'title': 'Time for Reflection',
+      'body': content.arabic!,
+      'contentType': content.contentType.name,
+      'surahId': content.surahId.toString(),
+      'ayahNum': content.ayahNum.toString(),
+      'categoryName': content.categoryName ?? '',
+    };
+  }
+
+  /// Get current Ayah data (Flutter -> iOS or iOS -> Flutter)
+  Future<Map<String, dynamic>> getCurrentAyahData() async {
+    final content = StorageService.getNextScheduledContent();
+    if (content == null) {
+      return {};
+    }
+    return {
+      'ayah_text': content.arabic,
+      'ayah_reference': content.reference,
+      'ayah_surah_id': content.surahId,
+      'ayah_ayah_num': content.ayahNum,
+      'ayah_category_name': content.categoryName ?? '',
+      'content_type': content.contentType.name,
+    };
+  }
+
+  /// Get current Ayah data for Shield (called by iOS via MethodChannel) (iOS -> Flutter)
+  /// But here we implement the Flutter -> iOS sync direction as well
+  Future<void> syncAyahDataToAppGroup(ContentItem content) async {
+    if (!Platform.isIOS) return;
+
+    try {
+      await _iosShieldChannel.invokeMethod('syncAyahDataToAppGroup', {
+        'ayah_text': content.arabic,
+        'ayah_reference': content.reference,
+        'ayah_surah_id': content.surahId,
+        'ayah_ayah_num': content.ayahNum,
+        'ayah_category_name': content.categoryName ?? '',
+        'content_type': content.contentType.name,
+      });
+      if (kDebugMode) {
+        print('[AppMonitorService] Synced ayah data to App Group');
+      }
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error syncing ayah data: $e');
+      }
+    }
+  }
+
+  /// Sync unlock duration to App Group
+  Future<void> syncUnlockDuration(int minutes) async {
+    if (!Platform.isIOS) return;
+
+    try {
+      await _iosShieldChannel.invokeMethod('syncUnlockDuration', {
+        'seconds': minutes * 60,
+      });
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Synced unlock duration ($minutes min) to App Group',
+        );
+      }
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error syncing unlock duration: $e');
+      }
+    }
+  }
+
+  /// Increment Ayah Progress (Triggered by iOS Unlock)
+  /// Returns true if successful AND synced to App Group, false otherwise
+  Future<bool> incrementAyahProgress() async {
+    if (kDebugMode) {
+      print(
+        '[AppMonitorService] Incrementing Ayah progress (requested by proper method)',
+      );
+    }
+    try {
+      // 1. Force schedule next QURAN content (bypass random adhkar)
+      final scheduled = await ContentScheduler().scheduleNextQuranContent(
+        force: true,
+      );
+
+      if (!scheduled) {
+        if (kDebugMode) {
+          print('[AppMonitorService] ❌ Failed to schedule next Quran content');
+        }
+        return false;
+      }
+
+      // 2. Verify content exists
+      final content = ContentScheduler().getScheduledContent();
+      if (content == null) {
+        if (kDebugMode) {
+          print('[AppMonitorService] ❌ Content scheduled but returned null');
+        }
+        return false;
+      }
+
+      // 3. STRICTLY verify sync to App Group
+      // If this throws or fails, we must return false so iOS aborts unlock
+      if (Platform.isIOS) {
+        try {
+          await syncAyahDataToAppGroup(content);
+          if (kDebugMode) {
+            print(
+              '[AppMonitorService] ✅ Ayah increment successful & Synced: ${content.id}',
+            );
+          }
+          return true;
+        } catch (e) {
+          if (kDebugMode) {
+            print('[AppMonitorService] ❌ App Group sync failed: $e');
+          }
+          return false;
+        }
+      }
+
+      return true; // Android/Other
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] ❌ Error incrementing ayah: $e');
+      }
+      return false;
+    }
+  }
+
+  Future<dynamic> _handleIOSMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'incrementAyahProgress':
+        return await incrementAyahProgress();
+      case 'getUnlockDuration':
+        // This direction (iOS -> Flutter) might not be needed if we sync down
+        // But if iOS asks, we can answer.
+        // Usually iOS reads from App Group directly.
+        break;
+      case 'getCurrentAyahData':
+        // [NEW] Handle request from iOS for current ayah data fallback
+        if (kDebugMode) {
+          print('[AppMonitorService] iOS requested current ayah data');
+        }
+        return await getCurrentAyahData();
+      case 'navigateToContent':
+        if (kDebugMode) {
+          print(
+            '[AppMonitorService] iOS Navigation requested: ${call.arguments}',
+          );
+        }
+        if (onNavigationRequested != null) {
+          final args = call.arguments is Map
+              ? Map<String, dynamic>.from(call.arguments)
+              : <String, dynamic>{};
+          onNavigationRequested!(args);
+        }
+        break;
+      default:
+        if (kDebugMode) {
+          print('[AppMonitorService] Unknown iOS method: ${call.method}');
+        }
+    }
+  }
 }

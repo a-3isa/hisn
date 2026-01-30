@@ -125,55 +125,55 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding1Headline.
   ///
   /// In en, this message translates to:
-  /// **'Transform Every Scroll Into Growth'**
+  /// **'Let\'s Build a New Habit'**
   String get onboarding1Headline;
 
   /// No description provided for @onboarding1Body.
   ///
   /// In en, this message translates to:
-  /// **'Every time you open distracting apps, see beautiful Quran verses, Hadith, and wisdom instead.'**
+  /// **'Make every time you hold your phone a chance to remember Allah, filling your day with peace.'**
   String get onboarding1Body;
 
   /// No description provided for @onboarding1Arabic.
   ///
   /// In en, this message translates to:
-  /// **'حوّل كل لحظة إلى نمو روحي'**
+  /// **'دعنا نبني عادة جديدة'**
   String get onboarding1Arabic;
 
   /// No description provided for @onboarding2Headline.
   ///
   /// In en, this message translates to:
-  /// **'You Choose Your Path'**
+  /// **'We Are Here to Remind'**
   String get onboarding2Headline;
 
   /// No description provided for @onboarding2Body.
   ///
   /// In en, this message translates to:
-  /// **'Close the app and be productive, or continue. No judgment, just mindful awareness.'**
+  /// **'Simple interface: Read to gain reward, or continue slightly. The goal is keeping your heart connected.'**
   String get onboarding2Body;
 
   /// No description provided for @onboarding2Arabic.
   ///
   /// In en, this message translates to:
-  /// **'أنت تختار طريقك'**
+  /// **'نحن هنا للتذكير'**
   String get onboarding2Arabic;
 
   /// No description provided for @onboarding3Headline.
   ///
   /// In en, this message translates to:
-  /// **'Watch Yourself Grow'**
+  /// **'We Grow With You'**
   String get onboarding3Headline;
 
   /// No description provided for @onboarding3Body.
   ///
   /// In en, this message translates to:
-  /// **'Track your progress, build better habits, strengthen your discipline.'**
+  /// **'Consistency is key. Start with small steps to strengthen your connection with Allah.'**
   String get onboarding3Body;
 
   /// No description provided for @onboarding3Arabic.
   ///
   /// In en, this message translates to:
-  /// **'شاهد نموك'**
+  /// **'ننمو معك'**
   String get onboarding3Arabic;
 
   /// No description provided for @onboarding4Headline.

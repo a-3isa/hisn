@@ -9,6 +9,7 @@ import 'storage_service.dart';
 import 'database_service.dart';
 
 import 'content_manager.dart';
+import 'adhkar_service.dart';
 
 /// ContentScheduler pre-selects content to be displayed on the next overlay.
 /// This enables instant content display without any async loading delay.
@@ -43,21 +44,22 @@ class ContentScheduler {
     _recentlyShown ??= _loadRecentlyShown();
 
     try {
-      // First, try to get content from the user's last-read Quran position
-      final lastReadContent = await _getLastReadQuranContent();
-      if (lastReadContent != null) {
-        // Save to storage for instant access
-        await StorageService.saveNextScheduledContent(lastReadContent);
+      // 50/50 Coin Flip Logic
+      // True = Prefer Adhkar Path
+      // False = Prefer Quran Path
+      final bool preferAdhkar = DateTime.now().millisecond % 2 == 0;
 
-        if (kDebugMode) {
-          print(
-            '[ContentScheduler] ✅ Scheduled from last read: ${lastReadContent.id}',
-          );
-        }
-        return;
+      if (preferAdhkar) {
+        // Path A: Try Adhkar (Smart or Favorite) -> Fallback to Quran
+        if (await _scheduleAdhkarContent()) return;
+        if (await _scheduleQuranContent()) return;
+      } else {
+        // Path B: Try Quran -> Fallback to Adhkar
+        if (await _scheduleQuranContent()) return;
+        if (await _scheduleAdhkarContent()) return;
       }
 
-      // Fallback: Use cached content from ContentManager (populated from DB)
+      // Final Fallback: Use cached content from ContentManager (populated from DB)
       final allContent = ContentManager().allContent;
 
       if (allContent.isEmpty) {
@@ -75,13 +77,174 @@ class ContentScheduler {
 
       if (kDebugMode) {
         print(
-          '[ContentScheduler] ✅ Scheduled: ${selected.id} (${selected.type})',
+          '[ContentScheduler] ✅ Scheduled (Fallback): ${selected.id} (${selected.type})',
         );
       }
     } catch (e) {
       if (kDebugMode) {
         print('[ContentScheduler] ❌ Error scheduling content: $e');
       }
+    }
+  }
+
+  /// Schedule the next Quran content specifically.
+  /// Bypasses the random logic and forces the next verse from the last read position.
+  Future<bool> scheduleNextQuranContent({bool force = false}) async {
+    // Skip if content already scheduled (unless forced)
+    if (!force && hasScheduledContent()) {
+      if (kDebugMode) {
+        print('[ContentScheduler] Content already scheduled, skipping.');
+      }
+      return true; // Consider it success if already scheduled
+    }
+
+    if (kDebugMode)
+      print('[ContentScheduler] 📅 Forcing next Quran content...');
+
+    // Try to schedule from last read position
+    // This method already advances the position internally if successful
+    final success = await _scheduleQuranContent();
+
+    if (!success) {
+      if (kDebugMode) {
+        print('[ContentScheduler] ⚠️ Failed to schedule next Quran content');
+      }
+      // If we failed to get Quran content (e.g. DB error or no last position),
+      // we might want to fallback to *something* so the user isn't stuck?
+      // But the requirement says "force Quran".
+      // Let's return false so the caller knows we couldn't get Quran.
+    }
+
+    return success;
+  }
+
+  /// Attempt to schedule Adhkar content
+  /// 1. If in Smart Window -> Use Smart Adhkar
+  /// 2. Else -> Use Favorite Adhkar (fallback for off-peak)
+  Future<bool> _scheduleAdhkarContent() async {
+    // 1. Check for Smart Adhkar (Morning/Evening)
+    final smartContent = await _getSmartAdhkarContent();
+    if (smartContent != null) {
+      await StorageService.saveNextScheduledContent(smartContent);
+      if (kDebugMode) {
+        print(
+          '[ContentScheduler] ✅ Scheduled Smart Adhkar: ${smartContent.id}',
+        );
+      }
+      return true;
+    }
+
+    // 2. Fallback to Favorites (Off-peak times)
+    final favoriteContent = await _getFavoriteAdhkarContent();
+    if (favoriteContent != null) {
+      await StorageService.saveNextScheduledContent(favoriteContent);
+      if (kDebugMode) {
+        print(
+          '[ContentScheduler] ✅ Scheduled Favorite Adhkar: ${favoriteContent.id}',
+        );
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  /// Attempt to schedule Quran content from last read position
+  Future<bool> _scheduleQuranContent() async {
+    final lastReadContent = await _getLastReadQuranContent();
+    if (lastReadContent != null) {
+      await StorageService.saveNextScheduledContent(lastReadContent);
+      if (kDebugMode) {
+        print(
+          '[ContentScheduler] ✅ Scheduled from last read: ${lastReadContent.id}',
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// Get Favorite Adhkar content (Off-peak fallback)
+  Future<ContentItem?> _getFavoriteAdhkarContent() async {
+    try {
+      final adhkarService = AdhkarService();
+      final favorites = await adhkarService.getFavoriteAdhkar();
+
+      if (favorites.isEmpty) return null;
+
+      // Pick a random favorite
+      final randomItem = (favorites..shuffle()).first;
+
+      // We need to fetch the category name for this item if possible, or use generic
+      // Since AdhkarItem doesn't hold category name directly (only ID), we might need a lookup
+      // But for overlay, generic name is acceptable if we can't easily get it.
+      // However, let's try to get it if we can in future optimizations.
+      // For now, use "Favorite Adhkar" or Arabic equivalent.
+
+      return ContentItem(
+        id: randomItem.id,
+        type: 'adhkar',
+        category: 'Favorites',
+        // categoryName: 'Mufaddalat', // Not supported in ContentItem constructor
+        arabic: randomItem.arabic,
+        transliteration: randomItem.transliteration,
+        reference: randomItem.reference ?? 'Hisnul Muslim',
+        length: randomItem.arabic.length > 100 ? 'medium' : 'short',
+        tone: 'peaceful',
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('[ContentScheduler] Error fetching favorite adhkar: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Get Smart Adhkar (Morning/Evening) if applicable.
+  /// Returns null if not in a special time window or no adhkar found.
+  Future<ContentItem?> _getSmartAdhkarContent() async {
+    try {
+      final adhkarService = AdhkarService();
+      final smartCategories = await adhkarService.getSmartCategories();
+
+      // Only proceed if we have a specific Smart Category (ID 1 or 2)
+      // ID 1 = Morning, ID 2 = Evening
+      // We skip favorites/default logic here to allow falling back to Quran
+      final smartCategory = smartCategories.firstOrNull;
+      if (smartCategory == null ||
+          (smartCategory.id != 1 && smartCategory.id != 2)) {
+        return null;
+      }
+
+      final adhkarList = await adhkarService.getAdhkarForCategory(
+        smartCategory.id,
+      );
+      if (adhkarList.isEmpty) return null;
+
+      // Select an item that hasn't been shown recently if possible
+      // For now, we can pick randomly or sequentially from this specific list
+      // Let's use a simple randomization for variety in morning/evening
+      // TODO: Implement cleaner sequential matching for adhkar if needed
+      final randomItem = (adhkarList..shuffle()).first;
+
+      return ContentItem(
+        id: randomItem.id, // e.g. 'adhkar_123'
+        type: 'adhkar',
+        category:
+            smartCategory.nameEn ??
+            smartCategory.nameAr, // Use English name if available, else Arabic
+        arabic: randomItem.arabic,
+        transliteration: randomItem.transliteration,
+        // translation: randomItem.translation, // Not supported in ContentItem yet
+        reference: randomItem.reference ?? 'Hisnul Muslim',
+        length: randomItem.arabic.length > 100 ? 'medium' : 'short',
+        tone: 'peaceful',
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('[ContentScheduler] Error fetching smart adhkar: $e');
+      }
+      return null;
     }
   }
 

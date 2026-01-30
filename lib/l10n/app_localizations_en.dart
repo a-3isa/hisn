@@ -21,34 +21,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingGetStarted => 'Get Started';
 
   @override
-  String get onboarding1Headline => 'Transform Every Scroll Into Growth';
+  String get onboarding1Headline => 'Let\'s Build a New Habit';
 
   @override
   String get onboarding1Body =>
-      'Every time you open distracting apps, see beautiful Quran verses, Hadith, and wisdom instead.';
+      'Make every time you hold your phone a chance to remember Allah, filling your day with peace.';
 
   @override
-  String get onboarding1Arabic => 'حوّل كل لحظة إلى نمو روحي';
+  String get onboarding1Arabic => 'دعنا نبني عادة جديدة';
 
   @override
-  String get onboarding2Headline => 'You Choose Your Path';
+  String get onboarding2Headline => 'We Are Here to Remind';
 
   @override
   String get onboarding2Body =>
-      'Close the app and be productive, or continue. No judgment, just mindful awareness.';
+      'Simple interface: Read to gain reward, or continue slightly. The goal is keeping your heart connected.';
 
   @override
-  String get onboarding2Arabic => 'أنت تختار طريقك';
+  String get onboarding2Arabic => 'نحن هنا للتذكير';
 
   @override
-  String get onboarding3Headline => 'Watch Yourself Grow';
+  String get onboarding3Headline => 'We Grow With You';
 
   @override
   String get onboarding3Body =>
-      'Track your progress, build better habits, strengthen your discipline.';
+      'Consistency is key. Start with small steps to strengthen your connection with Allah.';
 
   @override
-  String get onboarding3Arabic => 'شاهد نموك';
+  String get onboarding3Arabic => 'ننمو معك';
 
   @override
   String get onboarding4Headline => 'Enable Protection';

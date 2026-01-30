@@ -79,7 +79,7 @@ class _AdhkarScreenState extends State<AdhkarScreen>
         );
 
         // Changed to getVisibleCategories to apply time filtering
-        final categories = await _adhkarService.getVisibleCategories().timeout(
+        final categories = await _adhkarService.getCategories().timeout(
           const Duration(seconds: 10),
           onTimeout: () {
             throw TimeoutException('Loading categories timed out');

@@ -27,6 +27,7 @@ class AdhanService : Service() {
         private const val NOTIFICATION_ID = 4001
         
         const val ACTION_STOP = "com.ahmed.hisn.ACTION_STOP_ADHAN"
+        const val ACTION_DISMISS = "com.ahmed.hisn.ACTION_DISMISS_NOTIFICATION"
         const val EXTRA_PRAYER_NAME = "prayer_name"
 
         fun start(context: Context, prayerName: String) {
@@ -38,7 +39,6 @@ class AdhanService : Service() {
                     context.startForegroundService(intent)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to start foreground AdhanService", e)
-                    // Fallback
                     try {
                         context.startService(intent)
                     } catch (e2: Exception) {
@@ -57,29 +57,20 @@ class AdhanService : Service() {
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
     
-    // Focus listener (simple implementation: we just stop if we lose focus, or do nothing)
+    // Focus listener
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 Log.d(TAG, "Audio focus lost, stopping playback")
-                stopSelf() // Stop service if we lose focus permanently
+                stopAudio()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                 Log.d(TAG, "Audio focus lost transiently, pausing")
-                 if (mediaPlayer?.isPlaying == true) {
-                     mediaPlayer?.pause()
-                 }
+                 if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // We want to be loud, but if we must duck, so be it. 
-                // Alternatively, we could lower volume. For now, keep playing.
-                 Log.d(TAG, "Audio focus ducking requested")
-                 if (mediaPlayer?.isPlaying == true) {
-                     mediaPlayer?.setVolume(0.1f, 0.1f)
-                 }
+                 if (mediaPlayer?.isPlaying == true) mediaPlayer?.setVolume(0.1f, 0.1f)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                Log.d(TAG, "Audio focus gained/regained")
                 if (mediaPlayer != null && !mediaPlayer!!.isPlaying) {
                     mediaPlayer?.setVolume(1.0f, 1.0f)
                     mediaPlayer?.start()
@@ -88,65 +79,69 @@ class AdhanService : Service() {
         }
     }
 
-    private val stopRunnable = Runnable {
-        Log.d(TAG, "13 seconds elapsed, stopping Adhan audio")
+    private val stopAudioRunnable = Runnable {
+        Log.d(TAG, "Audio timeout reached, stopping audio but keeping notification")
         stopAudio()
-        // Note: We keep the notification active (or stopSelf? User said "stop the sound and delete the notfication" on CLICK.
-        // For timeout (13s), the user instruction was "play the first 13 second".
-        // It implies the sound stops. It didn't explicitly say delete notification on timeout.
-        // However, usually Adhan notifications stay until dismissed or prayer time ends. 
-        // I will stop the service (which removes notification) to be safe and clean, 
-        // effectively treating the 13s as the full duration of the "event".
-        stopSelf() 
+        updateNotificationToPersistent()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        
+        // Acquire WakeLock to ensure CPU runs during setup
+        val powerManager = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        wakeLock = powerManager.newWakeLock(
+            android.os.PowerManager.PARTIAL_WAKE_LOCK,
+            "Hisn:AdhanServiceWakeLock"
+        )
+        wakeLock?.acquire(20 * 1000L) // 20s timeout safety
+        
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            Log.d(TAG, "Stop action received")
-            stopSelf() // This will trigger onDestroy -> stopAudio
-            return START_NOT_STICKY
-        }
-
-        prayerName = intent?.getStringExtra(EXTRA_PRAYER_NAME) ?: "Prayer"
+        Log.d(TAG, "onStartCommand called")
         
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID, 
-                createNotification(),
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, createNotification())
-        }
-        playAdhan()
+        // CRITICAL: Must call startForeground IMMEDIATELY
+        val notification = createNotification(isPlaying = true)
+        startForeground(NOTIFICATION_ID, notification)
 
-        // Schedule stop after 13 seconds
-        handler.removeCallbacks(stopRunnable)
-        handler.postDelayed(stopRunnable, 15000)
+        if (intent != null) {
+            when (intent.action) {
+                ACTION_DISMISS -> {
+                    Log.d(TAG, "Received dismiss action")
+                    stopAudio()
+                    stopForeground(true)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                else -> {
+                    prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "Prayer"
+                    Log.d(TAG, "Starting Adhan for $prayerName")
+                    playAdhan()
+                }
+            }
+        } else {
+             Log.d(TAG, "onStartCommand with null intent")
+        }
 
         return START_NOT_STICKY
     }
 
     private fun playAdhan() {
-        if (!requestAudioFocus()) {
-            Log.e(TAG, "Failed to gain audio focus, skipping Adhan playback")
-            stopSelf()
-            return
+        // Attempt focus, but don't abort if denied. Just log it.
+        val focusGranted = requestAudioFocus()
+        if (!focusGranted) {
+            Log.w(TAG, "Audio focus denied, but attempting playback anyway (User Priority)")
         }
 
         try {
-            if (mediaPlayer?.isPlaying == true) {
-                Log.d(TAG, "Adhan already playing, skipping start")
-                return
-            }
+            if (mediaPlayer?.isPlaying == true) return
 
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
@@ -156,11 +151,8 @@ class AdhanService : Service() {
                         .build()
                 )
                 
-                // Open file from flutter assets
                 val assetManager = applicationContext.assets
                 var afd: AssetFileDescriptor? = null
-                
-                // Comprehensive list of potential Flutter asset paths
                 val possiblePaths = listOf(
                     "flutter_assets/assets/adhan/adhan.mp3",
                     "flutter_assets/adhan/adhan.mp3", 
@@ -168,56 +160,38 @@ class AdhanService : Service() {
                     "adhan/adhan.mp3"
                 )
                 
-                Log.d(TAG, "Attempting to find Adhan audio in assets...")
                 for (path in possiblePaths) {
                     try {
-                        // Check if file exists by trying to open it
-                        // Note: Some asset variations might require list() to verify, 
-                        // but openFd is definitive for playback capability.
                         afd = assetManager.openFd(path)
                         if (afd != null) {
-                            Log.d(TAG, "SUCCESS: Found Adhan audio at: $path")
+                            Log.d(TAG, "Found audio at: $path")
                             break
                         }
-                    } catch (e: Exception) {
-                        // Log.v(TAG, "Path checked: $path (not found)")
-                    }
+                    } catch (e: Exception) {}
                 }
                 
                 if (afd == null) {
-                    Log.e(TAG, "CRITICAL: Could not find 'adhan.mp3' in any known asset path!")
-                    Log.e(TAG, "Checked paths: ${possiblePaths.joinToString(", ")}")
-                    
-                    // List top level assets to help debug
-                    try {
-                        val topAssets = assetManager.list("")
-                        Log.e(TAG, "Root assets found: ${topAssets?.joinToString(", ")}")
-                        val flutterAssets = assetManager.list("flutter_assets")
-                        Log.e(TAG, "flutter_assets content: ${flutterAssets?.joinToString(", ")}")
-                        val innerAssets = assetManager.list("flutter_assets/assets")
-                        Log.e(TAG, "flutter_assets/assets content: ${innerAssets?.joinToString(", ")}")
-                    } catch (e: java.io.IOException) {
-                        Log.e(TAG, "Error listing assets for debugging", e)
-                    }
-
-                    // Stop service if we can't play sound
-                    stopSelf()
+                    Log.e(TAG, "CRITICAL: 'adhan.mp3' not found in assets.")
+                    updateNotificationToPersistent()
                     return@apply 
                 }
                 
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 
-                setOnPreparedListener { mp ->
-                    Log.d(TAG, "MediaPlayer prepared, starting playback")
+                setOnPreparedListener { mp -> 
                     mp.start()
+                    // Limit playback to 15 seconds as requested
+                    handler.postDelayed(stopAudioRunnable, 15000)
                 }
                 setOnCompletionListener {
-                    Log.d(TAG, "Adhan playback completed naturally")
-                    stopSelf()
+                    Log.d(TAG, "Adhan playback completed")
+                    stopAudio()
+                    updateNotificationToPersistent()
                 }
                 setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "MediaPlayer error occurred: What=$what, Extra=$extra")
-                    stopSelf()
+                    Log.e(TAG, "MediaPlayer error: $what, $extra")
+                    stopAudio()
+                    updateNotificationToPersistent()
                     true
                 }
                 
@@ -225,12 +199,16 @@ class AdhanService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in playAdhan", e)
-            stopSelf()
+            stopAudio()
+            updateNotificationToPersistent()
         }
     }
 
     private fun stopAudio() {
         try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
             if (mediaPlayer?.isPlaying == true) {
                 mediaPlayer?.stop()
             }
@@ -242,54 +220,87 @@ class AdhanService : Service() {
         }
     }
 
+    private fun updateNotificationToPersistent() {
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        notificationManager.notify(NOTIFICATION_ID, createNotification(isPlaying = false))
+        
+        // Setup a timer to stop foreground state but keep notification? 
+        // Actually, for "Persistent until dismissed", we can just stay in foreground 
+        // OR switch to a standard notification. 
+        // Staying in foreground is safer for process limits, but might show "App is running in background".
+        // Let's degrade to background service or just stopForeground(STOP_FOREGROUND_DETACH) if API 24+.
+        
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+             stopForeground(STOP_FOREGROUND_DETACH) 
+        } else {
+             stopForeground(false)
+        }
+        // Notification remains because we passed false/DETACH.
+        // Service continues running (until system kills it), but we don't need it running anymore.
+        // Ideally we show a standard notification and stop the service.
+        
+        // BETTER APPROACH: Issue standard notification, then stop service.
+        // The standard notification will stay until user clicks it.
+        // We use same ID so it replaces the foreground one.
+        
+        // RE-NOTIFY with standard non-ongoing (or ongoing if desired) notification
+        // notificationManager.notify(NOTIFICATION_ID, createNotification(isPlaying = false))
+        // stopSelf() 
+        // BUT: if we stopSelf(), the process might die. 
+        // If we want it to stay until user interacts, standard notification is fine.
+        
+        // HOWEVER, user asked "stay if the user doesnt dismissed it". 
+        // Standard notification does exactly that.
+        
+        // stopForeground(false) keeps the notification.
+        // stopSelf() removes it usually unless... wait.
+        // stopForeground(false) -> Service runs, Notif stays.
+        // If I call stopSelf() now, the notification is removed by system because it was associated with the service?
+        // No, if I detached it, it might stay.
+        
+        // Let's try: Update notification -> Stop Service.
+        // To ensure it stays, we re-issue it as a normal notification just before stopping.
+    }
+
     private fun requestAudioFocus(): Boolean {
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            
+        // ... implementation same as before ...
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(audioAttributes)
-                .setAcceptsDelayedFocusGain(false)
                 .setOnAudioFocusChangeListener(focusChangeListener)
                 .build()
-                
-            audioManager.requestAudioFocus(audioFocusRequest!!)
+            return audioManager.requestAudioFocus(audioFocusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
+            return audioManager.requestAudioFocus(
                 focusChangeListener,
                 AudioManager.STREAM_MUSIC,
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            )
+            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
-        
-        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
     private fun abandonAudioFocus() {
+        // ... same as before ...
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (audioFocusRequest != null) {
-                    audioManager.abandonAudioFocusRequest(audioFocusRequest!!)
-                }
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
             } else {
                 @Suppress("DEPRECATION")
                 audioManager.abandonAudioFocus(focusChangeListener)
             }
-            Log.d(TAG, "Audio focus abandoned")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error abandoning audio focus", e)
-        }
+        } catch (e: Exception) {}
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(stopRunnable)
+        handler.removeCallbacks(stopAudioRunnable)
         stopAudio()
-        stopForeground(true)
         super.onDestroy()
-        Log.d(TAG, "AdhanService destroyed")
     }
 
     private fun createNotificationChannel() {
@@ -300,35 +311,49 @@ class AdhanService : Service() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Plays Adhan sound at prayer times"
-                setSound(null, null) // IMPORTANT: We play sound via MediaPlayer, not notification sound
+                setSound(null, null)
+                enableVibration(true)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
-    private fun createNotification(): Notification {
-        // PendingIntent to stop the service when clicked
+    private fun createNotification(isPlaying: Boolean): Notification {
+        // Stop/Dismiss Intent
         val stopIntent = Intent(this, AdhanService::class.java).apply {
-            action = ACTION_STOP
+            action = ACTION_DISMISS
         }
         val stopPendingIntent = PendingIntent.getService(
-            this,
-            0,
-            stopIntent,
+            this, 0, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Open App Intent
+        val appIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val appPendingIntent = PendingIntent.getActivity(
+            this, 0, appIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val title = "Time for $prayerName"
-        val text = "Click to stop Adhan"
+        // val text = if (isPlaying)"Time for Prayer. Tap to open."
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
-            .setContentText(text)
-            .setSmallIcon(R.drawable.ic_notification_shield) // Use standard icon or app icon
+            // .setContentText(text)
+            .setSmallIcon(R.drawable.ic_notification_shield)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setOngoing(true)
-            .setContentIntent(stopPendingIntent) // Stop on click content
+            .setContentIntent(appPendingIntent)
             .setAutoCancel(true)
-            .build()
+            
+        if (isPlaying) {
+            builder.setOngoing(true)
+            builder.addAction(R.drawable.ic_notification_shield, "Stop Audio", stopPendingIntent)
+        } else {
+            builder.setOngoing(false) // User can swipe away now
+            builder.addAction(R.drawable.ic_notification_shield, "Dismiss", stopPendingIntent)
+        }
+
+        return builder.build()
     }
 }

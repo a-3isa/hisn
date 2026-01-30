@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSFamilyControlsUsageDescription</key>
+	<string>Hisn uses Screen Time to help you pause and reflect with Quranic verses when opening selected apps.</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>Hisn sends gentle reminders to reflect on the verses you've read.</string>
 </dict>
 </plist>

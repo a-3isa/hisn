@@ -105,35 +105,37 @@ class AdhkarService with WidgetsBindingObserver {
   /// Get categories for smart display (e.g. Home Screen widgets)
   ///
   /// Logic:
-  /// - Morning/Evening: Returns Category 1 (Morning & Evening Adhkar)
-  /// - Other times / Disabled settings: Returns Favorites (virtual category)
+  /// - Morning (Fajr -> Dhuhr) OR Evening (Asr -> Maghrib): Returns Category 1 (Morning & Evening Adhkar)
+  /// - All other times: Returns Favorites (virtual category ID -1)
   Future<List<AdhkarCategory>> getSmartCategories() async {
     final prayerService = PrayerService();
     final prayerTimes = await prayerService.getTodayPrayerTimes();
     final now = DateTime.now();
 
-    bool isMorning = false;
-    bool isEvening = false;
+    int? targetCategoryId;
 
     if (prayerTimes != null) {
       // Morning: Fajr -> Dhuhr
       if (now.isAfter(prayerTimes.fajr) && now.isBefore(prayerTimes.dhuhr)) {
-        isMorning = true;
+        targetCategoryId = 1; // Morning Adhkar
       }
       // Evening: Asr -> Maghrib
-      if (now.isAfter(prayerTimes.asr) && now.isBefore(prayerTimes.maghrib)) {
-        isEvening = true;
+      else if (now.isAfter(prayerTimes.asr) &&
+          now.isBefore(prayerTimes.maghrib)) {
+        targetCategoryId = 2; // Evening Adhkar
       }
     }
 
-    if (isMorning || isEvening) {
+    if (targetCategoryId != null) {
       try {
-        // Fetch Category ID 1 explicitly
         final all = await getCategories();
-        final cat1 = all.firstWhere((c) => c.id == 1, orElse: () => all.first);
-        return [cat1];
-      } catch (e) {
-        return getCategories();
+        final targetCategory = all.firstWhere(
+          (c) => c.id == targetCategoryId,
+          orElse: () => all.first,
+        );
+        return [targetCategory];
+      } catch (_) {
+        // Fallback if something goes wrong
       }
     }
 
@@ -149,16 +151,38 @@ class AdhkarService with WidgetsBindingObserver {
     ];
   }
 
-  /// Get visible categories based on current time (for Morning/Evening restrictions)
-  /// NOTE: Reverted to show ALL categories for the main Adhkar Screen list
-  Future<List<AdhkarCategory>> getVisibleCategories() async {
-    return await getCategories();
+  Future<List<AdhkarItem>> getFavoriteAdhkar() async {
+    try {
+      return await _dbService.getFavoriteAdhkar();
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AdhkarService] Error loading favorites: $e');
+      }
+      return [];
+    }
   }
 
   /// Get adhkar for a specific category
   Future<List<AdhkarItem>> getAdhkarForCategory(int categoryId) async {
     if (_adhkarCache.containsKey(categoryId)) {
       return _adhkarCache[categoryId]!;
+    }
+
+    // Special handling for Favorites (Virtual Category -1)
+    if (categoryId == -1) {
+      try {
+        final favorites = await _dbService.getFavoriteAdhkar();
+        // Favorites are not cached by ID in _adhkarCache to ensure freshness
+        // or we could cache them but we need to invalidate often.
+        // For now, let's not cache favorites in the main persistent map
+        // as they change on user interaction.
+        return favorites;
+      } catch (e) {
+        if (kDebugMode) {
+          print('[AdhkarService] Error loading favorites: $e');
+        }
+        return [];
+      }
     }
 
     try {

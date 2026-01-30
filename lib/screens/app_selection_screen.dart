@@ -3,8 +3,10 @@
 
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
+import 'dart:io';
 import '../services/services.dart';
 import '../services/analytics_service.dart';
+import 'package:flutter/services.dart';
 import 'home_screen.dart';
 
 import '../utils/constants.dart';
@@ -45,58 +47,60 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     _selectedPackages = blockedApps.map((a) => a.packageName).toSet();
 
     // Load real installed apps
-    try {
-      final apps = await AppMonitorService().getInstalledApps();
+    if (!Platform.isIOS) {
+      try {
+        final apps = await AppMonitorService().getInstalledApps();
 
-      _allApps = apps.map((app) {
-        // Create icon widget
-        Widget iconWidget;
-        if (app is ApplicationWithIcon) {
-          iconWidget = Image.memory(app.icon, width: 40, height: 40);
-        } else {
-          iconWidget = const Text('📱', style: TextStyle(fontSize: 24));
-        }
+        _allApps = apps.map((app) {
+          // Create icon widget
+          Widget iconWidget;
+          if (app is ApplicationWithIcon) {
+            iconWidget = Image.memory(app.icon, width: 40, height: 40);
+          } else {
+            iconWidget = const Text('📱', style: TextStyle(fontSize: 24));
+          }
 
-        // Determine category (simplified)
-        String category = 'Other';
-        if (app.category == ApplicationCategory.social) {
-          category = 'Social';
-        } else if (app.category == ApplicationCategory.game) {
-          category = 'Games';
-        } else if (app.category == ApplicationCategory.video) {
-          category = 'Video';
-        } else if (app.category == ApplicationCategory.audio) {
-          category = 'Music';
-        }
+          // Determine category (simplified)
+          String category = 'Other';
+          if (app.category == ApplicationCategory.social) {
+            category = 'Social';
+          } else if (app.category == ApplicationCategory.game) {
+            category = 'Games';
+          } else if (app.category == ApplicationCategory.video) {
+            category = 'Video';
+          } else if (app.category == ApplicationCategory.audio) {
+            category = 'Music';
+          }
 
-        return AppInfo(app.appName, app.packageName, iconWidget, category);
-      }).toList();
+          return AppInfo(app.appName, app.packageName, iconWidget, category);
+        }).toList();
 
-      // Sort: selected first, then social apps, then alphabetical
-      _allApps.sort((a, b) {
-        final aSelected = _selectedPackages.contains(a.packageName);
-        final bSelected = _selectedPackages.contains(b.packageName);
+        // Sort: selected first, then social apps, then alphabetical
+        _allApps.sort((a, b) {
+          final aSelected = _selectedPackages.contains(a.packageName);
+          final bSelected = _selectedPackages.contains(b.packageName);
 
-        // 1. Selected apps always on top
-        if (aSelected && !bSelected) return -1;
-        if (!aSelected && bSelected) return 1;
+          // 1. Selected apps always on top
+          if (aSelected && !bSelected) return -1;
+          if (!aSelected && bSelected) return 1;
 
-        // 2. Social apps next
-        final aIsSocial = _isSocialApp(a);
-        final bIsSocial = _isSocialApp(b);
+          // 2. Social apps next
+          final aIsSocial = _isSocialApp(a);
+          final bIsSocial = _isSocialApp(b);
 
-        if (aIsSocial && !bIsSocial) return -1;
-        if (!aIsSocial && bIsSocial) return 1;
+          if (aIsSocial && !bIsSocial) return -1;
+          if (!aIsSocial && bIsSocial) return 1;
 
-        // 3. Alphabetical
-        return a.name.compareTo(b.name);
-      });
+          // 3. Alphabetical
+          return a.name.compareTo(b.name);
+        });
 
-      _filteredApps = _allApps;
-    } catch (e) {
-      print('Error loading apps: $e');
-      // Fallback or show error? For now, empty list is fine as we handle empty state
-    }
+        _filteredApps = _allApps;
+      } catch (e) {
+        print('Error loading apps: $e');
+        // Fallback or show error? For now, empty list is fine as we handle empty state
+      }
+    } // End platform check
 
     setState(() => _isLoading = false);
   }
@@ -239,8 +243,35 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
     );
 
+    // iOS: Apply shields immediately
+    // iOS: Apply shields immediately
+    // iOS: Apply shields immediately
+    if (Platform.isIOS) {
+      try {
+        await AppMonitorService().applyShields(_selectedPackages.toList());
+      } on PlatformException catch (e) {
+        if (!mounted) return;
+        String errorMessage = LocaleHelper.isArabic
+            ? 'حدث خطأ أثناء تفعيل الحماية'
+            : 'Error activating protection';
+
+        if (e.code == 'MAPPING_FAILED') {
+          errorMessage = LocaleHelper.isArabic
+              ? 'تعذر حجب بعض التطبيقات المحددة. يرجى المحاولة مرة أخرى.'
+              : 'Some selected apps could not be shielded. Please try again.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            backgroundColor: AppConstants.error,
+          ),
+        );
+      }
+    }
+
     // Check permissions and warn if missing
-    if (mounted && _selectedPackages.isNotEmpty) {
+    if (mounted && _selectedPackages.isNotEmpty && !Platform.isIOS) {
       final hasUsage = await AppMonitorService().hasUsageStatsPermission();
       final hasOverlay = await AppMonitorService().canDrawOverlays();
 
@@ -338,7 +369,10 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             ),
         ],
       ),
-      body: _isLoading ? _buildLoadingState() : _buildBody(),
+
+      body: _isLoading
+          ? _buildLoadingState()
+          : (Platform.isIOS ? _buildIOSBody() : _buildBody()),
       floatingActionButton: widget.isOnboarding
           ? FloatingActionButton.extended(
               onPressed: _saveAndPop,
@@ -560,6 +594,175 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildIOSBody() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.security,
+              size: 80,
+              color: AppConstants.primaryGreen,
+            ),
+            const SizedBox(height: 24),
+            Text(
+              LocaleHelper.isArabic
+                  ? 'حماية تطبيقات iOS'
+                  : 'iOS Usage Protection',
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppConstants.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              LocaleHelper.isArabic
+                  ? 'اختر التطبيقات التي تريد حمايتها باستخدام ميزة Screen Time من Apple. سيتم حجب هذه التطبيقات حتى تقرأ الآية المجدولة.'
+                  : 'Select apps to protect using Apple\'s Screen Time. These apps will be shielded until you read the scheduled Ayah.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                color: AppConstants.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 48),
+            // Selected count
+            Text(
+              LocaleHelper.isArabic
+                  ? 'تم اختيار ${_selectedPackages.length} تطبيق'
+                  : '${_selectedPackages.length} apps selected',
+              style: const TextStyle(
+                color: AppConstants.primaryGreen,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: ElevatedButton(
+                onPressed: _openIOSPicker,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConstants.primaryGreen,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: Text(
+                  LocaleHelper.isArabic
+                      ? 'اختيار التطبيقات'
+                      : 'Select Apps via Screen Time',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openIOSPicker() async {
+    setState(() => _isLoading = true);
+
+    // 1. Check Authority
+    final status = await AppMonitorService()
+        .checkScreenTimeAuthorizationStatus();
+
+    if (status == 'denied') {
+      setState(() => _isLoading = false);
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppConstants.backgroundDark,
+          title: Text(
+            LocaleHelper.isArabic ? 'الإذن مطلوب' : 'Permission Required',
+            style: const TextStyle(color: AppConstants.textPrimary),
+          ),
+          content: Text(
+            LocaleHelper.isArabic
+                ? 'يرجى تفعيل "قيود المحتوى والخصوصية" في إعدادات "مدة استخدام الجهاز" للسماح بحماية التطبيقات.'
+                : 'Please enable "Content & Privacy Restrictions" in Screen Time settings to allow app protection.',
+            style: const TextStyle(color: AppConstants.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                LocaleHelper.isArabic ? 'حسناً' : 'OK',
+                style: const TextStyle(color: AppConstants.primaryGreen),
+              ),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    // 2. Request if needed
+    if (status == 'notDetermined') {
+      final authorized = await AppMonitorService()
+          .requestScreenTimeAuthorization();
+      if (!authorized) {
+        setState(() => _isLoading = false);
+        return;
+      }
+    }
+
+    // 3. Present Picker
+    try {
+      final selected = await AppMonitorService().presentAppPicker();
+      // Picker returns the NEW complete selection
+      if (mounted) {
+        setState(() {
+          _selectedPackages = selected.toSet();
+          _hasChanges = true;
+        });
+      }
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+
+      String? errorMessage;
+      if (e.code == 'NO_SELECTION') {
+        errorMessage = LocaleHelper.isArabic
+            ? 'يرجى اختيار تطبيق واحد على الأقل'
+            : 'Please select at least one app';
+      } else if (e.code == 'PRIVACY_RESTRICTION') {
+        errorMessage = LocaleHelper.isArabic
+            ? 'تعذر الوصول لمعلومات التطبيقات بسبب قيود الخصوصية'
+            : 'Unable to access app information due to privacy settings';
+      } else if (e.code != 'CANCELLED') {
+        // Assuming cancelled doesn't throw or throws CANCELLED
+        // If generic error
+        errorMessage = LocaleHelper.isArabic
+            ? 'فشل اختيار التطبيقات: ${e.message}'
+            : 'Failed to select apps: ${e.message}';
+      }
+
+      if (errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            backgroundColor: AppConstants.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 }
 

@@ -1,0 +1,59 @@
+import Foundation
+import UserNotifications
+import Flutter
+
+class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
+    
+    private let flutterChannel: FlutterMethodChannel
+    
+    init(flutterChannel: FlutterMethodChannel) {
+        self.flutterChannel = flutterChannel
+        super.init()
+    }
+    
+    func requestPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            print("Notification permission granted: \(granted)")
+            if let error = error {
+                print("Notification permission error: \(error)")
+            }
+        }
+    }
+    
+    func scheduleNotification(title: String, body: String, userInfo: [String: Any], delay: TimeInterval) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = userInfo
+        
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+        let request = UNNotificationRequest(identifier: "ayah_reflection", content: content, trigger: trigger)
+        
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error {
+                print("Error scheduling notification: \(error)")
+            } else {
+                print("Notification scheduled successfully")
+            }
+        }
+    }
+    
+    // Handle notification tap when app is in foreground or background
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let userInfo = response.notification.request.content.userInfo
+        print("Notification received with info: \(userInfo)")
+        
+        // Notify Flutter to navigate
+        DispatchQueue.main.async {
+            self.flutterChannel.invokeMethod("navigateToContent", arguments: userInfo)
+        }
+        
+        completionHandler()
+    }
+    
+    // Show notification even when app is in foreground
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
+}

@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -12,6 +13,7 @@ import '../utils/constants.dart';
 import '../utils/themes.dart';
 import '../services/services.dart';
 import '../services/location_service.dart';
+import '../services/prayer_service.dart';
 import '../services/prayer_service_helper.dart';
 
 import '../models/blocked_app.dart';
@@ -19,6 +21,7 @@ import '../models/user_statistics.dart';
 import '../models/quran_verse.dart'; // Added import
 import '../widgets/prayer_times_widget.dart';
 import '../utils/locale_helper.dart';
+import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'statistics_screen.dart';
@@ -421,10 +424,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Expanded(
               child: _buildQuickActionCard(
                 icon: Icons.explore_rounded,
-                title: 'Qibla (Soon)',
-                titleAr: 'القبلة (قريباً)',
-                color: Colors.grey,
-                onTap: () {},
+                title: 'Qibla',
+                titleAr: 'القبلة',
+                color: AppConstants.secondaryGold,
+                onTap: () => _navigateTo(const QiblaScreen()),
               ),
             ),
             // const SizedBox(width: 12),
@@ -717,18 +720,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildFooterText() {
-    return Center(
-      child: Text(
-        'Building your spiritual fortress, one choice at a time',
-        style: TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          color: Theme.of(
-            context,
-          ).textTheme.bodySmall?.color?.withValues(alpha: 0.5),
+    return Column(
+      children: [
+        Center(
+          child: Text(
+            'Building your spiritual fortress, one choice at a time',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              color: Theme.of(
+                context,
+              ).textTheme.bodySmall?.color?.withValues(alpha: 0.5),
+            ),
+            textAlign: TextAlign.center,
+          ),
         ),
-        textAlign: TextAlign.center,
-      ),
+        const SizedBox(height: 20),
+        // DEBUG: Test Adhan Button
+        if (kDebugMode)
+          TextButton.icon(
+            onPressed: () => PrayerService().testAdhan(),
+            icon: const Icon(Icons.notifications_active, size: 16),
+            label: const Text('Test Adhan'),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.red.withOpacity(0.5),
+              textStyle: const TextStyle(fontSize: 12),
+            ),
+          ),
+      ],
     );
   }
 

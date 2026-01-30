@@ -188,6 +188,10 @@ class MainActivity: FlutterActivity() {
                     )
                     result.success(pendingIntent != null)
                 }
+                "testAdhan" -> {
+                    com.ahmed.hisn.AdhanService.start(this, "Test Prayer")
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }

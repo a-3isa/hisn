@@ -1,8 +1,8 @@
 name: hisn
-description: "Hesn (حصن) - Your Spiritual Fortress. An Islamic productivity app."
+description: "Hisn (حصن) - Your Spiritual Fortress. An Islamic productivity app."
 publish_to: 'none'
 
-version: 1.0.0+2
+version: 1.0.0+5
 
 environment:
   sdk: ^3.10.4
@@ -47,6 +47,8 @@ dependencies:
   share_plus: ^10.1.4
   geolocator: ^14.0.2
   flutter_compass: ^0.8.1
+  adhan_dart: ^1.1.2
+
 
 dev_dependencies:
   flutter_test:
