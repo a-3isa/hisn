@@ -6,6 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:quran_library/quran.dart';
+// Import required for dependency injection fix
+import 'package:quran_library/src/service/connectivity_service.dart';
+import 'package:get/get.dart'; // Explicitly import Get just in case
+
 import 'l10n/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -27,11 +32,17 @@ import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
 import 'screens/surah_detail_screen.dart';
 import 'screens/adhkar_detail_screen.dart';
+import 'screens/quraan_new.dart';
 
 /// Main entry point for the Hesn app
 void main() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
+
+  // FIX: Inject InternetConnectionService required by QuranLibrary's AudioCtrl
+  Get.put(InternetConnectionService(), permanent: true);
+
+  await QuranLibrary.init();
 
   // Set preferred orientations
   await SystemChrome.setPreferredOrientations([
@@ -50,11 +61,16 @@ void main() async {
   );
 
   // Initialize Hive for local storage
-  await Hive.initFlutter();
+  try {
+    await Hive.initFlutter();
 
-  // Register Hive adapters
-  if (!Hive.isAdapterRegistered(0)) {
-    Hive.registerAdapter(ContentItemAdapter());
+    // Register Hive adapters
+    if (!Hive.isAdapterRegistered(0)) {
+      Hive.registerAdapter(ContentItemAdapter());
+    }
+  } catch (e) {
+    if (kDebugMode) print('[Main] Hive init failed: $e');
+    // Continue without Hive, app may still work with limited features
   }
 
   // Check if this is an overlay launch
@@ -72,6 +88,7 @@ void main() async {
       await StorageService.init();
     } catch (e) {
       if (kDebugMode) print('[Main] Critical StorageService init failed: $e');
+      // Ideally show a fatal error screen here or fallback to defaults
     }
 
     runApp(const HesnAppLoader());
@@ -83,15 +100,12 @@ void main() async {
 Future<bool> _checkIfOverlay() async {
   const channel = MethodChannel('com.example.hisn/overlay');
 
-  // Retry up to 2 times with short timeout (optimized from 5 retries)
-  for (int attempt = 0; attempt < 2; attempt++) {
+  // Retry up to 2 times with very short timeout
+  for (int attempt = 0; attempt < 1; attempt++) {
     try {
       final blockedPackage = await channel
           .invokeMethod('getBlockedPackage')
-          .timeout(
-            const Duration(milliseconds: 100),
-            onTimeout: () => null,
-          ); // OPTIMIZATION: Reduced from 200ms
+          .timeout(const Duration(milliseconds: 50), onTimeout: () => null);
 
       if (kDebugMode) {
         print(
@@ -103,10 +117,7 @@ Future<bool> _checkIfOverlay() async {
         return true;
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[Main] Attempt ${attempt + 1}: Error checking overlay: $e');
-      }
-      // Continue to next attempt on error
+      // Ignore errors for speed
     }
   }
 
@@ -198,39 +209,26 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         if (kDebugMode) {
           print('[Main] Starting monitoring service immediately...');
         }
-        // Don't wait for this to finish to avoid blocking UI, but start it now
         AppMonitorService().startMonitoring();
       }
 
       // Initialize Database (needed for content)
       await DatabaseService().initialize();
 
-      // Load Content
-      final initializer = ContentInitializer();
-      await initializer.loadLocalContent();
-
-      // Initialize dependent services (FrequencyManager)
-      // AppMonitorService is already initialized above
-      await Future(
-        () =>
-            FrequencyManager().initialize(settings.interruptionIntervalMinutes),
-      );
-
-      // Preload Data (Warm Caches)
-      await AdhkarService().initialize();
-
-      // Start data loading in parallel but await to ensure data is ready when app opens
-      // This might delay splash screen slightly but ensures instant screen loads
+      // Parallelize remaining initialization
       await Future.wait([
-        // Preload Surahs
-        DatabaseService().getSurahs(),
-        // Preload Adhkar Categories
-        AdhkarService().getCategories(),
-        // Initialize Prayer Service and Scheduler
-        Future(() async {
-          await PrayerService().syncPrayerTimesToNative();
-          await PrayerService().startPrayerScheduler();
-        }),
+        // Content needs DB
+        ContentInitializer().loadLocalContent(),
+
+        // Settings/Frequency
+        Future(
+          () => FrequencyManager().initialize(
+            settings.interruptionIntervalMinutes,
+          ),
+        ),
+
+        // Adhkar needs DB
+        AdhkarService().initialize(),
       ]);
 
       // CRITICAL FIX: Explicitly ensure settings are synced to native
@@ -336,7 +334,7 @@ class _HesnAppState extends State<HesnApp> {
     }
 
     // Add delay to ensure UI is stable (fix for "just the app" issue)
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 100));
 
     // Ensure we are in a valid state to push
     if (!mounted) return;
@@ -360,29 +358,42 @@ class _HesnAppState extends State<HesnApp> {
 
           if (surahInfo != null) {
             // Calculate target page for specific ayah if provided
-            int? targetPage;
+            // Calculate target page for specific ayah if provided
+            int targetPage = surahInfo.startPage;
+            int? ayahUniqueId;
+
             if (ayahNum != null && ayahNum > 0) {
-              targetPage = await DatabaseService().getPageForAyah(
-                surahId,
-                ayahNum,
+              final verse = await DatabaseService().getAyah(surahId, ayahNum);
+              if (verse != null) {
+                targetPage = verse.page;
+                ayahUniqueId = verse.id;
+              }
+            }
+
+            'Navigating to Quran: Surah $surahId, Page $targetPage, UQ $ayahUniqueId';
+
+            if (ayahUniqueId != null) {
+              _navigatorKey.currentState?.push(
+                MaterialPageRoute(
+                  builder: (context) => FullQuran(
+                    pageNumber: targetPage,
+                    ayahUQNum: ayahUniqueId! + 1,
+                  ),
+                ),
+              );
+            } else {
+              _navigatorKey.currentState?.push(
+                MaterialPageRoute(
+                  builder: (context) => SurahDetailScreen(
+                    surah: surahInfo,
+                    // If target page found, override surah.startPage
+                    initialPage: targetPage,
+                    initialAyah: ayahNum,
+                    highlightAyah: ayahNum,
+                  ),
+                ),
               );
             }
-
-            if (kDebugMode) {
-              print('Navigating to Quran: Surah $surahId, Page $targetPage');
-            }
-
-            _navigatorKey.currentState?.push(
-              MaterialPageRoute(
-                builder: (context) => SurahDetailScreen(
-                  surah: surahInfo,
-                  // If target page found, override surah.startPage
-                  initialPage: targetPage,
-                  initialAyah: ayahNum,
-                  highlightAyah: ayahNum,
-                ),
-              ),
-            );
           } else {
             if (kDebugMode) print('Could not find SurahInfo for id $surahId');
             if (_navigatorKey.currentContext != null) {

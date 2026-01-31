@@ -26,13 +26,17 @@ class ContentItemAdapter extends TypeAdapter<ContentItem> {
       source: fields[7] as String?,
       length: fields[8] as String,
       tone: fields[9] as String,
+      ayahUQnumber: fields[10] as int?,
+      page: fields[11] as int?,
+      categoryId: fields[12] as int?,
+      endAyahNum: fields[13] as int?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ContentItem obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -50,7 +54,15 @@ class ContentItemAdapter extends TypeAdapter<ContentItem> {
       ..writeByte(8)
       ..write(obj.length)
       ..writeByte(9)
-      ..write(obj.tone);
+      ..write(obj.tone)
+      ..writeByte(10)
+      ..write(obj.ayahUQnumber)
+      ..writeByte(11)
+      ..write(obj.page)
+      ..writeByte(12)
+      ..write(obj.categoryId)
+      ..writeByte(13)
+      ..write(obj.endAyahNum);
   }
 
   @override

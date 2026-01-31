@@ -29,6 +29,15 @@ linter:
   rules:
     avoid_print: false  # Allow print statements for debugging during development
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+    
+    # Reliability & Code Quality
+    unawaited_futures: true
+    avoid_dynamic_calls: true
+    cancel_subscriptions: true
+    close_sinks: true
+    prefer_const_constructors: true
+    always_declare_return_types: true
+    avoid_void_async: true
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

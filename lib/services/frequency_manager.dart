@@ -78,6 +78,20 @@ class FrequencyManager {
       _resetDailyStats();
     }
 
+    // Safety check: Prevent re-triggering within 10 seconds
+    // This avoids spamming if apps are switched quickly, even in "Always" mode
+    if (_lastInterruptionTime != null) {
+      final difference = DateTime.now().difference(_lastInterruptionTime!);
+      if (difference.inSeconds < 10) {
+        if (kDebugMode) {
+          print(
+            '[FrequencyManager] ⚠️ Throttled: Only ${difference.inSeconds}s since last interruption',
+          );
+        }
+        return false;
+      }
+    }
+
     // Always interrupt mode
     if (_intervalMinutes == 0) {
       if (kDebugMode) {

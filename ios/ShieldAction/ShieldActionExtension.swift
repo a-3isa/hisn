@@ -39,11 +39,13 @@ class ShieldActionExtension: ShieldActionDelegate {
         switch action {
         case .primaryButtonPressed:
             if let bundleId = application.bundleIdentifier {
+                print("[\(Date())] ShieldAction: Primary button pressed for \(bundleId)")
                 // Determine if we should unlock
                 // We signal the main app to start unlock flow
                 AppGroupHelper.writeUnlockRequest(bundleId: bundleId, timestamp: Date().timeIntervalSince1970)
                 completionHandler(.close)
             } else {
+                print("[\(Date())] ShieldAction: Primary button pressed but no bundleId found, deferring")
                 completionHandler(.defer)
             }
         case .secondaryButtonPressed:

@@ -20,16 +20,18 @@ class UnlockCoordinator {
         print("UnlockCoordinator started observing")
         
         // Listen for App Group changes (UserDefaults)
-        // Note: standard UserDefaults.didChangeNotification might not fire for App Groups automatically on all OS versions/contexts, 
-        // but often does. KVO is more reliable on the suite.
-        // For simplicity/robustness, we can use a polling timer OR KVO. 
-        // Plan says: "Use NotificationCenter to observe UserDefaults.didChangeNotification"
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(checkUnlockRequest),
             name: UserDefaults.didChangeNotification,
             object: nil
         )
+        
+        // Comment 2: Supplement with a reliable polling timer
+        // This ensures we catch write events even if notifications are dropped
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.checkUnlockRequest()
+        }
         
         // Also check immediately in case we missed one
         checkUnlockRequest()
@@ -85,110 +87,214 @@ class UnlockCoordinator {
         // Clear the request flag immediately so we don't process it again
         AppGroupManager.clearUnlockRequest()
         
-        // Step 1: Tell Flutter to increment progress
-        // We do this asynchronously but wait for it? 
-        // Plan says: "Call Flutter... Wait for completion".
-        // But if app is in background, calling Flutter MethodChannel might be tricky if Flutter engine isn't ready.
-        // However, this code runs in the Runner, so Flutter engine should be alive.
-        
-        print("Step 1: Incrementing Ayah Progress")
+        // Step 1: Tell Flutter to increment progress (with retry)
+        attemptIncrementAyahProgress(retries: 3) { [weak self] success in
+            guard let self = self else { return }
+            
+            if success {
+                self.proceedWithUnlock(bundleId: bundleId)
+            } else {
+                print("[\(Date())] ❌ Flutter failed to increment ayah after retries, aborting unlock")
+                AppGroupManager.clearUnlockRequest()
+                self.isUnlockInProgress = false
+            }
+        }
+    }
+
+    private func attemptIncrementAyahProgress(retries: Int, completion: @escaping (Bool) -> Void) {
+        print("[\(Date())] Step 1: Incrementing Ayah Progress (Attempts remaining: \(retries))")
         flutterChannel.invokeMethod("incrementAyahProgress", arguments: nil) { [weak self] result in
             guard let self = self else { return }
             
-            // Verify Flutter succeeded
-            // If result is nil or false, we abort
-            guard let success = result as? Bool, success else {
-                print("❌ Flutter failed to increment ayah (result: \(String(describing: result))), aborting unlock")
-                AppGroupManager.clearUnlockRequest()
-                self.isUnlockInProgress = false
-                return
+            if let success = result as? Bool, success {
+                print("[\(Date())] ✅ Flutter increment succeeded")
+                completion(true)
+            } else {
+                if retries > 0 {
+                    print("[\(Date())] ⚠️ Flutter failed or returned false (result: \(String(describing: result))), retrying in 0.5s...")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        self.attemptIncrementAyahProgress(retries: retries - 1, completion: completion)
+                    }
+                } else {
+                    completion(false)
+                }
             }
-            
-            print("✅ Flutter increment succeeded")
-            
-            // Step 2: Unblock app
-            print("Step 2: Temporarily removing shield for \(bundleId)")
-            self.unshieldApp(bundleId: bundleId)
-            
-            // Step 3: Schedule Notification
-            print("Step 3: Scheduling notification")
-            let ayahData = AppGroupManager.readAyahData()
-            let title = "Time for Reflection"
-            let body = ayahData?["ayah_text"] as? String ?? "Read the next Ayah"
-            
-            // Construct payload matching what Android sends
-            // Android sends: contentType, surahId, ayahNum, categoryName
-            // We have these in AppGroup
-            var userInfo: [String: Any] = [:]
-            if let surahId = ayahData?["ayah_surah_id"] as? Int { userInfo["surahId"] = surahId }
-            if let ayahNum = ayahData?["ayah_ayah_num"] as? Int { userInfo["ayahNum"] = ayahNum }
-            if let cat = ayahData?["ayah_category_name"] as? String { userInfo["categoryName"] = cat }
-            // Infer contentType
-            if userInfo["surahId"] != nil { userInfo["contentType"] = "quran" }
-            else if userInfo["categoryName"] != nil { userInfo["contentType"] = "adhkar" }
-            
-            self.notificationManager.scheduleNotification(title: title, body: body, userInfo: userInfo, delay: 1.0)
-            
-            // Step 4: Start Reblock Timer
-            let duration = Double(AppGroupManager.readUnlockDuration())
-            print("Step 4: Starting reblock timer for \(duration) seconds")
-            self.startReblockTimer(duration: duration, bundleId: bundleId)
-            
-            // Step 5: Save State
-            let endTimestamp = Date().timeIntervalSince1970 + duration
-            AppGroupManager.writeUnlockState(activeBundleId: bundleId, endTimestamp: endTimestamp)
-            
-            self.isUnlockInProgress = false
         }
     }
     
-    private func unshieldApp(bundleId: String) {
-        // To "unblock" a specific app while keeping others blocked:
-        // We need to update the shield selection excluding this app.
-        // Currently ManagedSettingsStore.shield.applications takes a set of Tokens.
-        // We know the "blocked" tokens are saved in AppGroup.
+    private func proceedWithUnlock(bundleId: String) {
+        // Read ayah data and validate for Quran content
+        let ayahData = AppGroupManager.readAyahData()
         
-        guard let currentSelection = ScreenTimeService.shared.loadBlockedApps() else { return }
+        // Construct payload matching Android
+        var userInfo: [String: Any] = [:]
         
-        // Filter out the app to unlock.
-        // PROBLEM: We only have the BundleID (String), but store uses ApplicationToken.
-        // We cannot convert String -> Token easily without the original selection or iterating.
-        // However, FamilyActivitySelection contains the tokens. 
-        // We can't easily reverse map BundleID -> Token.
+        // Comment 2: Only add surahId/ayahNum to userInfo when they are greater than zero
+        if let surahId = ayahData?["ayah_surah_id"] as? Int, surahId > 0 { 
+            userInfo["surahId"] = surahId 
+        }
+        if let ayahNum = ayahData?["ayah_ayah_num"] as? Int, ayahNum > 0 { 
+            userInfo["ayahNum"] = ayahNum 
+        }
+        if let cat = ayahData?["ayah_category_name"] as? String { userInfo["categoryName"] = cat }
         
-        // ALTERNATIVE STRATEGY for iOS:
-        // Instead of removing from shield list (which is hard with just BundleID),
-        // we can remove ALL shields? No, that opens everything.
+        // Comment 2: Ensure adhkarId is included only when >0
+        if let adhkarId = ayahData?["ayah_adhkar_id"] as? Int, adhkarId > 0 { 
+            userInfo["adhkarId"] = adhkarId 
+        }
         
-        // We need the Token.
-        // Since we cannot get Token from BundleID easily, we rely on the fact that the user
-        // selected these apps.
-        // If we want to unlock ONE app, we need to know WHICH token corresponds to that BundleID.
-        // The `ApplicationToken` does not expose bundleID publicly.
+        // Ensure contentType matches Android's exact values ("quran" or "hisn")
+        if let type = ayahData?["content_type"] as? String {
+            if type == "supplication" || type == "adhkar" {
+                userInfo["contentType"] = "hisn"
+            } else {
+                userInfo["contentType"] = type
+            }
+        } else {
+            // Infer if missing
+            if userInfo["surahId"] != nil { userInfo["contentType"] = "quran" }
+            else { userInfo["contentType"] = "hisn" }
+        }
         
-        // Workaround:
-        // When we save the selection in `ScreenTimeManager`, we saved the whole Selection.
-        // We can unlock ALL selected apps?
-        // Or, we assume `bundleId` matches one of the apps.
+        // Comment 2: If both surahId and ayahNum are missing/zero and contentType is quran, abort navigation
+        if userInfo["contentType"] as? String == "quran" && 
+           (userInfo["surahId"] == nil && userInfo["ayahNum"] == nil) {
+            print("[\(Date())] ❌ Abort: contentType is 'quran' but surahId and ayahNum are both missing or zero. Re-syncing ayah data before retrying.")
+            // Re-run/sync ayah data (signal to Flutter to reload)
+            self.flutterChannel.invokeMethod("syncAyahData", arguments: nil) { [weak self] result in
+                print("[\(Date())] Ayah data sync requested, unlock will retry on next unlock request.")
+            }
+            self.isUnlockInProgress = false
+            return
+        }
         
-        // Actually, ManagedSettings works by restricting the SET of apps.
-        // If we set `store.shield.applications = []` (empty), everything unlocks.
-        // If we set `store.shield.applications = [All Tokens minus Target]`, we unlock Target.
+        // Step 2: Unblock app
+        print("[\(Date())] Step 2: Temporarily removing shield for \(bundleId)")
+        let unshieldSuccess = self.unshieldApp(bundleId: bundleId)
+        if !unshieldSuccess {
+            print("[\(Date())] ❌ Unshielding failed, aborting unlock flow")
+            self.isUnlockInProgress = false
+            return
+        }
         
-        // Since we can't identify the token by string, we might have to unlock ALL shielded apps temporarily.
-        // This is a known limitation if we don't hold the mapping.
-        // However, let's see if there is a way.
-        // If we use `DeviceActivity` to monitor usage, maybe?
+        // Step 3: Direct Navigation (Aligned with Android)
+        print("[\(Date())] Step 3: Triggering direct navigation")
         
-        // For this MVP, we will UNBLOCK ALL protected apps for the duration.
-        // This is acceptable as the intention is "Unlock session".
-        // The user likely wants to use the phone.
+        print("[\(Date())] Navigation Payload: \(userInfo)")
         
-        print("Unshielding all apps temporarily...")
-        store.shield.applications = nil // nil clears the restriction
-        store.shield.webDomains = nil
+        // Activate scene to foreground the app and ensure navigation
+        DispatchQueue.main.async {
+            if UIApplication.shared.applicationState == .active {
+                print("[\(Date())] App is active, navigating immediately")
+                self.performNavigation(userInfo: userInfo)
+            } else {
+                let activity = NSUserActivity(activityType: "com.hisn.navigation.content")
+                activity.userInfo = userInfo
+                print("[\(Date())] Requesting scene session activation to foreground app")
+                
+                var navigationPerformed = false
+                var observer: NSObjectProtocol?
+                let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { _ in
+                    if !navigationPerformed {
+                        print("[\(Date())] Timeout: performing navigation")
+                        self.performNavigation(userInfo: userInfo)
+                        navigationPerformed = true
+                    }
+                }
+                
+                observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                    if !navigationPerformed {
+                        print("[\(Date())] App became active, performing navigation")
+                        self?.performNavigation(userInfo: userInfo)
+                        navigationPerformed = true
+                        timer.invalidate()
+                    }
+                    if let observer = observer {
+                        NotificationCenter.default.removeObserver(observer)
+                    }
+                }
+                
+                if #available(iOS 13.0, *) {
+                    UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil, errorHandler: { error in
+                        print("[\(Date())] Scene activation failed: \(error.localizedDescription)")
+                        if !navigationPerformed {
+                            self.performNavigation(userInfo: userInfo)
+                            navigationPerformed = true
+                            timer.invalidate()
+                            if let observer = observer {
+                                NotificationCenter.default.removeObserver(observer)
+                            }
+                        }
+                    })
+                } else {
+                    // If not available, perform navigation immediately
+                    if !navigationPerformed {
+                        self.performNavigation(userInfo: userInfo)
+                        navigationPerformed = true
+                        timer.invalidate()
+                        if let observer = observer {
+                            NotificationCenter.default.removeObserver(observer)
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Step 4: Start Reblock Timer
+        let duration = Double(AppGroupManager.readUnlockDuration())
+        print("[\(Date())] Step 4: Starting reblock timer for \(duration) seconds")
+        self.startReblockTimer(duration: duration, bundleId: bundleId)
+        
+        // Step 5: Save State
+        let endTimestamp = Date().timeIntervalSince1970 + duration
+        AppGroupManager.writeUnlockState(activeBundleId: bundleId, endTimestamp: endTimestamp)
+        
+        self.isUnlockInProgress = false
     }
     
+    private func unshieldApp(bundleId: String) -> Bool {
+        // Comment 1: Resolve token strictly from saved selection. Abort if selection is missing or bundleId not present.
+        // Only remove the matching token set for the requested bundle when it exists.
+        
+        guard let currentSelection = ScreenTimeService.shared.loadBlockedApps() else {
+            print("[Error] No blocked apps selection found. Cannot unshield \(bundleId). Aborting unlock and leaving shields unchanged.")
+            return false
+        }
+        
+        // Attempt to find the token for the requested bundleId
+        let app = Application(bundleIdentifier: bundleId)
+        guard let token = app.token, currentSelection.applicationTokens.contains(token) else {
+            print("[Error] Token for \(bundleId) not found in blocked apps selection. Aborting unlock and leaving shields unchanged.")
+            return false
+        }
+        
+        // Token found in selection. Remove only this token from shields.
+        print("Found token for \(bundleId). Removing shield for this app only.")
+        var newTokens = currentSelection.applicationTokens
+        newTokens.remove(token)
+        
+        store.shield.applications = newTokens
+        // Keep other shield categories as they are
+        store.shield.webDomains = currentSelection.webDomainTokens
+        store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(currentSelection.categoryTokens)
+        return true
+    }
+    
+    private func performNavigation(userInfo: [String: Any], retries: Int = 3) {
+        self.flutterChannel.invokeMethod("navigateToContent", arguments: userInfo) { result in
+             if let error = result as? FlutterError {
+                 print("[\(Date())] Navigation failed: \(error.message ?? "Unknown error")")
+                 if retries > 0 {
+                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                         self.performNavigation(userInfo: userInfo, retries: retries - 1)
+                     }
+                 }
+             } else {
+                 print("[\(Date())] Navigation invoked successfully")
+             }
+        }
+    }
+
     private func reapplyShield(bundleId: String) {
         print("Re-applying shields...")
         ScreenTimeService.shared.restoreShieldsOnLaunch()

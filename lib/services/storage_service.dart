@@ -24,7 +24,7 @@ import '../utils/constants.dart';
 /// Uses Hive for Flutter-side storage and SharedPreferences for native code communication.
 class StorageService {
   // Private constructor to prevent instantiation
-  StorageService._();
+  StorageService();
 
   // Initialization state tracking
   static bool _isInitialized = false;

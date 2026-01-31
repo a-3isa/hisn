@@ -816,6 +816,7 @@ class AppMonitorService extends ChangeNotifier {
       'ayah_ayah_num': content.ayahNum,
       'ayah_category_name': content.categoryName ?? '',
       'content_type': content.contentType.name,
+      'ayah_adhkar_id': content.adhkarId,
     };
   }
 
@@ -832,6 +833,7 @@ class AppMonitorService extends ChangeNotifier {
         'ayah_ayah_num': content.ayahNum,
         'ayah_category_name': content.categoryName ?? '',
         'content_type': content.contentType.name,
+        'ayah_adhkar_id': content.adhkarId,
       });
       if (kDebugMode) {
         print('[AppMonitorService] Synced ayah data to App Group');
@@ -872,17 +874,8 @@ class AppMonitorService extends ChangeNotifier {
       );
     }
     try {
-      // 1. Force schedule next QURAN content (bypass random adhkar)
-      final scheduled = await ContentScheduler().scheduleNextQuranContent(
-        force: true,
-      );
-
-      if (!scheduled) {
-        if (kDebugMode) {
-          print('[AppMonitorService] ❌ Failed to schedule next Quran content');
-        }
-        return false;
-      }
+      // 1. Force schedule next content (Mixed Quran/Hisn like Android)
+      await ContentScheduler().scheduleNextContent(force: true);
 
       // 2. Verify content exists
       final content = ContentScheduler().getScheduledContent();

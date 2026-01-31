@@ -58,6 +58,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     await StorageService.saveSettings(_settings);
     // Update frequency manager with new interval
     FrequencyManager().updateInterval(_settings.interruptionIntervalMinutes);
+
+    // Sync with native (iOS Shield / Android Service if applicable)
+    await AppMonitorService().syncUnlockDuration(
+      _settings.interruptionIntervalMinutes,
+    );
   }
 
   void _updateSettings(AppSettings Function(AppSettings) updater) {

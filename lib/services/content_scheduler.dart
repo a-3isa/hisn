@@ -10,6 +10,7 @@ import 'database_service.dart';
 
 import 'content_manager.dart';
 import 'adhkar_service.dart';
+import 'prayer_service.dart';
 
 /// ContentScheduler pre-selects content to be displayed on the next overlay.
 /// This enables instant content display without any async loading delay.
@@ -70,7 +71,7 @@ class ContentScheduler {
       }
 
       // Select content using sequential criteria
-      final selected = _selectContent(allContent);
+      final selected = await _selectContent(allContent);
 
       // Save to storage for instant access
       await StorageService.saveNextScheduledContent(selected);
@@ -122,7 +123,8 @@ class ContentScheduler {
   /// 1. If in Smart Window -> Use Smart Adhkar
   /// 2. Else -> Use Favorite Adhkar (fallback for off-peak)
   Future<bool> _scheduleAdhkarContent() async {
-    // 1. Check for Smart Adhkar (Morning/Evening)
+    // 1. Check for Smart Adhkar (Morning/Evening) FIRST
+    // This ensures that during specific time windows, we prioritize contextual adhkar.
     final smartContent = await _getSmartAdhkarContent();
     if (smartContent != null) {
       await StorageService.saveNextScheduledContent(smartContent);
@@ -134,7 +136,7 @@ class ContentScheduler {
       return true;
     }
 
-    // 2. Fallback to Favorites (Off-peak times)
+    // 2. Fallback to Favorite Adhkar
     final favoriteContent = await _getFavoriteAdhkarContent();
     if (favoriteContent != null) {
       await StorageService.saveNextScheduledContent(favoriteContent);
@@ -184,7 +186,7 @@ class ContentScheduler {
       return ContentItem(
         id: randomItem.id,
         type: 'adhkar',
-        category: 'Favorites',
+        category: 'المفضلات',
         // categoryName: 'Mufaddalat', // Not supported in ContentItem constructor
         arabic: randomItem.arabic,
         transliteration: randomItem.transliteration,
@@ -239,6 +241,7 @@ class ContentScheduler {
         reference: randomItem.reference ?? 'Hisnul Muslim',
         length: randomItem.arabic.length > 100 ? 'medium' : 'short',
         tone: 'peaceful',
+        categoryId: smartCategory.id, // Pass the ID for visibility logic
       );
     } catch (e) {
       if (kDebugMode) {
@@ -279,6 +282,7 @@ class ContentScheduler {
 
       // Convert QuranVerse to ContentItem for display
       final contentItem = ContentItem(
+        ayahUQnumber: verse.id,
         id: 'quran_${verse.surahNumber}_${verse.ayaNumber}',
         type: 'quran',
         category: 'quran_reading',
@@ -288,6 +292,8 @@ class ContentScheduler {
             ? 'long'
             : (verse.text.length > 100 ? 'medium' : 'short'),
         tone: 'peaceful',
+        page: verse.page,
+        endAyahNum: verse.ayaNumber, // Single verse for now, so start == end
       );
 
       // Advance to the next ayah for the next overlay display
@@ -377,7 +383,7 @@ class ContentScheduler {
   /// Select content sequentially based on stored index.
   /// Content is selected in order from the list, wrapping around when complete.
   /// This is the fallback when no last-read position is available.
-  ContentItem _selectContent(List<ContentItem> allContent) {
+  Future<ContentItem> _selectContent(List<ContentItem> allContent) async {
     // Get current index from storage
     int currentIndex = StorageService.getContentIndex();
 
@@ -386,18 +392,49 @@ class ContentScheduler {
       currentIndex = 0; // Wrap around to start
     }
 
-    // Select content at current index
-    final selected = allContent[currentIndex];
+    // Attempt to find a VALID item starting from currentIndex
+    // We loop through the list at most once to find something valid
+    for (int i = 0; i < allContent.length; i++) {
+      // Calculate effective index with wrap-around
+      final effectiveIndex = (currentIndex + i) % allContent.length;
+      final candidate = allContent[effectiveIndex];
 
-    // Increment and save index for next time
-    final nextIndex = (currentIndex + 1) % allContent.length;
-    StorageService.saveContentIndex(nextIndex);
+      // Check if valid for NOW
+      final isValid = await isContentValidForNow(candidate);
 
+      if (isValid) {
+        // Found a valid one!
+
+        // Save the NEXT index for next time (index + 1)
+        final nextIndex = (effectiveIndex + 1) % allContent.length;
+        StorageService.saveContentIndex(nextIndex);
+
+        if (kDebugMode) {
+          print(
+            '[ContentScheduler] Sequential selection: index $effectiveIndex -> ${candidate.id} (${candidate.type})',
+          );
+        }
+        return candidate;
+      } else {
+        if (kDebugMode) {
+          print(
+            '[ContentScheduler] ⏳ Skipping invalid content for now: ${candidate.id} (Cat: ${candidate.categoryId})',
+          );
+        }
+      }
+    }
+
+    // If NO content is valid (rare, but possible if DB only has Morning Adhkar and it's night),
+    // Fallback to the original logic (just take the current one) to avoid crashing
     if (kDebugMode) {
       print(
-        '[ContentScheduler] Sequential selection: index $currentIndex -> ${selected.id} (${selected.type})',
+        '[ContentScheduler] ⚠️ No valid content found in entire list! Using fallback at index $currentIndex',
       );
     }
+
+    final selected = allContent[currentIndex];
+    final nextIndex = (currentIndex + 1) % allContent.length;
+    StorageService.saveContentIndex(nextIndex);
 
     return selected;
   }
@@ -414,4 +451,31 @@ class ContentScheduler {
 
   // NOTE: Removed deprecated alias methods initializeIfNeeded() and ensureContentScheduled()
   // Use scheduleNextContent() directly instead
+
+  /// Check if the content is valid for the current time
+  /// Use this to prevent showing Morning Adhkar in the Evening, etc.
+  Future<bool> isContentValidForNow(ContentItem content) async {
+    // 1. Quran and General Adhkar are always valid
+    if (content.isQuran) return true;
+    if (content.categoryId != 1 && content.categoryId != 2) return true;
+
+    // 2. Check Time-Specific Adhkar
+    final prayerService = PrayerService();
+    final prayerTimes = await prayerService.getTodayPrayerTimes();
+    if (prayerTimes == null) return true; // Fail safe if no prayer times
+
+    final now = DateTime.now();
+
+    // Morning Adhkar (Category 1) -> Must be Fajr to Dhuhr
+    if (content.categoryId == 1) {
+      return now.isAfter(prayerTimes.fajr) && now.isBefore(prayerTimes.dhuhr);
+    }
+
+    // Evening Adhkar (Category 2) -> Must be Asr to Maghrib
+    if (content.categoryId == 2) {
+      return now.isAfter(prayerTimes.asr) && now.isBefore(prayerTimes.maghrib);
+    }
+
+    return true;
+  }
 }

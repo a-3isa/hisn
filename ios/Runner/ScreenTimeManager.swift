@@ -110,6 +110,7 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  var ayahNum = 1
                  var cat = "General"
                  var contentType = "quran"
+                 var adhkarId = 0
 
                  if let data = resultData as? [String: Any] {
                      if let t = data["ayah_text"] as? String, !t.isEmpty { text = t }
@@ -118,9 +119,10 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                      if let a = data["ayah_ayah_num"] as? Int { ayahNum = a }
                      if let c = data["ayah_category_name"] as? String { cat = c }
                      if let type = data["content_type"] as? String { contentType = type }
+                     if let aid = data["ayah_adhkar_id"] as? Int { adhkarId = aid }
                  }
                  
-                 AppGroupManager.writeAyahData(text: text, reference: ref, surahId: surahId, ayahNum: ayahNum, categoryName: cat, contentType: contentType)
+                 AppGroupManager.writeAyahData(text: text, reference: ref, surahId: surahId, ayahNum: ayahNum, categoryName: cat, contentType: contentType, adhkarId: adhkarId)
              }
 
              result(nil)
@@ -136,7 +138,8 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                let ayahNum = args["ayah_ayah_num"] as? Int,
                let cat = args["ayah_category_name"] as? String {
                 let contentType = args["content_type"] as? String ?? "quran"
-                AppGroupManager.writeAyahData(text: text, reference: ref, surahId: surahId, ayahNum: ayahNum, categoryName: cat, contentType: contentType)
+                let adhkarId = args["ayah_adhkar_id"] as? Int ?? 0
+                AppGroupManager.writeAyahData(text: text, reference: ref, surahId: surahId, ayahNum: ayahNum, categoryName: cat, contentType: contentType, adhkarId: adhkarId)
                 result(nil)
             } else {
                 result(FlutterError(code: "INVALID_ARGS", message: "Missing arguments", details: nil))

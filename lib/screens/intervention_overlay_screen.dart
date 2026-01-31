@@ -11,6 +11,10 @@ import '../utils/constants.dart';
 import '../utils/themes.dart';
 import '../utils/locale_helper.dart';
 
+import 'package:adhan/adhan.dart';
+import '../services/prayer_service.dart';
+import '../services/frequency_manager.dart';
+
 class InterventionOverlayScreen extends StatefulWidget {
   const InterventionOverlayScreen({super.key});
 
@@ -25,6 +29,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
 
   ContentItem? _content;
   bool _isLoading = true;
+  PrayerTimes? _prayerTimes;
 
   // Animation
   late AnimationController _animationController;
@@ -60,28 +65,49 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     _tryInitialLoad();
   }
 
-  void _tryInitialLoad() {
+  void _tryInitialLoad() async {
     try {
       // Try synchronous cache first
       final scheduledContent = StorageService.getNextScheduledContent();
       if (scheduledContent != null) {
-        _log('🚀 INSTANT: Using pre-cached content!');
-        _content = scheduledContent;
-        _isLoading = false;
-        // Track that this content was actually displayed
-        StorageService.addToRecentlyShownIds(scheduledContent.id);
-        _animationController.forward();
-        _scheduleNextContentInBackground();
+        // [NEW] Validate that this content is still valid for NOW
+        final isValid = await ContentScheduler().isContentValidForNow(
+          scheduledContent,
+        );
+
+        if (isValid) {
+          _log('🚀 INSTANT: Using pre-cached content!');
+          _content = scheduledContent;
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+            });
+            // Track that this content was actually displayed
+            StorageService.addToRecentlyShownIds(scheduledContent.id);
+            _animationController.forward();
+            _scheduleNextContentInBackground();
+          }
+        } else {
+          _log('⏳ Stale content detected, invalidating and reloading...');
+          // Invalidate cache
+          await StorageService.clearScheduledContent();
+          // Fallback to async load
+          await _initialize();
+        }
       } else {
         _log('⏳ No pre-cached content, falling back to async load');
         // DO NOT show fallback immediately if we can help it, try to load fast
-        _initialize();
+        await _initialize();
       }
     } catch (e) {
       _log('❌ Error in initState: $e');
-      _content = _createFallbackContent();
-      _isLoading = false;
-      _animationController.forward();
+      if (mounted) {
+        setState(() {
+          _content = _createFallbackContent();
+          _isLoading = false;
+        });
+        _animationController.forward();
+      }
     }
   }
 
@@ -126,6 +152,32 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
 
     final initializer = ContentInitializer();
     await initializer.loadLocalContent(); // Fast lazy checks
+
+    // [NEW] Fetch Prayer Times for UI validation
+    try {
+      _prayerTimes = await PrayerService().getTodayPrayerTimes();
+    } catch (e) {
+      _log('Error fetching prayer times: $e');
+    }
+
+    // [NEW] Enforce Frequency & Record Interruption
+    try {
+      final settings = StorageService.loadSettings();
+      final freqManager = FrequencyManager();
+      freqManager.initialize(settings.interruptionIntervalMinutes);
+
+      // Check if we should actually be interrupting
+      if (!freqManager.shouldInterrupt()) {
+        _log('⚠️ Frequency limit not met. Closing overlay.');
+        await _closeOverlay();
+        return;
+      }
+
+      // If we are here, we are showing the overlay. Record it!
+      await freqManager.recordInterruption();
+    } catch (e) {
+      _log('Error in frequency check: $e');
+    }
   }
 
   ContentItem _createFallbackContent() {
@@ -385,43 +437,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
               const SizedBox(height: 24),
 
               // Navigation Button (Go to Source)
-              if (_content != null && _content!.hasNavigationData)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: TextButton.icon(
-                    onPressed: _handleNavigateToSource,
-                    icon: const Icon(
-                      Icons.open_in_new_rounded,
-                      size: 18,
-                      color: AppConstants.primaryGreen,
-                    ),
-                    label: Text(
-                      LocaleHelper.isArabic ? 'الذهاب للمصدر' : 'Go to Source',
-                      style: TextStyle(
-                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                        fontSize: 14,
-                        color: AppConstants.primaryGreen,
-                      ),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      backgroundColor: AppConstants.primaryGreen.withValues(
-                        alpha: 0.08,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: AppConstants.primaryGreen.withValues(
-                            alpha: 0.2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              _buildNavigationButton(),
 
               const SizedBox(height: 8),
 
@@ -472,8 +488,17 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
 
     if (_content!.isQuran) {
       args['surahId'] = _content!.surahId;
-      args['ayahNum'] = _content!.ayahNum;
+      // Use endAyahNum if available (for chunk navigation), else fallback to start ayah
+      args['ayahNum'] = _content!.endAyahNum ?? _content!.ayahNum;
+      if (_content!.ayahUQnumber != null) {
+        args['ayahUQnumber'] = _content!.ayahUQnumber;
+      }
+      if (_content!.page != null) {
+        args['page'] = _content!.page;
+      }
     } else if (_content!.isSupplication) {
+      final adhkarId = int.tryParse(_content!.id.split('_').last ?? '0') ?? 0;
+      args['adhkarId'] = adhkarId;
       args['categoryName'] = _content!.categoryName;
     }
 
@@ -485,5 +510,102 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
       // Fallback to continue
       _handleContinue();
     }
+  }
+
+  Future<void> _closeOverlay() async {
+    try {
+      await platform.invokeMethod('continueToApp');
+    } catch (_) {
+      SystemNavigator.pop();
+    }
+  }
+
+  Widget _buildNavigationButton() {
+    // DEBUG PRINTS
+    if (_content != null) {
+      print(
+        'DEBUG: Type=${_content!.type}, Cat=${_content!.categoryId}, HasNav=${_content!.hasNavigationData}',
+      );
+      if (_prayerTimes != null) {
+        print(
+          'DEBUG: Fajr=${_prayerTimes!.fajr}, Dhuhr=${_prayerTimes!.dhuhr}, Now=${DateTime.now()}',
+        );
+        print(
+          'DEBUG: IsAfterFajr=${DateTime.now().isAfter(_prayerTimes!.fajr)}',
+        );
+        print(
+          'DEBUG: IsBeforeDhuhr=${DateTime.now().isBefore(_prayerTimes!.dhuhr)}',
+        );
+        print('DEBUG: IsAfterAsr=${DateTime.now().isAfter(_prayerTimes!.asr)}');
+        print(
+          'DEBUG: IsBeforeMaghrib=${DateTime.now().isBefore(_prayerTimes!.maghrib)}',
+        );
+      } else {
+        print('DEBUG: _prayerTimes is NULL');
+      }
+    }
+
+    if (_content == null || !_content!.hasNavigationData) {
+      return const SizedBox.shrink();
+    }
+
+    bool shouldShow = false;
+
+    // 1. Quran -> Always Show
+    if (_content!.isQuran) {
+      shouldShow = true;
+    }
+    // 2. Adhkar -> Strict Time Check
+    else if (_content!.isSupplication) {
+      if (_content!.categoryId == 1) {
+        // Morning Adhkar
+        if (_prayerTimes != null &&
+            DateTime.now().isAfter(_prayerTimes!.fajr) &&
+            DateTime.now().isBefore(_prayerTimes!.dhuhr)) {
+          shouldShow = true;
+        }
+      } else if (_content!.categoryId == 2) {
+        // Evening Adhkar
+        if (_prayerTimes != null &&
+            DateTime.now().isAfter(_prayerTimes!.asr) &&
+            DateTime.now().isBefore(_prayerTimes!.maghrib)) {
+          shouldShow = true;
+        }
+      }
+    }
+
+    print('DEBUG: ShouldShow=$shouldShow');
+
+    if (!shouldShow) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextButton.icon(
+        onPressed: _handleNavigateToSource,
+        icon: const Icon(
+          Icons.open_in_new_rounded,
+          size: 18,
+          color: AppConstants.primaryGreen,
+        ),
+        label: Text(
+          LocaleHelper.isArabic ? 'الذهاب للمصدر' : 'Go to Source',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 14,
+            color: AppConstants.primaryGreen,
+          ),
+        ),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          backgroundColor: AppConstants.primaryGreen.withValues(alpha: 0.08),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

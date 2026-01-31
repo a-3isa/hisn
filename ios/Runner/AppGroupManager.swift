@@ -8,7 +8,7 @@ class AppGroupManager {
     }
     
     // MARK: - Ayah Data
-    static func writeAyahData(text: String, reference: String, surahId: Int, ayahNum: Int, categoryName: String, contentType: String) {
+    static func writeAyahData(text: String, reference: String, surahId: Int, ayahNum: Int, categoryName: String, contentType: String, adhkarId: Int) {
         let defaults = getUserDefaults()
         defaults?.set(text, forKey: "ayah_text")
         defaults?.set(reference, forKey: "ayah_reference")
@@ -16,6 +16,7 @@ class AppGroupManager {
         defaults?.set(ayahNum, forKey: "ayah_ayah_num")
         defaults?.set(categoryName, forKey: "ayah_category_name")
         defaults?.set(contentType, forKey: "content_type")
+        defaults?.set(adhkarId, forKey: "ayah_adhkar_id")
     }
     
     static func readAyahData() -> [String: Any]? {
@@ -28,6 +29,7 @@ class AppGroupManager {
         data["ayah_ayah_num"] = defaults.integer(forKey: "ayah_ayah_num")
         if let cat = defaults.string(forKey: "ayah_category_name") { data["ayah_category_name"] = cat }
         if let type = defaults.string(forKey: "content_type") { data["content_type"] = type }
+        data["ayah_adhkar_id"] = defaults.integer(forKey: "ayah_adhkar_id")
         
         return data
     }

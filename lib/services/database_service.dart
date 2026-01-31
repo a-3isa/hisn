@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
@@ -255,7 +254,7 @@ class DatabaseService {
 
     // Version key for this specific database file
     // We bump this version if we update the asset and want to force a copy
-    const int currentDbVersion = 2;
+    const int currentDbVersion = 3;
     final String versionKey = 'db_version_$fileName';
     final int savedVersion = prefs.getInt(versionKey) ?? 0;
 
@@ -646,11 +645,22 @@ class DatabaseService {
     final stopwatch = Stopwatch()..start();
     final db = await quranDatabase;
     try {
-      // Table is 'ALL', columns are SURA_num, AYA_num, AYA
-      // Note: ALL is a reserved SQL keyword, so we use rawQuery with escaped name
-      final List<Map<String, dynamic>> maps = await db.rawQuery(
-        'SELECT * FROM `ALL` WHERE SURA_num = ? ORDER BY AYA_num ASC',
-        [surahId],
+      // lazily check page column if needed
+      if (_hasPageColumn == null) {
+        await _checkPageColumn();
+      }
+
+      final columns = ['id', 'SURA_num', 'AYA_num', 'AYA'];
+      if (_hasPageColumn == true) {
+        columns.add('page');
+      }
+
+      final List<Map<String, dynamic>> maps = await db.query(
+        '`ALL`',
+        columns: columns,
+        where: 'SURA_num = ?',
+        whereArgs: [surahId],
+        orderBy: 'AYA_num ASC',
       );
 
       final result = List.generate(maps.length, (i) {
@@ -663,6 +673,8 @@ class DatabaseService {
           source: 'Noble Quran',
           length: 'medium',
           tone: 'peaceful',
+          ayahUQnumber: maps[i]['id'] as int?,
+          page: maps[i]['page'] as int?,
         );
       });
 
@@ -717,7 +729,7 @@ class DatabaseService {
       // Use page column if available (fastest)
       if (_hasPageColumn == true) {
         final List<Map<String, dynamic>> maps = await db.rawQuery(
-          'SELECT * FROM `ALL` WHERE page = ? ORDER BY SURA_num, AYA_num ASC',
+          'SELECT id, * FROM `ALL` WHERE page = ? ORDER BY SURA_num, AYA_num ASC',
           [pageNumber],
         );
 
@@ -725,6 +737,7 @@ class DatabaseService {
           result = maps
               .map(
                 (map) => QuranVerse(
+                  id: map['id'] as int?,
                   surahNumber: map['SURA_num'] as int,
                   surahName: map['SURA'] as String? ?? '',
                   ayaNumber: map['AYA_num'] as int,
@@ -766,7 +779,7 @@ class DatabaseService {
     final db = await quranDatabase;
     try {
       final List<Map<String, dynamic>> maps = await db.rawQuery(
-        'SELECT * FROM `ALL` WHERE SURA_num = ? AND AYA_num = ?',
+        'SELECT id, * FROM `ALL` WHERE SURA_num = ? AND AYA_num = ?',
         [surah, ayah],
       );
 
@@ -782,6 +795,7 @@ class DatabaseService {
         }
 
         return QuranVerse(
+          id: map['id'] as int?,
           surahNumber: map['SURA_num'] as int,
           surahName: map['SURA'] as String? ?? '',
           ayaNumber: map['AYA_num'] as int,
@@ -793,6 +807,37 @@ class DatabaseService {
     } catch (e) {
       if (kDebugMode) {
         print('[DatabaseService] Error getting ayah $surah:$ayah: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Get a specific Ayah by Page and Ayah number
+  Future<QuranVerse?> getAyahByPage(int page, int ayah) async {
+    final db = await quranDatabase;
+    try {
+      final List<Map<String, dynamic>> maps = await db.rawQuery(
+        'SELECT id, * FROM `ALL` WHERE page = ? AND AYA_num = ?',
+        [page, ayah],
+      );
+
+      if (maps.isNotEmpty) {
+        final map = maps.first;
+        return QuranVerse(
+          id: map['id'] as int?,
+          surahNumber: map['SURA_num'] as int,
+          surahName: map['SURA'] as String? ?? '',
+          ayaNumber: map['AYA_num'] as int,
+          text: _cleanVerseText(map['AYA'] as String),
+          page: page,
+        );
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) {
+        print(
+          '[DatabaseService] Error getting ayah at page $page, ayah $ayah: $e',
+        );
       }
       return null;
     }
@@ -831,35 +876,7 @@ class DatabaseService {
   Future<List<Map<String, dynamic>>> getHizbQuarters() async {
     if (_quartersCache != null) return _quartersCache!;
 
-    try {
-      // Try to load from JSON asset first (user provided)
-      final jsonString = await rootBundle.loadString(
-        'assets/content/quran_240_rub.json',
-      );
-
-      final List<dynamic> jsonList = jsonDecode(jsonString);
-      final quarters = jsonList
-          .map((item) => item as Map<String, dynamic>)
-          .toList();
-
-      // Ensure 'rub' key matches logic if not present, but file has 'rub'
-      // Sort just in case
-      quarters.sort((a, b) {
-        if (a['surah'] != b['surah']) {
-          return (a['surah'] as int).compareTo(b['surah'] as int);
-        }
-        return (a['ayah'] as int).compareTo(b['ayah'] as int);
-      });
-
-      _quartersCache = quarters;
-      return quarters;
-    } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading quarters JSON: $e');
-      }
-    }
-
-    // Fallback to DB query logic (preserved)
+    // Fallback to DB query logic
     final db = await quranDatabase;
     final quarters = <Map<String, dynamic>>[];
 
@@ -940,13 +957,14 @@ class DatabaseService {
     }
 
     final sql =
-        'SELECT * FROM `ALL` WHERE ${conditions.join(' OR ')} ORDER BY SURA_num, AYA_num ASC';
+        'SELECT id, * FROM `ALL` WHERE ${conditions.join(' OR ')} ORDER BY SURA_num, AYA_num ASC';
 
     final List<Map<String, dynamic>> maps = await db.rawQuery(sql, params);
 
     return maps
         .map(
           (map) => QuranVerse(
+            id: map['id'] as int?,
             surahNumber: map['SURA_num'] as int,
             surahName: map['SURA'] as String? ?? '',
             ayaNumber: map['AYA_num'] as int,
@@ -961,18 +979,19 @@ class DatabaseService {
   Future<List<ContentItem>> getAllSupplications() async {
     final db = await hisnDatabase;
     try {
-      // Table is 'adhkar', column is 'arabic_text'
-      const tableName = 'adhkar';
-
-      final List<Map<String, dynamic>> maps = await db.query(tableName);
+      final List<Map<String, dynamic>> maps = await db.rawQuery('''
+        SELECT a.id, a.arabic_text, c.name_ar as category_name
+        FROM adhkar a
+        LEFT JOIN categories c ON a.category_id = c.id
+      ''');
 
       return List.generate(maps.length, (i) {
         final text = maps[i]['arabic_text'] ?? '';
 
         return ContentItem(
-          id: 'supplication_${maps[i]['id'] ?? i}',
+          id: 'adhkar_${maps[i]['id'] ?? i}',
           type: 'supplication',
-          category: 'أذكار',
+          category: maps[i]['category_name'] ?? 'أذكار',
           arabic: text.toString(),
           reference: 'حصن المسلم',
           source: 'Hisnul Muslim',
@@ -1243,7 +1262,7 @@ class DatabaseService {
       // Build IN clause
       final placeholders = surahIds.map((_) => '?').join(', ');
       final sql =
-          'SELECT * FROM `ALL` WHERE SURA_num IN ($placeholders) ORDER BY SURA_num, AYA_num ASC';
+          'SELECT id, * FROM `ALL` WHERE SURA_num IN ($placeholders) ORDER BY SURA_num, AYA_num ASC';
 
       final List<Map<String, dynamic>> maps = await db.rawQuery(sql, surahIds);
 
@@ -1258,6 +1277,8 @@ class DatabaseService {
           source: 'Noble Quran',
           length: 'medium',
           tone: 'peaceful',
+          ayahUQnumber: maps[i]['id'] as int?,
+          page: maps[i]['page'] as int?,
         );
       });
 

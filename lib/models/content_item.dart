@@ -60,6 +60,22 @@ class ContentItem extends HiveObject {
   @HiveField(9)
   final String tone;
 
+  /// The unique row ID of the Ayah in the database
+  @HiveField(10)
+  final int? ayahUQnumber;
+
+  /// The page number of the Ayah in the Quran
+  @HiveField(11)
+  final int? page;
+
+  /// The ID of the category (for Adhkar visibility logic)
+  @HiveField(12)
+  final int? categoryId;
+
+  /// The end ayah number if this content represents a chunk
+  @HiveField(13)
+  final int? endAyahNum;
+
   /// Creates a new ContentItem
   ContentItem({
     required this.id,
@@ -71,6 +87,10 @@ class ContentItem extends HiveObject {
     this.source,
     required this.length,
     required this.tone,
+    this.ayahUQnumber,
+    this.page,
+    this.categoryId,
+    this.endAyahNum,
   });
 
   /// Creates a ContentItem from JSON map
@@ -85,6 +105,10 @@ class ContentItem extends HiveObject {
       source: json['source'] as String?,
       length: json['length'] as String? ?? 'medium',
       tone: json['tone'] as String? ?? 'reflective',
+      ayahUQnumber: json['ayahUQnumber'] as int?,
+      page: json['page'] as int?,
+      categoryId: json['categoryId'] as int?,
+      endAyahNum: json['endAyahNum'] as int?,
     );
   }
 
@@ -100,6 +124,10 @@ class ContentItem extends HiveObject {
       'source': source,
       'length': length,
       'tone': tone,
+      'ayahUQnumber': ayahUQnumber,
+      'page': page,
+      'categoryId': categoryId,
+      'endAyahNum': endAyahNum,
     };
   }
 
@@ -114,6 +142,10 @@ class ContentItem extends HiveObject {
     String? source,
     String? length,
     String? tone,
+    int? ayahUQnumber,
+    int? page,
+    int? categoryId,
+    int? endAyahNum,
   }) {
     return ContentItem(
       id: id ?? this.id,
@@ -125,6 +157,10 @@ class ContentItem extends HiveObject {
       source: source ?? this.source,
       length: length ?? this.length,
       tone: tone ?? this.tone,
+      ayahUQnumber: ayahUQnumber ?? this.ayahUQnumber,
+      page: page ?? this.page,
+      categoryId: categoryId ?? this.categoryId,
+      endAyahNum: endAyahNum ?? this.endAyahNum,
     );
   }
 
@@ -194,8 +230,6 @@ class ContentItem extends HiveObject {
     return null;
   }
 
-  /// Parse ayah number from Quran content ID (format: quran_{surahId}_{ayahNum})
-  /// Returns null if not a valid Quran content ID
   int? get ayahNum {
     if (!isQuran) return null;
     final parts = id.split('_');
@@ -203,6 +237,14 @@ class ContentItem extends HiveObject {
       return int.tryParse(parts[2]);
     }
     return null;
+  }
+
+  /// Parse adhkar ID from Adhkar content ID
+  /// Returns 0 (default) or parsed ID if valid
+  int get adhkarId {
+    if (!isSupplication) return 0;
+    // Assuming ID is just the number for Adhkar, or try to parse it
+    return int.tryParse(id) ?? 0;
   }
 
   /// Get category name for navigation (uses category field for adhkar)
@@ -220,7 +262,7 @@ class ContentItem extends HiveObject {
 
   @override
   String toString() {
-    return 'ContentItem(id: $id, type: $type, category: $category)';
+    return 'ContentItem(id: $id, type: $type, category: $category, ayahUQnumber: $ayahUQnumber, page: $page)';
   }
 
   @override

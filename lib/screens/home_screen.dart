@@ -5,12 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
+import 'package:hisn/screens/quraan_new.dart';
+import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
+import 'package:hijri/hijri_calendar.dart'; // Changed to hijri package
 
 import '../utils/constants.dart';
 import '../utils/themes.dart';
+import 'hijri_calendar_screen.dart';
 import '../services/services.dart';
 import '../services/location_service.dart';
 import '../services/prayer_service.dart';
@@ -163,6 +167,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   PreferredSizeWidget _buildAppBar() {
     final theme = Theme.of(context);
+    // Initialize Hijri date
+    final hijriDate = HijriCalendar.now();
+    HijriCalendar.setLocal(LocaleHelper.isArabic ? 'ar' : 'en');
+
     return AppBar(
       backgroundColor: theme.appBarTheme.backgroundColor,
       elevation: 0,
@@ -185,16 +193,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // const Text(
-              //   'HISN',
-              //   style: TextStyle(
-              //     fontFamily: 'Inter',
-              //     fontSize: 20,
-              //     fontWeight: FontWeight.w700,
-              //     letterSpacing: 2,
-              //     color: AppConstants.textPrimary,
-              //   ),
-              // ),
               Text(
                 LocaleHelper.isArabic
                     ? TimingService().getGreeting()
@@ -213,19 +211,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ? TextDirection.rtl
                     : TextDirection.ltr,
               ),
-              // Text(
-              //   TimingService().getTimeLabel(),
-              //   style: const TextStyle(
-              //     fontFamily: 'Inter',
-              //     fontSize: 11,
-              //     color: AppConstants.textSecondary,
-              //   ),
-              // ),
             ],
           ),
         ],
       ),
       actions: [
+        // Hijri Date Button
+        TextButton(
+          onPressed: () => _navigateTo(const HijriCalendarScreen()),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Text(
+            hijriDate.toFormat(LocaleHelper.isArabic ? 'dd MMMM' : 'dd MMMM'),
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              color: theme.textTheme.bodySmall?.color,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
         IconButton(
           icon: const Icon(Icons.settings_outlined),
           color: theme.textTheme.bodySmall?.color,
@@ -430,8 +439,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 onTap: () => _navigateTo(const QiblaScreen()),
               ),
             ),
-            // const SizedBox(width: 12),
-            // const Spacer(), // Empty space for the 4th item slot
           ],
         ),
       ],
@@ -755,23 +762,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // 1. Try to use the loaded verse first (has accurate Page from DB)
     if (_lastReadVerse != null) {
       try {
-        final surahId = _lastReadVerse!.surahNumber;
-        final surahs = await DatabaseService().getSurahs();
-        final surah = surahs.firstWhere(
-          (s) => s.id == surahId,
-          orElse: () => surahs.first,
-        );
+        // final surahId = _lastReadVerse!.surahNumber;
+        final rowId = _lastReadVerse!.id;
+        // final surahs = await DatabaseService().getSurahs();
+        // final surah = surahs.firstWhere(
+        //   (s) => s.id == surahId,
+        //   orElse: () => surahs.first,
+        // );
 
         if (!mounted) return;
-
+        print("rowId: $rowId");
+        print("page: ${_lastReadVerse!.page}");
         await Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => SurahDetailScreen(
-              surah: surah,
-              initialPage: _lastReadVerse!.page, // Accurate from DB
-              initialAyah: _lastReadVerse!.ayaNumber,
-              highlightAyah: _lastReadVerse!.ayaNumber,
-            ),
+            builder: (_) =>
+                FullQuran(pageNumber: _lastReadVerse!.page, ayahUQNum: rowId!),
           ),
         );
         _loadData();
@@ -786,27 +791,56 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     if (lastRead != null) {
       try {
-        final surahId = lastRead['surah']!;
-        final surahs = await DatabaseService().getSurahs();
-        final surah = surahs.firstWhere(
-          (s) => s.id == surahId,
-          orElse: () => surahs.first,
+        final verse = await DatabaseService().getAyahByPage(
+          lastRead['page']!,
+          lastRead['ayah']!,
         );
 
         if (!mounted) return;
 
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => SurahDetailScreen(
-              surah: surah,
-              initialPage: lastRead['page'],
-              initialAyah: lastRead['ayah'],
-              highlightAyah: lastRead['ayah'],
+        final rowId = verse?.id;
+        final page = verse?.page ?? lastRead['page']!;
+
+        if (rowId != null) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => FullQuran(pageNumber: page, ayahUQNum: rowId),
             ),
-          ),
-        );
-        _loadData();
-        return;
+          );
+          _loadData();
+          return;
+        } else {
+          print("rowId is null");
+          // Fallback: If specific verse ID is missing, usage first verse of the page
+          final pageVerses = await DatabaseService().getVersesForPage(page);
+          if (pageVerses.isNotEmpty && pageVerses.first.id != null) {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => FullQuran(
+                  pageNumber: page,
+                  ayahUQNum: pageVerses.first.id!,
+                ),
+              ),
+            );
+            _loadData();
+            return;
+          }
+        }
+
+        // );
+
+        // await Navigator.of(context).push(
+        //   MaterialPageRoute(
+        //     builder: (_) => SurahDetailScreen(
+        //       surah: surah,
+        //       initialPage: lastRead['page'],
+        //       initialAyah: lastRead['ayah'],
+        //       highlightAyah: lastRead['ayah'],
+        //     ),
+        //   ),
+        // );
+        // _loadData();
+        // return;
       } catch (e) {
         // Fallback to list if error
       }
