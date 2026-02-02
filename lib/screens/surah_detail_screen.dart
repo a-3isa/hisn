@@ -267,7 +267,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppConstants.backgroundDark.withValues(alpha: 0.95),
-        border: Border(top: BorderSide(color: AppConstants.divider)),
+        border: const Border(top: BorderSide(color: AppConstants.divider)),
       ),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
       child: SafeArea(
@@ -318,7 +318,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
             const SizedBox(height: 4),
             Text(
               label,
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 10,
                 color: AppConstants.textSecondary,
@@ -354,15 +354,15 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppConstants.backgroundDark,
-        title: Text(
+        title: const Text(
           'Go to Page',
           style: TextStyle(color: AppConstants.textPrimary),
         ),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
-          style: TextStyle(color: AppConstants.textPrimary),
-          decoration: InputDecoration(
+          style: const TextStyle(color: AppConstants.textPrimary),
+          decoration: const InputDecoration(
             hintText: '1 - 604',
             hintStyle: TextStyle(color: AppConstants.textSecondary),
             enabledBorder: OutlineInputBorder(
@@ -376,7 +376,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () {
@@ -386,7 +386,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
                 _jumpToPage(page);
               }
             },
-            child: Text(
+            child: const Text(
               'Go',
               style: TextStyle(color: AppConstants.primaryGreen),
             ),
@@ -414,11 +414,9 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
           builder: (context, scrollController) => GestureDetector(
             onTap: () {}, // Prevent closing when tapping the content
             child: Container(
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppConstants.backgroundDark,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Column(
@@ -432,8 +430,8 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 16),
                     child: Text(
                       'Select Juz / Hezb',
                       style: TextStyle(
@@ -505,14 +503,14 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
                               child: ExpansionTile(
                                 title: Text(
                                   'Juz $juz',
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: AppConstants.textPrimary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                                 subtitle: Text(
                                   'Page $juzStartPage',
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 12,
                                     color: AppConstants.textSecondary,
                                   ),
@@ -612,7 +610,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
             dense: true,
             title: Text(
               'Quarter $quarterNum',
-              style: TextStyle(color: AppConstants.textSecondary),
+              style: const TextStyle(color: AppConstants.textSecondary),
             ),
             subtitle: details.isNotEmpty
                 ? Text(
@@ -625,7 +623,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen> {
                 : null,
             trailing: Text(
               'Page $page',
-              style: TextStyle(
+              style: const TextStyle(
                 color: AppConstants.primaryGreen,
                 fontWeight: FontWeight.bold,
               ),

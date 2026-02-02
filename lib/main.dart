@@ -8,11 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:quran_library/quran.dart';
 // Import required for dependency injection fix
-import 'package:quran_library/src/service/connectivity_service.dart';
+
 import 'package:get/get.dart'; // Explicitly import Get just in case
 
 import 'l10n/app_localizations.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -22,7 +21,6 @@ import 'utils/performance_logger.dart';
 import 'services/services.dart';
 import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
-import 'services/prayer_service.dart';
 import 'models/app_settings.dart';
 import 'models/content_item.dart';
 import 'models/adhkar_category.dart';
@@ -209,7 +207,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         if (kDebugMode) {
           print('[Main] Starting monitoring service immediately...');
         }
-        AppMonitorService().startMonitoring();
+        await AppMonitorService().startMonitoring();
       }
 
       // Initialize Database (needed for content)
@@ -327,7 +325,7 @@ class _HesnAppState extends State<HesnApp> {
     }
   }
 
-  void _handleNavigation(Map<String, dynamic> args) async {
+  Future<void> _handleNavigation(Map<String, dynamic> args) async {
     // Show debug info
     if (kDebugMode) {
       print('[Main] Handling navigation: $args');
@@ -373,16 +371,19 @@ class _HesnAppState extends State<HesnApp> {
             'Navigating to Quran: Surah $surahId, Page $targetPage, UQ $ayahUniqueId';
 
             if (ayahUniqueId != null) {
-              _navigatorKey.currentState?.push(
-                MaterialPageRoute(
-                  builder: (context) => FullQuran(
-                    pageNumber: targetPage,
-                    ayahUQNum: ayahUniqueId! + 1,
-                  ),
+              await _navigatorKey.currentState?.push(
+                PageRouteBuilder(
+                  pageBuilder: (context, animation, secondaryAnimation) =>
+                      FullQuran(
+                        pageNumber: targetPage,
+                        ayahUQNum: ayahUniqueId! + 1,
+                      ),
+                  transitionDuration: Duration.zero,
+                  reverseTransitionDuration: Duration.zero,
                 ),
               );
             } else {
-              _navigatorKey.currentState?.push(
+              await _navigatorKey.currentState?.push(
                 MaterialPageRoute(
                   builder: (context) => SurahDetailScreen(
                     surah: surahInfo,
@@ -439,7 +440,7 @@ class _HesnAppState extends State<HesnApp> {
         }
 
         if (category != null && _navigatorKey.currentState != null) {
-          _navigatorKey.currentState?.push(
+          await _navigatorKey.currentState?.push(
             MaterialPageRoute(
               builder: (context) => AdhkarDetailScreen(category: category!),
             ),
@@ -448,7 +449,7 @@ class _HesnAppState extends State<HesnApp> {
           if (kDebugMode) print('Category not found');
           if (_navigatorKey.currentContext != null) {
             ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-              SnackBar(
+              const SnackBar(
                 content: Text('Category not found'),
                 backgroundColor: Colors.red,
               ),

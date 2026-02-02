@@ -21,25 +21,25 @@ class CompassCustomPainter extends CustomPainter {
 
     // 1. OUTER SHADOW (Deeper, more realistic)
     Paint outerShadowPaint = Paint()
-      ..color = Colors.black.withOpacity(0.4)
+      ..color = Colors.black.withValues(alpha: 0.4)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 15);
 
     // 2. BEZEL (Enhanced 3D Gold Rim with better gradients)
     Paint bezelPaint = Paint()
-      ..shader = SweepGradient(
+      ..shader = const SweepGradient(
         colors: [
-          const Color(0xFFB8860B), // Bronze
-          const Color(0xFFD4AF37), // Dark Gold
-          const Color(0xFFFFD700), // Bright Gold
-          const Color(0xFFF7EF8A), // Light Gold highlight
-          const Color(0xFFFFD700), // Bright Gold
-          const Color(0xFFD4AF37), // Dark Gold
-          const Color(0xFFB8860B), // Bronze
-          const Color(0xFF8B7355), // Deep bronze shadow
-          const Color(0xFFB8860B), // Back to bronze
+          Color(0xFFB8860B), // Bronze
+          Color(0xFFD4AF37), // Dark Gold
+          Color(0xFFFFD700), // Bright Gold
+          Color(0xFFF7EF8A), // Light Gold highlight
+          Color(0xFFFFD700), // Bright Gold
+          Color(0xFFD4AF37), // Dark Gold
+          Color(0xFFB8860B), // Bronze
+          Color(0xFF8B7355), // Deep bronze shadow
+          Color(0xFFB8860B), // Back to bronze
         ],
-        stops: const [0.0, 0.15, 0.3, 0.5, 0.7, 0.85, 0.92, 0.96, 1.0],
-        transform: const GradientRotation(pi / 4), // Rotate for lighting effect
+        stops: [0.0, 0.15, 0.3, 0.5, 0.7, 0.85, 0.92, 0.96, 1.0],
+        transform: GradientRotation(pi / 4), // Rotate for lighting effect
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 130))
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14;
@@ -48,9 +48,9 @@ class CompassCustomPainter extends CustomPainter {
     Paint innerBezelHighlight = Paint()
       ..shader = SweepGradient(
         colors: [
-          Colors.white.withOpacity(0.3),
+          Colors.white.withValues(alpha: 0.3),
           Colors.transparent,
-          Colors.white.withOpacity(0.3),
+          Colors.white.withValues(alpha: 0.3),
           Colors.transparent,
         ],
         stops: const [0.0, 0.25, 0.5, 0.75],
@@ -60,14 +60,14 @@ class CompassCustomPainter extends CustomPainter {
 
     // 4. FACE (Enhanced cream with subtle texture)
     Paint facePaint = Paint()
-      ..shader = RadialGradient(
+      ..shader = const RadialGradient(
         colors: [
-          const Color(0xFFFFFEF5), // Warm white center
-          const Color(0xFFFFFDD0), // Cream
-          const Color(0xFFF5EEC8), // Slightly darker
-          const Color(0xFFE8E0C0), // Darker cream edges
+          Color(0xFFFFFEF5), // Warm white center
+          Color(0xFFFFFDD0), // Cream
+          Color(0xFFF5EEC8), // Slightly darker
+          Color(0xFFE8E0C0), // Darker cream edges
         ],
-        stops: const [0.0, 0.3, 0.7, 1.0],
+        stops: [0.0, 0.3, 0.7, 1.0],
         radius: 0.95,
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 124))
       ..style = PaintingStyle.fill;
@@ -75,7 +75,7 @@ class CompassCustomPainter extends CustomPainter {
     // 5. INNER SHADOW (Concave effect on face)
     Paint innerShadowPaint = Paint()
       ..shader = RadialGradient(
-        colors: [Colors.transparent, Colors.black.withOpacity(0.08)],
+        colors: [Colors.transparent, Colors.black.withValues(alpha: 0.08)],
         stops: const [0.85, 1.0],
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 118))
       ..style = PaintingStyle.fill;
@@ -112,7 +112,7 @@ class CompassCustomPainter extends CustomPainter {
       Offset.zero,
       118,
       Paint()
-        ..color = Colors.black.withOpacity(0.15)
+        ..color = Colors.black.withValues(alpha: 0.15)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
@@ -122,7 +122,7 @@ class CompassCustomPainter extends CustomPainter {
     //   Offset.zero,
     //   116.5,
     //   Paint()
-    //     ..color = Colors.white.withOpacity(0.3)
+    //     ..color = Colors.white.withValues(alpha: 0.3)
     //     ..style = PaintingStyle.stroke
     //     ..strokeWidth = 0.8,
     // );
@@ -149,7 +149,7 @@ class CompassCustomPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(105 * cos(rad), 105 * sin(rad)),
           0.8,
-          Paint()..color = Colors.black.withOpacity(0.1),
+          Paint()..color = Colors.black.withValues(alpha: 0.1),
         );
       }
     }
@@ -179,7 +179,7 @@ class CompassCustomPainter extends CustomPainter {
 
     // Drop shadow for rose
     Paint roseShadow = Paint()
-      ..color = Colors.black.withOpacity(0.25)
+      ..color = Colors.black.withValues(alpha: 0.25)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
 
     // Main Points (N, E, S, W) - Enhanced
@@ -219,7 +219,7 @@ class CompassCustomPainter extends CustomPainter {
         Offset.zero,
         Offset(0, -mainLen),
         Paint()
-          ..color = Colors.white.withOpacity(0.4)
+          ..color = Colors.white.withValues(alpha: 0.4)
           ..strokeWidth = 1.5
           ..strokeCap = StrokeCap.round,
       );
@@ -264,7 +264,7 @@ class CompassCustomPainter extends CustomPainter {
         Offset.zero,
         Offset(0, -subLen),
         Paint()
-          ..color = Colors.white.withOpacity(0.3)
+          ..color = Colors.white.withValues(alpha: 0.3)
           ..strokeWidth = 1
           ..strokeCap = StrokeCap.round,
       );
@@ -308,7 +308,7 @@ class CompassCustomPainter extends CustomPainter {
       //       (outerRadius - 0.5) * sin(rad),
       //     ),
       //     Paint()
-      //       ..color = Colors.black.withOpacity(0.2)
+      //       ..color = Colors.black.withValues(alpha: 0.2)
       //       ..strokeWidth = strokeW
       //       ..strokeCap = StrokeCap.round,
       //   );
@@ -337,7 +337,7 @@ class CompassCustomPainter extends CustomPainter {
           fontFamily: 'Times New Roman',
           // shadows: [
           //   Shadow(
-          //     color: Colors.black.withOpacity(0.3),
+          //     color: Colors.black.withValues(alpha: 0.3),
           //     offset: const Offset(0.5, 0.5),
           //     blurRadius: 2,
           //   ),
@@ -372,7 +372,7 @@ class CompassCustomPainter extends CustomPainter {
           canvas.drawCircle(
             markerPos + const Offset(0.5, 0.5),
             4.5,
-            Paint()..color = Colors.black.withOpacity(0.3),
+            Paint()..color = Colors.black.withValues(alpha: 0.3),
           );
 
           // Main marker
@@ -380,8 +380,8 @@ class CompassCustomPainter extends CustomPainter {
             markerPos,
             4.5,
             Paint()
-              ..shader = RadialGradient(
-                colors: [const Color(0xFFD32F2F), const Color(0xFFB71C1C)],
+              ..shader = const RadialGradient(
+                colors: [Color(0xFFD32F2F), Color(0xFFB71C1C)],
               ).createShader(Rect.fromCircle(center: markerPos, radius: 4.5)),
           );
 
@@ -389,7 +389,7 @@ class CompassCustomPainter extends CustomPainter {
           canvas.drawCircle(
             markerPos - const Offset(1, 1),
             1.5,
-            Paint()..color = Colors.white.withOpacity(0.5),
+            Paint()..color = Colors.white.withValues(alpha: 0.5),
           );
         }
       }
@@ -401,7 +401,7 @@ class CompassCustomPainter extends CustomPainter {
     // canvas.drawCircle(
     //   const Offset(0.5, 0.5),
     //   9,
-    //   Paint()..color = Colors.black.withOpacity(0.4),
+    //   Paint()..color = Colors.black.withValues(alpha: 0.4),
     // );
 
     // Outer ring (metal rim)
@@ -427,7 +427,7 @@ class CompassCustomPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            Colors.white.withOpacity(0.9),
+            Colors.white.withValues(alpha: 0.9),
             const Color(0xFFE0E0E0),
             const Color(0xFFBDBDBD),
           ],
@@ -439,7 +439,7 @@ class CompassCustomPainter extends CustomPainter {
     canvas.drawCircle(
       const Offset(-2, -2),
       3,
-      Paint()..color = Colors.white.withOpacity(0.6),
+      Paint()..color = Colors.white.withValues(alpha: 0.6),
     );
 
     // Border

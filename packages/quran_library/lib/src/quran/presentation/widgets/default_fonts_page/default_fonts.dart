@@ -23,6 +23,8 @@ class DefaultFontsBuild extends StatelessWidget {
     this.secondMenuChildOnTap,
     this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final quranCtrl = QuranCtrl.instance;
@@ -48,6 +50,8 @@ class DefaultFontsBuild extends StatelessWidget {
   final void Function(AyahModel ayah)? secondMenuChildOnTap;
   final Color? ayahIconColor;
   final bool showAyahBookmarkedIcon;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +122,7 @@ class DefaultFontsBuild extends StatelessWidget {
                               secondMenuChild: secondMenuChild,
                               secondMenuChildOnTap: secondMenuChildOnTap,
                               externalTafsirStyle: themedTafsirStyle,
+                              ayahMenuStyle: ayahMenuStyle,
                             );
                           }
                         }

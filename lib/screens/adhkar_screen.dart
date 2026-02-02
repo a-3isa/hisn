@@ -423,41 +423,41 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 20),
-            TextField(
-              autofocus: true,
-              style: const TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 18,
-                color: AppConstants.textPrimary,
-              ),
-              textDirection: LocaleHelper.isArabic
-                  ? TextDirection.rtl
-                  : TextDirection.ltr,
-              decoration: InputDecoration(
-                hintText: LocaleHelper.isArabic
-                    ? 'ابحث في الأذكار...'
-                    : 'Search Adhkar...',
-                hintStyle: TextStyle(
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                  color: AppConstants.textSecondary.withValues(alpha: 0.5),
-                ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: AppConstants.textSecondary,
-                ),
-                filled: true,
-                fillColor: AppConstants.backgroundDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              onSubmitted: (query) {
-                Navigator.pop(context);
-                // TODO: Implement search results screen
-              },
-            ),
+            // const SizedBox(height: 20),
+            // TextField(
+            //   autofocus: true,
+            //   style: const TextStyle(
+            //     fontFamily: 'Amiri',
+            //     fontSize: 18,
+            //     color: AppConstants.textPrimary,
+            //   ),
+            //   textDirection: LocaleHelper.isArabic
+            //       ? TextDirection.rtl
+            //       : TextDirection.ltr,
+            //   decoration: InputDecoration(
+            //     hintText: LocaleHelper.isArabic
+            //         ? 'ابحث في الأذكار...'
+            //         : 'Search Adhkar...',
+            //     hintStyle: TextStyle(
+            //       fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            //       color: AppConstants.textSecondary.withValues(alpha: 0.5),
+            //     ),
+            //     prefixIcon: const Icon(
+            //       Icons.search_rounded,
+            //       color: AppConstants.textSecondary,
+            //     ),
+            //     filled: true,
+            //     fillColor: AppConstants.backgroundDark,
+            //     border: OutlineInputBorder(
+            //       borderRadius: BorderRadius.circular(12),
+            //       borderSide: BorderSide.none,
+            //     ),
+            //   ),
+            //   onSubmitted: (query) {
+            //     Navigator.pop(context);
+            //     // TODO: Implement search results screen
+            //   },
+            // ),
             const SizedBox(height: 20),
           ],
         ),

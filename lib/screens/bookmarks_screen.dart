@@ -288,9 +288,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'Tafseer',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 14,
                               color: AppConstants.textSecondary,
@@ -334,7 +334,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     }
 
                     if (snapshot.hasError) {
-                      return Center(
+                      return const Center(
                         child: Text(
                           'Error loading Tafseer',
                           style: TextStyle(color: AppConstants.error),
@@ -344,7 +344,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
                     final tafseer = snapshot.data;
                     if (tafseer == null) {
-                      return Center(
+                      return const Center(
                         child: Text(
                           'Tafseer not available',
                           style: TextStyle(color: AppConstants.textSecondary),
@@ -376,7 +376,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         ),
                         const SizedBox(height: 24),
                         // Tafseer Text
-                        Text(
+                        const Text(
                           'التفسير الميسر',
                           textAlign: TextAlign.right,
                           style: TextStyle(

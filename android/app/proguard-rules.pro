@@ -34,3 +34,6 @@
 
 # Google Play Services (Location)
 -keep class com.google.android.gms.** { *; }
+
+# Google Play Core (Fixes R8 "Missing classes" error)
+-dontwarn com.google.android.play.core.**

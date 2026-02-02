@@ -25,6 +25,8 @@ class DefaultFirstTwoSurahs extends StatelessWidget {
     required this.context,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final int? surahNumber;
@@ -50,6 +52,8 @@ class DefaultFirstTwoSurahs extends StatelessWidget {
   final BuildContext context;
   final Color ayahIconColor;
   final bool showAyahBookmarkedIcon;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +129,8 @@ class DefaultFirstTwoSurahs extends StatelessWidget {
                           secondMenuChildOnTap: secondMenuChildOnTap,
                           ayahIconColor: ayahIconColor,
                           showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                          topBottomQuranStyle: topBottomQuranStyle,
+                          ayahMenuStyle: ayahMenuStyle,
                         ),
                       ),
                     ],

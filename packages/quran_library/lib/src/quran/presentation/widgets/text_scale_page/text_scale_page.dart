@@ -27,6 +27,8 @@ class _QuranTextScale extends StatelessWidget {
     this.anotherMenuChildOnTap,
     this.secondMenuChild,
     this.secondMenuChildOnTap,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final quranCtrl = QuranCtrl.instance;
@@ -56,6 +58,8 @@ class _QuranTextScale extends StatelessWidget {
   final void Function(AyahModel ayah)? anotherMenuChildOnTap;
   final Widget? secondMenuChild;
   final void Function(AyahModel ayah)? secondMenuChildOnTap;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {

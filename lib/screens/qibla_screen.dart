@@ -2,7 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:adhan_dart/adhan_dart.dart';
+import 'package:adhan/adhan.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -66,7 +66,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    AppConstants.backgroundDark.withOpacity(0.7),
+                    AppConstants.backgroundDark.withValues(alpha: 0.7),
                     Colors.transparent,
                   ],
                 ),
@@ -84,7 +84,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                 end: Alignment.bottomCenter,
                 colors: [
                   AppConstants.backgroundDark,
-                  AppConstants.primaryGreen.withOpacity(0.2),
+                  AppConstants.primaryGreen.withValues(alpha: 0.2),
                   AppConstants.backgroundDark,
                 ],
                 stops: const [0.0, 0.5, 1.0],
@@ -111,15 +111,19 @@ class _QiblaScreenState extends State<QiblaScreen> {
                           margin: const EdgeInsets.symmetric(horizontal: 32),
                           padding: const EdgeInsets.all(32),
                           decoration: BoxDecoration(
-                            color: AppConstants.backgroundDark.withOpacity(0.8),
+                            color: AppConstants.backgroundDark.withValues(
+                              alpha: 0.8,
+                            ),
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
-                              color: AppConstants.error.withOpacity(0.3),
+                              color: AppConstants.error.withValues(alpha: 0.3),
                               width: 1,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: AppConstants.error.withOpacity(0.1),
+                                color: AppConstants.error.withValues(
+                                  alpha: 0.1,
+                                ),
                                 blurRadius: 20,
                                 spreadRadius: 5,
                               ),
@@ -131,7 +135,9 @@ class _QiblaScreenState extends State<QiblaScreen> {
                               Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: AppConstants.error.withOpacity(0.1),
+                                  color: AppConstants.error.withValues(
+                                    alpha: 0.1,
+                                  ),
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
@@ -202,7 +208,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                   ),
                                   elevation: 8,
                                   shadowColor: AppConstants.secondaryGold
-                                      .withOpacity(0.4),
+                                      .withValues(alpha: 0.4),
                                 ),
                               ),
                             ],
@@ -234,7 +240,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: AppConstants.secondaryGold
-                                            .withOpacity(1 - value),
+                                            .withValues(alpha: 1 - value),
                                         width: 2,
                                       ),
                                     ),
@@ -285,7 +291,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                     positionResult.latitude,
                     positionResult.longitude,
                   );
-                  double qiblaDirection = Qibla.qibla(coordinates);
+                  double qiblaDirection = Qibla(coordinates).direction;
 
                   return StreamBuilder(
                     stream: FlutterCompass.events,
@@ -296,12 +302,14 @@ class _QiblaScreenState extends State<QiblaScreen> {
                             margin: const EdgeInsets.all(32),
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                              color: AppConstants.backgroundDark.withOpacity(
-                                0.8,
+                              color: AppConstants.backgroundDark.withValues(
+                                alpha: 0.8,
                               ),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: AppConstants.error.withOpacity(0.3),
+                                color: AppConstants.error.withValues(
+                                  alpha: 0.3,
+                                ),
                               ),
                             ),
                             child: Column(
@@ -340,12 +348,12 @@ class _QiblaScreenState extends State<QiblaScreen> {
                             margin: const EdgeInsets.all(32),
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                              color: AppConstants.backgroundDark.withOpacity(
-                                0.8,
+                              color: AppConstants.backgroundDark.withValues(
+                                alpha: 0.8,
                               ),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: Colors.orange.withOpacity(0.3),
+                                color: Colors.orange.withValues(alpha: 0.3),
                               ),
                             ),
                             child: Column(
@@ -410,7 +418,9 @@ class _QiblaScreenState extends State<QiblaScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: isAligned
-                                    ? AppConstants.primaryGreen.withOpacity(0.2)
+                                    ? AppConstants.primaryGreen.withValues(
+                                        alpha: 0.2,
+                                      )
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
@@ -436,7 +446,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                           ? [
                                               BoxShadow(
                                                 color: AppConstants.primaryGreen
-                                                    .withOpacity(0.6),
+                                                    .withValues(alpha: 0.6),
                                                 blurRadius: 8,
                                                 spreadRadius: 2,
                                               ),
@@ -490,21 +500,21 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                         ? [
                                             BoxShadow(
                                               color: AppConstants.primaryGreen
-                                                  .withOpacity(0.3),
+                                                  .withValues(alpha: 0.3),
                                               blurRadius: 40,
                                               spreadRadius: 10,
                                             ),
                                             BoxShadow(
                                               color: AppConstants.secondaryGold
-                                                  .withOpacity(0.2),
+                                                  .withValues(alpha: 0.2),
                                               blurRadius: 60,
                                               spreadRadius: 20,
                                             ),
                                           ]
                                         : [
                                             BoxShadow(
-                                              color: Colors.black.withOpacity(
-                                                0.3,
+                                              color: Colors.black.withValues(
+                                                alpha: 0.3,
                                               ),
                                               blurRadius: 20,
                                               spreadRadius: 5,
@@ -531,8 +541,9 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                                 border: Border.all(
                                                   color: AppConstants
                                                       .primaryGreen
-                                                      .withOpacity(
-                                                        0.5 - (value * 0.5),
+                                                      .withValues(
+                                                        alpha:
+                                                            0.5 - (value * 0.5),
                                                       ),
                                                   width: 2,
                                                 ),
@@ -540,8 +551,9 @@ class _QiblaScreenState extends State<QiblaScreen> {
                                             );
                                           },
                                           onEnd: () {
-                                            if (mounted && isAligned)
+                                            if (mounted && isAligned) {
                                               setState(() {});
+                                            }
                                           },
                                         ),
 
@@ -625,12 +637,15 @@ class _QiblaScreenState extends State<QiblaScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 24),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppConstants.backgroundDark.withOpacity(0.6),
+        color: AppConstants.backgroundDark.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.1),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 20,
             offset: const Offset(0, 4),
           ),
@@ -646,7 +661,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
             color: AppConstants.secondaryGold,
           ),
           const SizedBox(height: 16),
-          Divider(color: Colors.white.withOpacity(0.1), height: 1),
+          Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
           const SizedBox(height: 16),
           // Current Heading
           _buildInfoRow(
@@ -656,7 +671,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
             color: Colors.white70,
           ),
           const SizedBox(height: 16),
-          Divider(color: Colors.white.withOpacity(0.1), height: 1),
+          Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
           const SizedBox(height: 16),
           // Difference
           _buildInfoRow(
@@ -681,7 +696,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: color, size: 20),
@@ -746,7 +761,7 @@ class _CalibrationOverlayState extends State<_CalibrationOverlay>
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
-            color: Colors.black.withOpacity(0.6),
+            color: Colors.black.withValues(alpha: 0.6),
             child: FadeTransition(
               opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
                 CurvedAnimation(
@@ -759,15 +774,15 @@ class _CalibrationOverlayState extends State<_CalibrationOverlay>
                   margin: const EdgeInsets.symmetric(horizontal: 32),
                   padding: const EdgeInsets.all(32),
                   decoration: BoxDecoration(
-                    color: AppConstants.backgroundDark.withOpacity(0.9),
+                    color: AppConstants.backgroundDark.withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(32),
                     border: Border.all(
-                      color: AppConstants.secondaryGold.withOpacity(0.2),
+                      color: AppConstants.secondaryGold.withValues(alpha: 0.2),
                       width: 1,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.5),
+                        color: Colors.black.withValues(alpha: 0.5),
                         blurRadius: 30,
                         spreadRadius: 10,
                       ),
@@ -780,10 +795,12 @@ class _CalibrationOverlayState extends State<_CalibrationOverlay>
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: AppConstants.secondaryGold.withOpacity(0.1),
+                          color: AppConstants.secondaryGold.withValues(
+                            alpha: 0.1,
+                          ),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.screen_rotation_rounded,
                           color: AppConstants.secondaryGold,
                           size: 48,
@@ -920,7 +937,7 @@ class _PhoneMotionPainter extends CustomPainter {
 
     // Draw faint track
     final trackPaint = Paint()
-      ..color = Colors.white.withOpacity(0.1)
+      ..color = Colors.white.withValues(alpha: 0.1)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
@@ -963,7 +980,7 @@ class _PhoneMotionPainter extends CustomPainter {
 
     // Screen
     final screenPaint = Paint()
-      ..color = AppConstants.backgroundDark.withOpacity(0.8)
+      ..color = AppConstants.backgroundDark.withValues(alpha: 0.8)
       ..style = PaintingStyle.fill;
     final screenRect = Rect.fromCenter(
       center: Offset.zero,
@@ -1014,12 +1031,12 @@ Widget _buildKaabaWidget() {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.6),
+                        color: Colors.black.withValues(alpha: 0.6),
                         blurRadius: 12,
                         offset: const Offset(0, 6),
                       ),
                       BoxShadow(
-                        color: const Color(0xFFD4AF37).withOpacity(0.15),
+                        color: const Color(0xFFD4AF37).withValues(alpha: 0.15),
                         blurRadius: 20,
                         spreadRadius: 1,
                       ),
@@ -1035,9 +1052,9 @@ Widget _buildKaabaWidget() {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                Colors.white.withOpacity(0.04),
+                                Colors.white.withValues(alpha: 0.04),
                                 Colors.transparent,
-                                Colors.black.withOpacity(0.15),
+                                Colors.black.withValues(alpha: 0.15),
                               ],
                             ),
                           ),
@@ -1061,7 +1078,9 @@ Widget _buildKaabaWidget() {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0xFFD4AF37).withOpacity(0.35),
+                                color: const Color(
+                                  0xFFD4AF37,
+                                ).withValues(alpha: 0.35),
                                 blurRadius: 6,
                               ),
                             ],
@@ -1081,7 +1100,7 @@ Widget _buildKaabaWidget() {
                             (_) => Container(
                               width: 1,
                               height: 6,
-                              color: Colors.black.withOpacity(0.35),
+                              color: Colors.black.withValues(alpha: 0.35),
                             ),
                           ),
                         ),
@@ -1102,12 +1121,14 @@ Widget _buildKaabaWidget() {
                               colors: [Color(0xFFFFD700), Color(0xFFB8860B)],
                             ),
                             border: Border.all(
-                              color: Color(0xFFFFE27A),
+                              color: const Color(0xFFFFE27A),
                               width: 0.8,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0xFFD4AF37).withOpacity(0.45),
+                                color: const Color(
+                                  0xFFD4AF37,
+                                ).withValues(alpha: 0.45),
                                 blurRadius: 4,
                               ),
                             ],
@@ -1118,7 +1139,7 @@ Widget _buildKaabaWidget() {
                               height: 3.2,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.black.withOpacity(0.4),
+                                color: Colors.black.withValues(alpha: 0.4),
                               ),
                             ),
                           ),
@@ -1138,7 +1159,7 @@ Widget _buildKaabaWidget() {
                             ),
                             gradient: LinearGradient(
                               colors: [
-                                Colors.white.withOpacity(0.12),
+                                Colors.white.withValues(alpha: 0.12),
                                 Colors.transparent,
                               ],
                             ),
@@ -1162,7 +1183,7 @@ Widget _buildKaabaWidget() {
                     //     child: Container(
                     //       width: 14,
                     //       height: 9,
-                    //       color: Colors.black.withOpacity(0.35),
+                    //       color: Colors.black.withValues(alpha: 0.35),
                     //     ),
                     //   ),
                     // ),

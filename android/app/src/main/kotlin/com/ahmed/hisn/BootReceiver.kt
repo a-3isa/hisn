@@ -15,14 +15,16 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == "android.intent.action.QUICKBOOT_POWERON") {
-            Log.d(TAG, "Device booted, starting services...")
+            Log.d(TAG, "Device booted, scheduling BootWorker...")
             
-            // Start the foreground monitoring service
-            val hesnIntent = Intent(context, HesnMonitorService::class.java)
-            context.startForegroundService(hesnIntent)
+            // Safe boot: Use WorkManager to schedule initialization
+            // This avoids "Background start not allowed" exceptions on Android 12+ and 15+
+            val workRequest = androidx.work.OneTimeWorkRequest.Builder(BootWorker::class.java).build()
+            androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
             
-            // Start the prayer scheduler service
-            PrayerSchedulerService.start(context)
+            // Note: HesnMonitorService (foreground service) is NOT started here immediately.
+            // It requires a visible UI or user interaction to start on Android 15+.
+            // It will be started when the user next opens the app.
         }
     }
 }

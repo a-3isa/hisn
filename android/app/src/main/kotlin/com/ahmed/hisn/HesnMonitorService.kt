@@ -22,7 +22,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private val TAG = "HesnMonitorService"
     private val CHANNEL_ID = "hesn_monitor_channel"
     private val NOTIFICATION_ID = 1001
-    private val POLL_INTERVAL_MS = 3000L
+    private val POLL_INTERVAL_MS = 1000L
     
     private var isRunning = false
     private val handler = Handler(Looper.getMainLooper())
@@ -38,6 +38,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 Log.d(TAG, "Received overlay dismissed broadcast - resetting overlayShowing")
                 overlayShowing = false
                 // Don't reset lastBlockedPackage here, let the throttle logic handle re-display
+            } else if (intent?.action == HesnAccessibilityService.ACTION_SUPPRESS_OVERLAY) {
+                if (overlayShowing) {
+                    Log.d(TAG, "Received immediate suppression broadcast - dismissing")
+                    dismissOverlay()
+                }
             }
         }
     }
@@ -59,8 +64,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         loadBlockedApps()
         
-        // Register broadcast receiver for overlay dismissal notifications
-        val filter = android.content.IntentFilter(OverlayService.ACTION_OVERLAY_DISMISSED)
+        // Register broadcast receiver for overlay dismissal and suppression notifications
+        val filter = android.content.IntentFilter().apply {
+            addAction(OverlayService.ACTION_OVERLAY_DISMISSED)
+            addAction(HesnAccessibilityService.ACTION_SUPPRESS_OVERLAY)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(overlayDismissReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -138,7 +146,29 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 // Log.d(TAG, "Monitoring loop tick...") // Commented out to avoid spam, uncomment if needed
 
                 
+                // --- PRIORITY 1: SystemUI / Notification Shade Suppression ---
+                if (HesnAccessibilityService.shouldSuppressOverlay(this@HesnMonitorService)) {
+                    if (overlayShowing) {
+                        Log.d(TAG, "Suppression active - dismissing overlay immediately")
+                        dismissOverlay()
+                    }
+                    handler.postDelayed(this, POLL_INTERVAL_MS)
+                    return
+                }
+
                 val foregroundApp = getForegroundApp()
+                
+                // Redundant but safe check for SystemUI via UsageStats or Process priority
+                if (foregroundApp == "com.android.systemui" || isSystemUIPriority()) {
+                    if (overlayShowing) {
+                        Log.d(TAG, "SystemUI detected in foreground - dismissing overlay")
+                        dismissOverlay()
+                    }
+                    handler.postDelayed(this, POLL_INTERVAL_MS)
+                    return
+                }
+                
+                // --- PRIORITY 2: Blocked App Detection ---
                 
                 // Case 1: User opened a blocked app
                 if (foregroundApp != null && blockedPackages.contains(foregroundApp)) {
@@ -174,39 +204,37 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         try {
             val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val endTime = System.currentTimeMillis()
-            val startTime = endTime - 10000L
+            val startTime = endTime - 10000L // 10s window
             
-            // Try queryEvents first (more accurate)
             val usageEvents = usageStatsManager.queryEvents(startTime, endTime)
             val event = android.app.usage.UsageEvents.Event()
             
             var lastResumedPackage: String? = null
-            var lastResumedTime: Long = 0
+            var lastEventTime: Long = 0
+            var lastEventType: Int = -1
             
+            // We want the ABSOLUTE last event to know if we are still "IN" the app
             while (usageEvents.hasNextEvent()) {
                 usageEvents.getNextEvent(event)
-                if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
-                    event.eventType == 1) {
-                    if (event.timeStamp > lastResumedTime) {
+                if (event.timeStamp > lastEventTime) {
+                    lastEventTime = event.timeStamp
+                    lastEventType = event.eventType
+                    
+                    if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
+                        event.eventType == 1) { // 1 is MOVE_TO_FOREGROUND
                         lastResumedPackage = event.packageName
-                        lastResumedTime = event.timeStamp
                     }
                 }
             }
             
-            // Fallback to queryUsageStats
-            if (lastResumedPackage == null) {
-                val usageStatsList = usageStatsManager.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY, 
-                    startTime, 
-                    endTime
-                )
-                
-                if (usageStatsList.isNotEmpty()) {
-                    val mostRecent = usageStatsList.maxByOrNull { it.lastTimeUsed }
-                    if (mostRecent != null && mostRecent.lastTimeUsed > endTime - 5000) {
-                        lastResumedPackage = mostRecent.packageName
-                    }
+            // If the very last event was a "PAUSE" or "MOVE_TO_BACKGROUND", 
+            // and it happened recently, we consider ourselves NOT in the app anymore.
+            // This helps distinguish between "I pulled the shade" (PAUSE) and "I am in the app".
+            if (lastEventType == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED || 
+                lastEventType == 2) { // 2 is MOVE_TO_BACKGROUND
+                if (endTime - lastEventTime < 2000) { // If it paused in the last 2 seconds
+                     Log.v(TAG, "Detected recent PAUSE/BACKGROUND event for $lastResumedPackage - suppressing show")
+                     return null 
                 }
             }
             
@@ -215,6 +243,27 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.e(TAG, "Error getting foreground app", e)
             return null
         }
+    }
+
+    /**
+     * Fallback to check if SystemUI has high priority (indicates interaction with shade/lockscreen)
+     */
+    private fun isSystemUIPriority(): Boolean {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val processes = am.runningAppProcesses
+            if (processes != null) {
+                for (process in processes) {
+                    if (process.processName == "com.android.systemui") {
+                        // IMPORTANCE_FOREGROUND is 100, IMPORTANCE_VISIBLE is 200
+                        return process.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // Log.e(TAG, "Error checking process priority", e)
+        }
+        return false
     }
     
     private fun shouldShowOverlay(): Boolean {
@@ -247,9 +296,16 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         Log.d(TAG, "Checking throttle: LastShown=$lastShownTime, Current=$currentTime, Diff=$timeSinceLastShown, IntervalMin=$intervalMinutes")
 
-        // If interval is 0, it means "Always"
+        // Enforce a minimum 20-second interval regardless of settings
+        val minIntervalMs = 20 * 1000L
+        if (timeSinceLastShown < minIntervalMs) {
+            Log.d(TAG, "Overlay suppressed by minimum 20s interval. Remaining: ${(minIntervalMs - timeSinceLastShown) / 1000}s")
+            return false
+        }
+
+        // If interval is 0, it means "Every time"
         if (intervalMinutes == 0) {
-            Log.d(TAG, "Interval is 0 (Always show), allowing overlay.")
+            Log.d(TAG, "Interval is 0 (Every time), 20s min passed, allowing overlay.")
             return true
         }
         
@@ -271,12 +327,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             return
         }
         
-        // Check if we should throttle the overlay display
-        if (!shouldShowOverlay()) {
-            Log.d(TAG, "Overlay throttled by time interval")
+        // Check accessibility suppression
+        if (HesnAccessibilityService.shouldSuppressOverlay(this)) {
+            Log.d(TAG, "Overlay suppressed by Accessibility state")
             return
         }
-        
+
         Log.d(TAG, "Showing overlay now! (Permission OK, Throttle OK)")
         
         try {

@@ -251,6 +251,13 @@ class OverlayService : Service() {
     private fun showOverlay() {
         if (overlayView != null) return
         
+        // Immediate check for suppression before animating
+        if (HesnAccessibilityService.shouldSuppressOverlay(this)) {
+            Log.d(TAG, "Overlay suppressed by Accessibility state at startCommand")
+            stopSelf()
+            return
+        }
+        
         // Container with back button handling and Global Swipe Gesture
         val container = object : android.widget.FrameLayout(applicationContext) {
             private var startX = 0f
@@ -384,11 +391,21 @@ class OverlayService : Service() {
             }
         }.start()
         
-        // Return immediately as the rest is handled async
         return
     }
         
-
+    /**
+     * Helper to convert digits to Arabic numerals
+     */
+    private fun toArabicDigits(num: Int): String {
+         return num.toString().map { 
+             when(it) {
+                 '0' -> '٠'; '1' -> '١'; '2' -> '٢'; '3' -> '٣'; '4' -> '٤';
+                 '5' -> '٥'; '6' -> '٦'; '7' -> '٧'; '8' -> '٨'; '9' -> '٩';
+                 else -> it
+             }
+         }.joinToString("")
+    }
     
     /**
      * Data class to hold content with metadata for navigation
@@ -541,69 +558,100 @@ class OverlayService : Service() {
                         var lastAya = 0
                         var hasContent = false
                         
-                        while (contentCursor.moveToNext()) {
-                            if (!hasContent) {
-                                firstSura = contentCursor.getInt(0)
-                                firstAya = contentCursor.getInt(1)
-                            }
-                            lastSura = contentCursor.getInt(0)
-                            lastAya = contentCursor.getInt(1)
-                            
-                            val text = contentCursor.getString(2)
-                            if (hasContent) sb.append(" \u06DD ") // Ayah separator (simple formatting)
-                            sb.append(text)
-                            hasContent = true
-                        }
-                        contentCursor.close()
-                        
-                        // Handle wrap-around or empty result (end of Quran)
-                        if (!hasContent && targetChunk > 1) {
-                            // Wrap to chunk 1
-                            val retryCursor = db.rawQuery(
-                                "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = '1' ORDER BY SURA_num ASC, AYA_num ASC",
-                                null
-                            )
-                             while (retryCursor.moveToNext()) {
-                                if (!hasContent) {
-                                    firstSura = retryCursor.getInt(0)
-                                    firstAya = retryCursor.getInt(1)
-                                }
-                                lastSura = retryCursor.getInt(0)
-                                lastAya = retryCursor.getInt(1)
-                                val text = retryCursor.getString(2)
-                                if (hasContent) sb.append(" \u06DD ") 
-                                sb.append(text)
-                                hasContent = true
-                            }
-                            retryCursor.close()
-                        }
-                        
-                        db.close()
-                        
-                        if (hasContent) {
-                             // 5. Update Index to point to the LAST ayah of the displayed chunk
-                             // We need to find the absolute index (OFFSET) of (lastSura, lastAya)
-                             // Re-open DB slightly inefficient but safe
-                             val checkDb = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                             val countQuery = "SELECT COUNT(*) FROM $tableName WHERE (SURA_num < ?) OR (SURA_num = ? AND AYA_num <= ?)"
-                             val idxCursor = checkDb.rawQuery(countQuery, arrayOf(lastSura.toString(), lastSura.toString(), lastAya.toString()))
-                             var newIndex = quranIndex // Fallback
-                             if (idxCursor.moveToFirst()) {
-                                 newIndex = (idxCursor.getLong(0) - 1).toInt()
+                             val isArabicList = prefs.getString("app_language", "ar") == "ar"
+                             
+                             while (contentCursor.moveToNext()) {
+                                 /* Not needed with new formatting logic
+                                 if (!hasContent) {
+                                     firstSura = contentCursor.getInt(0)
+                                     firstAya = contentCursor.getInt(1)
+                                 }
+                                 */
+                                 // We always track first/last for metadata
+                                 if (!hasContent) {
+                                     firstSura = contentCursor.getInt(0)
+                                     firstAya = contentCursor.getInt(1)
+                                 }
+                                 lastSura = contentCursor.getInt(0)
+                                 lastAya = contentCursor.getInt(1)
+                                 
+                                 val textRaw = contentCursor.getString(2)
+                                 // Strip existing numbers like "(1)" or "( ١ )" if present at the end
+                                 val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
+                                 
+                                 val ayahNum = contentCursor.getInt(1)
+                                 val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
+                                 
+                                 // Append text and then number in ornate parentheses
+                                 // \uFD3F = Ornate Right Parenthesis (looks like Left in RTL context: ﴿ )
+                                 // \uFD3E = Ornate Left Parenthesis (looks like Right in RTL context: ﴾ )
+                                 // Standard Quran usage: ﴿ NUMBER ﴾
+                                 sb.append(text).append(" \uFD3F$numStr\uFD3E ")
+                                 
+                                 hasContent = true
                              }
-                             idxCursor.close()
-                             checkDb.close()
+                             contentCursor.close()
                              
-                             prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
+                             // Handle wrap-around or empty result (end of Quran)
+                             if (!hasContent && targetChunk > 1) {
+                                 // Wrap to chunk 1
+                                 val retryCursor = db.rawQuery(
+                                     "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = '1' ORDER BY SURA_num ASC, AYA_num ASC",
+                                     null
+                                 )
+                                  while (retryCursor.moveToNext()) {
+                                     if (!hasContent) {
+                                         firstSura = retryCursor.getInt(0)
+                                         firstAya = retryCursor.getInt(1)
+                                     }
+                                     lastSura = retryCursor.getInt(0)
+                                     lastAya = retryCursor.getInt(1)
+                                     
+                                     val textRaw = retryCursor.getString(2)
+                                     val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
+                                     
+                                     val ayahNum = retryCursor.getInt(1)
+                                     val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
+                                     
+                                     sb.append(text).append(" \uFD3F$numStr\uFD3E ")
+                                     
+                                     hasContent = true
+                                 }
+                                 retryCursor.close()
+                             }
                              
-                             val isArabic = java.util.Locale.getDefault().language == "ar"
-                             val surahName = SurahNames.getName(firstSura, isArabic)
+                             db.close()
                              
-                             val refText = if (firstSura == lastSura) 
-                                 "Surah $surahName : $firstAya-$lastAya" 
-                             else {
-                                 val lastSurahName = SurahNames.getName(lastSura, isArabic)
-                                 "Surah $surahName:$firstAya - $lastSurahName:$lastAya"
+                             if (hasContent) {
+                                  // 5. Update Index to point to the LAST ayah of the displayed chunk
+                                  // We need to find the absolute index (OFFSET) of (lastSura, lastAya)
+                                  // Re-open DB slightly inefficient but safe
+                                  val checkDb = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
+                                  val countQuery = "SELECT COUNT(*) FROM $tableName WHERE (SURA_num < ?) OR (SURA_num = ? AND AYA_num <= ?)"
+                                  val idxCursor = checkDb.rawQuery(countQuery, arrayOf(lastSura.toString(), lastSura.toString(), lastAya.toString()))
+                                  var newIndex = quranIndex // Fallback
+                                  if (idxCursor.moveToFirst()) {
+                                      newIndex = (idxCursor.getLong(0) - 1).toInt()
+                                  }
+                                  idxCursor.close()
+                                  checkDb.close()
+                                  
+                                  prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
+                                  
+                                  // Moved isArabicList up
+                                  val surahName = SurahNames.getName(firstSura, isArabicList)
+                             
+                             val refText = if (firstSura == lastSura) {
+                                 val firstAyaStr = toArabicDigits(firstAya)
+                                 val lastAyaStr = toArabicDigits(lastAya)
+                                 if (isArabicList) "سورة $surahName : $firstAyaStr-$lastAyaStr"
+                                 else "Surah $surahName : $firstAya-$lastAya"
+                             } else {
+                                 val lastSurahName = SurahNames.getName(lastSura, isArabicList)
+                                 val firstAyaStr = toArabicDigits(firstAya)
+                                 val lastAyaStr = toArabicDigits(lastAya)
+                                 if (isArabicList) "سورة $surahName:$firstAyaStr - $lastSurahName:$lastAyaStr"
+                                 else "Surah $surahName:$firstAya - $lastSurahName:$lastAya"
                              }
 
                              return ContentWithMetadata(
@@ -977,7 +1025,14 @@ class OverlayService : Service() {
                                 val surahId = if (suraCol != -1) cursor.getInt(suraCol) else 0
                                 val verseId = if (ayahCol != -1) cursor.getInt(ayahCol) else 0
                                 
-                                val ref = "Surah $surahId:$verseId"
+                                val appLang = prefs.getString("app_language", "ar") ?: "ar" 
+                                val isArabic = appLang == "ar"
+                                
+                                val ref = if (isArabic) {
+                                    val sId = toArabicDigits(surahId)
+                                    val vId = toArabicDigits(verseId)
+                                    "سورة $sId:$vId" 
+                                } else "Surah $surahId:$verseId"
                                 
                                 cursor.close()
                                 db.close()
@@ -985,7 +1040,7 @@ class OverlayService : Service() {
                                 // Increment Quran index for next time
                                 prefs.edit().putLong("flutter.quran_content_index", (quranIndex + 1).toLong()).apply()
                                 
-                                return Pair(text, "$ref (Quran)")
+                                return Pair(text, if (isArabic) "$ref (القرآن)" else "$ref (Quran)")
                             }
                         }
                         cursor.close()
@@ -1124,8 +1179,13 @@ class OverlayService : Service() {
     }
 
     private fun renderOverlayContent(container: android.widget.FrameLayout, contentData: ContentWithMetadata) {
-        val arabicText = contentData.arabicText
-        val referenceText = contentData.reference
+        val isQuran = contentData.contentType == "quran"
+        val arabicText = if (isQuran) {
+            contentData.arabicText 
+        } else {
+            contentData.arabicText.replace("(", "").replace(")", "")
+        }
+        val referenceText = contentData.reference.replace("(", "").replace(")", "") // Keep reference clean if needed, or remove suppression here too checks
         currentContentType = contentData.contentType
         currentSurahId = contentData.surahId
         currentAyahNum = contentData.ayahNum
@@ -1160,7 +1220,8 @@ class OverlayService : Service() {
         val localizedContext = getLocalizedContext(applicationContext)
 
         // Determine content type and locale
-        val isQuran = currentContentType == "quran"
+        // isQuran is already determined at the top
+        
         // Use the preference-based locale logic
         val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         val appLang = prefs.getString("app_language", "ar") ?: "ar"

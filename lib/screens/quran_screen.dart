@@ -11,7 +11,6 @@ import '../models/surah_info.dart';
 import '../services/database_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
-import 'surah_detail_screen.dart';
 
 /// QuranScreen displays all 114 surahs in a beautiful list layout.
 class QuranScreen extends StatefulWidget {
@@ -161,7 +160,7 @@ class _QuranScreenState extends State<QuranScreen> {
       ),
       actions: [
         IconButton(
-          padding: EdgeInsets.symmetric(horizontal: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 30),
           iconSize: 30,
           onPressed: () {
             Navigator.push(
@@ -169,7 +168,7 @@ class _QuranScreenState extends State<QuranScreen> {
               MaterialPageRoute(builder: (_) => const BookmarksScreen()),
             );
           },
-          icon: Icon(Icons.bookmark),
+          icon: const Icon(Icons.bookmark),
         ),
       ],
     );

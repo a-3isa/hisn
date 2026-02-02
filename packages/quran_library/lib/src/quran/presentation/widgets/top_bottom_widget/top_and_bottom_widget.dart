@@ -21,6 +21,7 @@ class TopAndBottomWidget extends StatelessWidget {
   @Deprecated(
       'In versions after 2.2.5 this parameter will be removed. Please use topTitleChild in TopBottomQuranStyle instead.')
   final Widget? topTitleChild;
+  final TopBottomQuranStyle? topBottomQuranStyle;
 
   TopAndBottomWidget({
     super.key,
@@ -42,6 +43,7 @@ class TopAndBottomWidget extends StatelessWidget {
     this.surahName,
     this.isSurah = false,
     this.surahNumber,
+    this.topBottomQuranStyle,
   });
 
   final surahCtrl = SurahCtrl.instance;
@@ -61,10 +63,13 @@ class TopAndBottomWidget extends StatelessWidget {
             child: BuildTopSection(
               isRight: isRight,
               languageCode: languageCode,
-              juzName: juzName,
-              surahName: surahName,
+              juzName: topBottomQuranStyle?.juzName ??
+                  const TopBottomQuranStyle().juzName,
+              surahName: topBottomQuranStyle?.surahName ??
+                  const TopBottomQuranStyle().surahName,
               pageIndex: pageIndex,
-              topTitleChild: topTitleChild,
+              topTitleChild: topBottomQuranStyle?.customChild ??
+                  const TopBottomQuranStyle().customChild,
               isSurah: isSurah!,
             ),
           ),
@@ -85,7 +90,8 @@ class TopAndBottomWidget extends StatelessWidget {
             alignment: Alignment.bottomCenter,
             child: BuildBottomSection(
                 pageIndex: pageIndex,
-                sajdaName: sajdaName,
+                sajdaName: topBottomQuranStyle?.sajdaName ??
+                    const TopBottomQuranStyle().sajdaName,
                 isRight: isRight,
                 languageCode: languageCode!),
           ),
@@ -102,10 +108,13 @@ class TopAndBottomWidget extends StatelessWidget {
                 BuildTopSection(
                   isRight: isRight,
                   languageCode: languageCode,
-                  juzName: juzName,
-                  surahName: surahName,
+                  juzName: topBottomQuranStyle?.juzName ??
+                      const TopBottomQuranStyle().juzName,
+                  surahName: topBottomQuranStyle?.surahName ??
+                      const TopBottomQuranStyle().surahName,
                   pageIndex: pageIndex,
-                  topTitleChild: topTitleChild,
+                  topTitleChild: topBottomQuranStyle?.customChild ??
+                      const TopBottomQuranStyle().customChild,
                   isSurah: isSurah!,
                 ),
                 Flexible(
@@ -113,7 +122,8 @@ class TopAndBottomWidget extends StatelessWidget {
                 ),
                 BuildBottomSection(
                     pageIndex: pageIndex,
-                    sajdaName: sajdaName,
+                    sajdaName: topBottomQuranStyle?.sajdaName ??
+                        const TopBottomQuranStyle().sajdaName,
                     isRight: isRight,
                     languageCode: languageCode!),
               ],
@@ -124,10 +134,13 @@ class TopAndBottomWidget extends StatelessWidget {
                   BuildTopSection(
                     isRight: isRight,
                     languageCode: languageCode,
-                    juzName: juzName,
-                    surahName: surahName,
+                    juzName: topBottomQuranStyle?.juzName ??
+                        const TopBottomQuranStyle().juzName,
+                    surahName: topBottomQuranStyle?.surahName ??
+                        const TopBottomQuranStyle().surahName,
                     pageIndex: pageIndex,
-                    topTitleChild: topTitleChild,
+                    topTitleChild: topBottomQuranStyle?.customChild ??
+                        const TopBottomQuranStyle().customChild,
                     isSurah: isSurah!,
                   ),
                   Padding(
@@ -136,7 +149,8 @@ class TopAndBottomWidget extends StatelessWidget {
                   ),
                   BuildBottomSection(
                       pageIndex: pageIndex,
-                      sajdaName: sajdaName,
+                      sajdaName: topBottomQuranStyle?.sajdaName ??
+                          const TopBottomQuranStyle().sajdaName,
                       isRight: isRight,
                       languageCode: languageCode!),
                 ],

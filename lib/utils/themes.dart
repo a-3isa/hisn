@@ -201,7 +201,7 @@ class AppThemes {
       ),
 
       // Divider
-      dividerTheme: DividerThemeData(
+      dividerTheme: const DividerThemeData(
         color: AppConstants.overlayLight,
         thickness: 1,
         space: 1,
@@ -560,7 +560,7 @@ class AppThemes {
       ),
 
       // Divider
-      dividerTheme: DividerThemeData(
+      dividerTheme: const DividerThemeData(
         color: AppConstants.overlayDarkMedium,
         thickness: 1,
         space: 1,

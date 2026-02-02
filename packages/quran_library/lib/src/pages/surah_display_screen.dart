@@ -561,12 +561,15 @@ class SurahDisplayScreen extends StatelessWidget {
     final currentPage = surahCtrl.getRealQuranPageNumber(pageIndex);
     return TopAndBottomWidget(
       pageIndex: currentPage - 1,
-      languageCode: appLanguageCode,
-      juzName: juzName,
-      sajdaName: sajdaName,
+      topBottomQuranStyle: (topBottomQuranStyle ??
+              TopBottomQuranStyle.defaults(isDark: isDark, context: context))
+          .copyWith(
+        juzName: juzName,
+        sajdaName: sajdaName,
+        topTitleChild: topTitleChild,
+        surahName: surahCtrl.getSurahName(),
+      ),
       isRight: pageIndex.isEven ? true : false,
-      topTitleChild: topTitleChild,
-      surahName: surahCtrl.getSurahName(),
       isSurah: true,
       surahNumber: surahNumber,
       child: RepaintBoundary(
@@ -575,11 +578,9 @@ class SurahDisplayScreen extends StatelessWidget {
             // شرح: عرض شعار السورة في الصفحة الأولى فقط
             // Explanation: Display surah banner only on first page
             if (isFirstPage) _buildSurahHeader(context),
-
             // شرح: عرض البسملة في الصفحة الأولى إذا لم تكن سورة التوبة
             // Explanation: Display Basmala on first page if not Surah At-Tawbah
             if (isFirstPage && surahCtrl.shouldShowBasmala()) _buildBasmala(),
-
             Flexible(
               child: GetBuilder<BookmarksCtrl>(
                 builder: (bookmarkCtrl) {
@@ -621,6 +622,8 @@ class SurahDisplayScreen extends StatelessWidget {
                             secondMenuChildOnTap: secondMenuChildOnTap,
                             ayahIconColor: ayahIconColor,
                             showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                            topBottomQuranStyle: topBottomQuranStyle,
+                            ayahMenuStyle: ayahMenuStyle,
                           ),
                         );
                       }).toList(),
@@ -786,6 +789,8 @@ class SurahDisplayScreen extends StatelessWidget {
                               secondMenuChildOnTap: secondMenuChildOnTap,
                               ayahIconColor: ayahIconColor,
                               showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                              topBottomQuranStyle: topBottomQuranStyle,
+                              ayahMenuStyle: ayahMenuStyle,
                             ),
                           ),
                         ],

@@ -45,7 +45,8 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final dataList = data['data'] as List;
+        final dataMap = data as Map<String, dynamic>;
+        final dataList = dataMap['data'] as List;
 
         if (dataList.length >= 2) {
           final arabicData = dataList[0] as Map<String, dynamic>;

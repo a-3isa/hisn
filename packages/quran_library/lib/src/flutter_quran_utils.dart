@@ -33,14 +33,6 @@ class QuranLibrary {
     // Get.put(InternetConnectionService(), permanent: true);
     // Get.put(InternetConnectionController(), permanent: true);
 
-    // تهيئة backend الصوت للويندوز قبل إنشاء أي AudioPlayer
-    // Initialize Windows audio backend before constructing any AudioPlayer
-    // if (!kIsWeb) {
-    //   if (Platform.isWindows) {
-    //     JustAudioMediaKit.ensureInitialized(windows: true);
-    //   }
-    // }
-
     // Initialize state values
     final storage = GetStorage();
     final storageConstants = _StorageConstants();

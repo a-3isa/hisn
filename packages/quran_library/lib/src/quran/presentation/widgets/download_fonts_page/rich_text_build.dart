@@ -8,8 +8,8 @@ class RichTextBuild extends StatelessWidget {
     required this.isDark,
     required this.bookmarks,
     required this.onAyahLongPress,
-    required this.secondMenuChild,
-    required this.secondMenuChildOnTap,
+    this.secondMenuChild,
+    this.secondMenuChildOnTap,
     required this.bookmarkList,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
@@ -22,8 +22,10 @@ class RichTextBuild extends StatelessWidget {
     required this.isFontsLocal,
     required this.fontsName,
     required this.ayahBookmarked,
-    required this.anotherMenuChild,
-    required this.anotherMenuChildOnTap,
+    this.anotherMenuChild,
+    this.anotherMenuChildOnTap,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final int pageIndex;
@@ -48,6 +50,8 @@ class RichTextBuild extends StatelessWidget {
   final List<int> ayahBookmarked;
   final Widget? anotherMenuChild;
   final Function(AyahModel ayah)? anotherMenuChildOnTap;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +158,7 @@ class RichTextBuild extends StatelessWidget {
                           secondMenuChild: secondMenuChild,
                           secondMenuChildOnTap: secondMenuChildOnTap,
                           externalTafsirStyle: themedTafsirStyle,
+                          ayahMenuStyle: ayahMenuStyle,
                         );
                       }
                     }

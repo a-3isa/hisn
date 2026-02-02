@@ -215,6 +215,42 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
+  /// Check if Accessibility Service is enabled
+  Future<bool> isAccessibilityServiceEnabled() async {
+    try {
+      final bool isEnabled = await _channel.invokeMethod(
+        'isAccessibilityServiceEnabled',
+      );
+      return isEnabled;
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error checking accessibility service: ${e.message}',
+        );
+      }
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Open Accessibility Settings
+  Future<void> openAccessibilitySettings() async {
+    try {
+      await _channel.invokeMethod('openAccessibilitySettings');
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error opening accessibility settings: ${e.message}',
+        );
+      }
+    } on MissingPluginException {
+      if (kDebugMode) {
+        print('[AppMonitorService] Platform channel not available');
+      }
+    }
+  }
+
   /// Start monitoring for blocked apps
   Future<void> startMonitoring() async {
     if (kDebugMode) {
@@ -406,7 +442,8 @@ class AppMonitorService extends ChangeNotifier {
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onBlockedAppOpened':
-        final String packageName = call.arguments['packageName'];
+        final args = call.arguments as Map<dynamic, dynamic>;
+        final String packageName = args['packageName'];
         if (kDebugMode) {
           print('[AppMonitorService] Blocked app detected: $packageName');
         }
@@ -799,7 +836,7 @@ class AppMonitorService extends ChangeNotifier {
       'contentType': content.contentType.name,
       'surahId': content.surahId.toString(),
       'ayahNum': content.ayahNum.toString(),
-      'categoryName': content.categoryName ?? '',
+      'categoryName': content.categoryName,
     };
   }
 
@@ -814,7 +851,7 @@ class AppMonitorService extends ChangeNotifier {
       'ayah_reference': content.reference,
       'ayah_surah_id': content.surahId,
       'ayah_ayah_num': content.ayahNum,
-      'ayah_category_name': content.categoryName ?? '',
+      'ayah_category_name': content.categoryName,
       'content_type': content.contentType.name,
       'ayah_adhkar_id': content.adhkarId,
     };
@@ -831,7 +868,7 @@ class AppMonitorService extends ChangeNotifier {
         'ayah_reference': content.reference,
         'ayah_surah_id': content.surahId,
         'ayah_ayah_num': content.ayahNum,
-        'ayah_category_name': content.categoryName ?? '',
+        'ayah_category_name': content.categoryName,
         'content_type': content.contentType.name,
         'ayah_adhkar_id': content.adhkarId,
       });

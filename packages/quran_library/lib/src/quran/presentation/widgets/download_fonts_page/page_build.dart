@@ -13,8 +13,8 @@ class PageBuild extends StatelessWidget {
     required this.textColor,
     required this.bookmarks,
     required this.onAyahLongPress,
-    required this.secondMenuChild,
-    required this.secondMenuChildOnTap,
+    this.secondMenuChild,
+    this.secondMenuChildOnTap,
     required this.bookmarkList,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
@@ -24,10 +24,12 @@ class PageBuild extends StatelessWidget {
     required this.isFontsLocal,
     required this.fontsName,
     required this.ayahBookmarked,
-    required this.anotherMenuChild,
-    required this.anotherMenuChildOnTap,
+    this.anotherMenuChild,
+    this.anotherMenuChildOnTap,
     required this.context,
     required this.quranCtrl,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final int pageIndex;
@@ -56,6 +58,8 @@ class PageBuild extends StatelessWidget {
   final void Function(AyahModel ayah)? anotherMenuChildOnTap;
   final BuildContext context;
   final QuranCtrl quranCtrl;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +136,8 @@ class PageBuild extends StatelessWidget {
                         ayahBookmarked: ayahBookmarked,
                         anotherMenuChild: anotherMenuChild,
                         anotherMenuChildOnTap: anotherMenuChildOnTap,
+                        topBottomQuranStyle: topBottomQuranStyle,
+                        ayahMenuStyle: ayahMenuStyle,
                       ),
                     ),
                   ],

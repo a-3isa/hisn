@@ -2,7 +2,7 @@ name: hisn
 description: "Hisn (حصن) - Your Spiritual Fortress. An Islamic productivity app."
 publish_to: 'none'
 
-version: 1.0.0+5
+version: 1.0.0+10
 
 environment:
   sdk: ^3.10.4
@@ -47,14 +47,10 @@ dependencies:
   share_plus: ^10.1.4
   geolocator: ^14.0.2
   flutter_compass: ^0.8.1
-  adhan_dart: ^1.1.2
-  # quran_library: ^2.3.5
 
   quran_library:
     path: packages/quran_library
   get: ^4.7.3
-  audio_service: ^0.18.18
-  just_audio: ^0.10.5
   hijri: ^3.0.0
 
 
@@ -68,6 +64,7 @@ dev_dependencies:
   # Hive Code Generation
   hive_generator: ^2.0.1
   build_runner: ^2.4.7
+  flutter_native_splash: ^2.4.7
 
 flutter:
   uses-material-design: true

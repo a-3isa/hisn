@@ -5,4 +5,15 @@
     <string name="continue_anyway">Continue</string>
     <string name="keep_reading">📖 Keep reading</string>
     <string name="close_and_return">🏠 Home</string>
+
+    <!-- Adhan Notifications -->
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
+    <string name="prayer_generic">Prayer</string>
+    <string name="notification_adhan_title">Time for %1$s</string>
+    <string name="notification_action_stop">Stop Audio</string>
+    <string name="notification_action_dismiss">Dismiss</string>
 </resources>

@@ -10,10 +10,10 @@ class TextScaleRichTextBuild extends StatelessWidget {
     required this.pageIndex,
     required this.ayahBookmarked,
     required this.onAyahLongPress,
-    required this.anotherMenuChild,
-    required this.anotherMenuChildOnTap,
-    required this.secondMenuChild,
-    required this.secondMenuChildOnTap,
+    this.anotherMenuChild,
+    this.anotherMenuChildOnTap,
+    this.secondMenuChild,
+    this.secondMenuChildOnTap,
     required this.bookmarkList,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
@@ -21,6 +21,7 @@ class TextScaleRichTextBuild extends StatelessWidget {
     required this.bookmarksColor,
     required this.ayahSelectedBackgroundColor,
     required this.languageCode,
+    this.ayahMenuStyle,
   });
 
   final Color? textColor;
@@ -42,6 +43,7 @@ class TextScaleRichTextBuild extends StatelessWidget {
   final Color? bookmarksColor;
   final Color? ayahSelectedBackgroundColor;
   final String? languageCode;
+  final AyahMenuStyle? ayahMenuStyle;
   final quranCtrl = QuranCtrl.instance;
 
   @override
@@ -139,6 +141,7 @@ class TextScaleRichTextBuild extends StatelessWidget {
                           secondMenuChild: secondMenuChild,
                           secondMenuChildOnTap: secondMenuChildOnTap,
                           externalTafsirStyle: themedTafsirStyle,
+                          ayahMenuStyle: ayahMenuStyle,
                         );
                       }
                     }

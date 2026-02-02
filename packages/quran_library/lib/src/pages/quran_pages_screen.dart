@@ -350,9 +350,20 @@ class QuranPagesScreen extends StatelessWidget {
                         child: PageViewBuild(
                           circularProgressWidget: circularProgressWidget,
                           languageCode: languageCode,
-                          juzName: juzName,
-                          sajdaName: sajdaName,
-                          topTitleChild: topTitleChild,
+                          // ignore: deprecated_member_use_from_same_package
+                          topBottomQuranStyle: (topBottomQuranStyle ??
+                                  TopBottomQuranStyle.defaults(
+                                      isDark: isDark, context: context))
+                              .copyWith(
+                            juzName: juzName,
+                            sajdaName: sajdaName,
+                            topTitleChild: topTitleChild,
+                          ),
+                          // ignore: deprecated_member_use_from_same_package
+                          ayahMenuStyle: (ayahMenuStyle ??
+                                  AyahMenuStyle.defaults(
+                                      isDark: isDark, context: context))
+                              .copyWith(),
                           bookmarkList: bookmarkList,
                           ayahSelectedFontColor: ayahSelectedFontColor,
                           textColor: textColor,
@@ -371,9 +382,13 @@ class QuranPagesScreen extends StatelessWidget {
                           isDark: isDark,
                           fontsName: fontsName,
                           ayahBookmarked: ayahBookmarked,
+                          // ignore: deprecated_member_use_from_same_package
                           anotherMenuChild: anotherMenuChild,
+                          // ignore: deprecated_member_use_from_same_package
                           anotherMenuChildOnTap: anotherMenuChildOnTap,
+                          // ignore: deprecated_member_use_from_same_package
                           secondMenuChild: secondMenuChild,
+                          // ignore: deprecated_member_use_from_same_package
                           secondMenuChildOnTap: secondMenuChildOnTap,
                           userContext: parentContext,
                           pageIndex: globalIndex,

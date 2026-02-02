@@ -28,6 +28,7 @@ import 'src/core/widgets/header_dialog_widget.dart';
 import 'src/quran/core/helpers/responsive.dart';
 
 import 'src/tafsir/tafsir.dart';
+export 'src/service/connectivity_service.dart';
 
 part 'src/core/theme/quran_library_theme.dart';
 part 'src/core/utils/assets_path.dart';

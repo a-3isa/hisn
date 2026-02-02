@@ -27,7 +27,6 @@ class PrayerSchedulerService : Service() {
                     context.startForegroundService(intent)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to start foreground service", e)
-                    // Fallback to normal service if foreground fails (rare but possible depending on OEM restrictions)
                     try {
                          context.startService(intent)
                     } catch (e2: Exception) {
@@ -41,6 +40,92 @@ class PrayerSchedulerService : Service() {
         
         fun stop(context: Context) {
             context.stopService(Intent(context, PrayerSchedulerService::class.java))
+        }
+
+        fun scheduleAlarms(context: Context) {
+            Log.d(TAG, "Scheduling prayer alarms...")
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            try {
+                val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                val prayerTimes = mapOf(
+                    "Fajr" to prefs.getLong(Constants.PrayerKeys.FAJR, 0L),
+                    "Dhuhr" to prefs.getLong(Constants.PrayerKeys.DHUHR, 0L),
+                    "Asr" to prefs.getLong(Constants.PrayerKeys.ASR, 0L),
+                    "Maghrib" to prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L),
+                    "Isha" to prefs.getLong(Constants.PrayerKeys.ISHA, 0L)
+                )
+
+                val now = System.currentTimeMillis()
+                var scheduledCount = 0
+
+                for ((name, time) in prayerTimes) {
+                    if (time > now) {
+                        scheduleAlarm(context, alarmManager, name, time)
+                        scheduledCount++
+                    } else if (time > 0) {
+                         Log.d(TAG, "Skipping past prayer: $name (Time: $time vs Now: $now)")
+                    }
+                }
+                Log.d(TAG, "Scheduled $scheduledCount alarms.")
+
+            } catch (e: Exception) {
+                Log.e(TAG, "Error scheduling alarms", e)
+            }
+        }
+
+        private fun scheduleAlarm(context: Context, alarmManager: AlarmManager, prayerName: String, time: Long) {
+            try {
+                val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                    action = ACTION_PRAYER_TIME
+                    putExtra(EXTRA_PRAYER_NAME, prayerName)
+                    putExtra(EXTRA_PRAYER_TIME, time)
+                }
+                
+                val requestCode = when (prayerName.lowercase()) {
+                    "fajr" -> 1001
+                    "dhuhr" -> 1002
+                    "asr" -> 1003
+                    "maghrib" -> 1004
+                    "isha" -> 1005
+                    else -> 1000
+                }
+
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (!alarmManager.canScheduleExactAlarms()) {
+                       Log.w(TAG, "Exact alarms permission missing. Using setAndAllowWhileIdle (inexact) as fallback.")
+                       alarmManager.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            time,
+                            pendingIntent
+                       )
+                       return
+                    }
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        time,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.setExact(
+                        AlarmManager.RTC_WAKEUP,
+                        time,
+                        pendingIntent
+                    )
+                }
+                Log.d(TAG, "Scheduled alarm for $prayerName at $time")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to schedule alarm for $prayerName", e)
+            }
         }
     }
 
@@ -57,12 +142,10 @@ class PrayerSchedulerService : Service() {
         // Must start foreground to execute while app is in background/starting
         startForeground(NOTIFICATION_ID, createNotification())
         
-        // Schedule prayer alarms
-        schedulePrayerAlarms()
+        // Schedule prayer alarms using static helper
+        scheduleAlarms(this)
         
-        // Service's job is done. The alarms are in AlarmManager.
-        // We stop the service to remove the notification and save battery.
-        // This ensures "dismissing" isn't an issue because we dismiss ourselves.
+        // Service's job is done.
         stopForeground(true) 
         stopSelf()
         
@@ -99,95 +182,6 @@ class PrayerSchedulerService : Service() {
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setContentIntent(pendingIntent)
             .build()
-    }
-
-    private fun schedulePrayerAlarms() {
-        Log.d(TAG, "Scheduling prayer alarms...")
-        try {
-            val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val prayerTimes = mapOf(
-                "Fajr" to prefs.getLong(Constants.PrayerKeys.FAJR, 0L),
-                "Dhuhr" to prefs.getLong(Constants.PrayerKeys.DHUHR, 0L),
-                "Asr" to prefs.getLong(Constants.PrayerKeys.ASR, 0L),
-                "Maghrib" to prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L),
-                "Isha" to prefs.getLong(Constants.PrayerKeys.ISHA, 0L)
-            )
-
-            val now = System.currentTimeMillis()
-            var scheduledCount = 0
-
-            for ((name, time) in prayerTimes) {
-                if (time > now) {
-                    scheduleAlarm(name, time)
-                    scheduledCount++
-                } else if (time > 0) {
-                     // Check if it's tomorrow's time (very crude check, usually flutter updates these)
-                     // If time is past, we can't do much unless we have logic to calculate next day.
-                     // The Receiver handles next-day rescheduling.
-                     Log.d(TAG, "Skipping past prayer: $name (Time: $time vs Now: $now)")
-                }
-            }
-            Log.d(TAG, "Scheduled $scheduledCount alarms.")
-
-        } catch (e: Exception) {
-            Log.e(TAG, "Error scheduling alarms", e)
-        }
-    }
-
-    private fun scheduleAlarm(prayerName: String, time: Long) {
-        try {
-            val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
-                action = ACTION_PRAYER_TIME
-                putExtra(EXTRA_PRAYER_NAME, prayerName)
-                putExtra(EXTRA_PRAYER_TIME, time)
-            }
-            
-            val requestCode = when (prayerName.lowercase()) {
-                "fajr" -> 1001
-                "dhuhr" -> 1002
-                "asr" -> 1003
-                "maghrib" -> 1004
-                "isha" -> 1005
-                else -> 1000
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                this,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (!alarmManager.canScheduleExactAlarms()) {
-                   Log.w(TAG, "Exact alarms permission missing. Using setAndAllowWhileIdle (inexact) as fallback.")
-                   // Ideally we request permission, but here we just do best effort
-                   alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        time,
-                        pendingIntent
-                   )
-                   return
-                }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    time,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    time,
-                    pendingIntent
-                )
-            }
-            Log.d(TAG, "Scheduled alarm for $prayerName at $time")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule alarm for $prayerName", e)
-        }
     }
 
     // ... (rest of class) ...
@@ -321,9 +315,19 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val prayerNameResId = when (prayerName.lowercase()) {
+            "fajr" -> R.string.prayer_fajr
+            "dhuhr" -> R.string.prayer_dhuhr
+            "asr" -> R.string.prayer_asr
+            "maghrib" -> R.string.prayer_maghrib
+            "isha" -> R.string.prayer_isha
+            else -> R.string.prayer_generic
+        }
+        val localizedPrayerName = context.getString(prayerNameResId)
+        val title = context.getString(R.string.notification_adhan_title, localizedPrayerName)
+
         val notification = NotificationCompat.Builder(context, channelId)
-            .setContentTitle("Time for $prayerName")
-            // .setContentText("Tap to open app")
+            .setContentTitle(title)
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)

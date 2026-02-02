@@ -27,6 +27,8 @@ class DefaultFontsPageBuild extends StatelessWidget {
     required this.constraints,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final QuranCtrl quranCtrl;
@@ -54,6 +56,8 @@ class DefaultFontsPageBuild extends StatelessWidget {
   final BoxConstraints constraints;
   final Color ayahIconColor;
   final bool showAyahBookmarkedIcon;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +180,8 @@ class DefaultFontsPageBuild extends StatelessWidget {
                             secondMenuChildOnTap: secondMenuChildOnTap,
                             ayahIconColor: ayahIconColor,
                             showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                            topBottomQuranStyle: topBottomQuranStyle,
+                            ayahMenuStyle: ayahMenuStyle,
                           ),
                         ),
                       ],

@@ -79,18 +79,19 @@ class TopBottomQuranStyle {
     required bool isDark,
     required BuildContext context,
   }) {
+    final theme = Theme.of(context);
     // مبدئياً، النصوص تعتمد على اللغة الافتراضية العربية المستخدمة حالياً في الودجتات.
-    return const TopBottomQuranStyle(
+    return TopBottomQuranStyle(
       juzName: 'الجزء',
       sajdaName: 'سجدة',
       surahName: null,
       customChild: null,
       hizbName: 'الحزب',
-      surahNameColor: Color(0xff77554B),
-      juzTextColor: Color(0xff77554B),
-      hizbTextColor: Color(0xff77554B),
-      pageNumberColor: Color(0xff77554B),
-      sajdaNameColor: Color(0xff77554B),
+      surahNameColor: theme.colorScheme.secondary,
+      juzTextColor: theme.colorScheme.primary,
+      hizbTextColor: theme.colorScheme.secondary,
+      pageNumberColor: theme.colorScheme.primary,
+      sajdaNameColor: theme.colorScheme.secondary,
     );
   }
 }

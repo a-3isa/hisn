@@ -16,6 +16,7 @@ import '../services/prayer_service_helper.dart';
 import '../services/storage_service.dart';
 import '../models/prayer_time_settings.dart';
 import 'app_selection_screen.dart';
+import '../widgets/prominent_disclosure_dialog.dart';
 
 /// OnboardingScreen shows a premium 4-page introduction to the app.
 /// Only shown once on first launch.
@@ -28,7 +29,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
@@ -46,6 +47,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _usageGranted = false;
   bool _notificationGranted = false;
   bool _locationGranted = false;
+  bool _accessibilityGranted = false;
 
   // Page-specific gradient colors
   static const List<List<Color>> _pageGradients = [
@@ -57,6 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initAnimations();
     _checkPermissions();
     // Start preloading apps to reduce waiting in AppSelectionScreen
@@ -94,12 +97,40 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Future<void> _checkPermissions() async {
     final notificationStatus = await Permission.notification.status;
     final locationStatus = await Permission.location.status;
+    final accessibilityStatus = await AppMonitorService()
+        .isAccessibilityServiceEnabled();
+    final overlayStatus = await AppMonitorService().canDrawOverlays();
+    final usageStatus = await AppMonitorService().hasUsageStatsPermission();
 
     if (mounted) {
       setState(() {
         _notificationGranted = notificationStatus.isGranted;
         _locationGranted = locationStatus.isGranted;
+        _accessibilityGranted = accessibilityStatus;
+        _overlayGranted = overlayStatus;
+        _usageGranted = usageStatus;
       });
+    }
+  }
+
+  Future<void> _requestStandardPermissions() async {
+    // Request Notification
+    if (!_notificationGranted) {
+      final status = await Permission.notification.request();
+      if (mounted) {
+        setState(() => _notificationGranted = status.isGranted);
+      }
+    }
+
+    // Request Location immediately after
+    if (!_locationGranted) {
+      final status = await Permission.location.request();
+      if (mounted) {
+        setState(() => _locationGranted = status.isGranted);
+      }
+      if (status.isGranted) {
+        _syncLocationInBackground();
+      }
     }
   }
 
@@ -152,7 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     AnalyticsService().logOnboardingComplete();
 
     if (mounted) {
-      Navigator.of(context).push(
+      await Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               const AppSelectionScreen(isOnboarding: true),
@@ -182,6 +213,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _breathingController.dispose();
     _glowController.dispose();
@@ -213,6 +245,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     itemCount: pages.length,
                     onPageChanged: (index) {
                       setState(() => _currentPage = index);
+                      // Auto-request permissions when landing on the permission page
+                      if (pages[index].isPermissionPage) {
+                        // Small delay to let the page transition finish
+                        Future.delayed(const Duration(milliseconds: 500), () {
+                          if (mounted) _requestStandardPermissions();
+                        });
+                      }
                     },
                     itemBuilder: (context, index) {
                       return AnimatedBuilder(
@@ -376,30 +415,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     l10n: l10n,
                     overlayGranted: _overlayGranted,
                     usageGranted: _usageGranted,
-                    notificationGranted: _notificationGranted,
-                    locationGranted: _locationGranted,
+                    accessibilityGranted: _accessibilityGranted,
                     onOverlayTap: () async {
                       await AppMonitorService().requestOverlayPermission();
-                      // Note: Can't easily check overlay permission status
+                      // Status will be updated via didChangeAppLifecycleState
                     },
                     onUsageTap: () => _requestUsageStatsPermission(),
-                    onNotificationTap: () async {
-                      final status = await Permission.notification.request();
-                      if (mounted) {
-                        setState(() => _notificationGranted = status.isGranted);
-                      }
-                    },
-                    onLocationTap: () async {
-                      final status = await Permission.location.request();
-                      if (mounted) {
-                        setState(() => _locationGranted = status.isGranted);
-                      }
-
-                      // Perform location fetch and sync in background to avoid blocking UI
-                      if (status.isGranted) {
-                        _syncLocationInBackground();
-                      }
-                    },
+                    onAccessibilityTap: () => _showAccessibilityDisclosure(),
                   ),
                 ),
               ),
@@ -408,6 +430,21 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         ),
       ),
     );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Re-check permissions when returning from settings
+      _checkPermissions();
+    }
+  }
+
+  void _showAccessibilityDisclosure() {
+    ProminentDisclosureDialog.show(context).then((_) {
+      // Small delay to ensure any resume events are processed
+      Future.delayed(const Duration(milliseconds: 500), _checkPermissions);
+    });
   }
 
   Widget _buildAnimatedIcon(_OnboardingPageData page) {
@@ -692,24 +729,20 @@ class PermissionButtons extends StatelessWidget {
   final AppLocalizations l10n;
   final bool overlayGranted;
   final bool usageGranted;
-  final bool notificationGranted;
-  final bool locationGranted;
+  final bool accessibilityGranted;
   final VoidCallback onOverlayTap;
   final VoidCallback onUsageTap;
-  final VoidCallback onNotificationTap;
-  final VoidCallback onLocationTap;
+  final VoidCallback onAccessibilityTap;
 
   const PermissionButtons({
     super.key,
     required this.l10n,
     required this.overlayGranted,
     required this.usageGranted,
-    required this.notificationGranted,
-    required this.locationGranted,
+    required this.accessibilityGranted,
     required this.onOverlayTap,
     required this.onUsageTap,
-    required this.onNotificationTap,
-    required this.onLocationTap,
+    required this.onAccessibilityTap,
   });
 
   @override
@@ -733,19 +766,11 @@ class PermissionButtons extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         _buildGlassPermissionButton(
-          icon: Icons.notifications_active_rounded,
-          label: l10n.permissionNotification,
-          subtitle: l10n.permissionNotificationSubtitle,
-          isGranted: notificationGranted,
-          onTap: onNotificationTap,
-        ),
-        const SizedBox(height: 10),
-        _buildGlassPermissionButton(
-          icon: Icons.location_on_rounded,
-          label: l10n.permissionLocation,
-          subtitle: l10n.permissionLocationSubtitle,
-          isGranted: locationGranted,
-          onTap: onLocationTap,
+          icon: Icons.accessibility_new_rounded,
+          label: 'Accessibility Service', // TODO: Localize
+          subtitle: 'Required for smart hiding', // TODO: Localize
+          isGranted: accessibilityGranted,
+          onTap: onAccessibilityTap,
         ),
       ],
     );
@@ -851,7 +876,7 @@ class PermissionButtons extends StatelessWidget {
                         ? Container(
                             key: const ValueKey('granted'),
                             padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
+                            decoration: const BoxDecoration(
                               color: AppConstants.success,
                               shape: BoxShape.circle,
                             ),

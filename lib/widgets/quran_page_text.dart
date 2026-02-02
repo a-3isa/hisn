@@ -351,7 +351,7 @@ class _QuranPageTextState extends State<QuranPageText>
         text: textSpan,
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.justify,
-        textScaleFactor: 1.0,
+        textScaler: TextScaler.noScaling,
       );
 
       painter.layout(maxWidth: width - 16);
@@ -416,7 +416,7 @@ class _QuranPageTextState extends State<QuranPageText>
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
                           curve: Curves.easeOut,
-                          decoration: BoxDecoration(),
+                          decoration: const BoxDecoration(),
                           child: AnimatedBuilder(
                             animation: _glowAnimation,
                             builder: (context, child) {
@@ -464,7 +464,7 @@ class _QuranPageTextState extends State<QuranPageText>
                                   TextSpan(
                                     text: cleanText,
                                     recognizer: recognizer,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: Colors
                                           .black, // Revert to black, highlight is background
                                     ),
@@ -591,9 +591,9 @@ class _QuranPageTextState extends State<QuranPageText>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Tafseer',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 14,
                                   color: AppConstants.textSecondary,
@@ -638,7 +638,7 @@ class _QuranPageTextState extends State<QuranPageText>
                         }
 
                         if (snapshot.hasError) {
-                          return Center(
+                          return const Center(
                             child: Text(
                               'Error loading Tafseer',
                               style: TextStyle(color: AppConstants.error),
@@ -648,7 +648,7 @@ class _QuranPageTextState extends State<QuranPageText>
 
                         final tafseer = snapshot.data;
                         if (tafseer == null) {
-                          return Center(
+                          return const Center(
                             child: Text(
                               'Tafseer not available',
                               style: TextStyle(
@@ -682,7 +682,7 @@ class _QuranPageTextState extends State<QuranPageText>
                             ),
                             const SizedBox(height: 24),
                             // Tafseer Text
-                            Text(
+                            const Text(
                               'التفسير الميسر',
                               textAlign: TextAlign.right,
                               style: TextStyle(

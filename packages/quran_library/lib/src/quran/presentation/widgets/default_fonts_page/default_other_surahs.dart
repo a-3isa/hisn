@@ -30,6 +30,8 @@ class DefaultOtherSurahs extends StatelessWidget {
     required this.context,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final int pageIndex;
@@ -60,6 +62,8 @@ class DefaultOtherSurahs extends StatelessWidget {
   final BuildContext context;
   final Color ayahIconColor;
   final bool showAyahBookmarkedIcon;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -71,9 +75,14 @@ class DefaultOtherSurahs extends StatelessWidget {
           pageIndex: pageIndex,
           isRight: pageIndex.isEven ? true : false,
           languageCode: languageCode,
-          juzName: juzName,
-          sajdaName: sajdaName,
-          topTitleChild: topTitleChild,
+          topBottomQuranStyle: (topBottomQuranStyle ??
+                  TopBottomQuranStyle.defaults(
+                      isDark: isDark, context: context))
+              .copyWith(
+            juzName: juzName,
+            sajdaName: sajdaName,
+            topTitleChild: topTitleChild,
+          ),
           child: isLandscape &&
                   (Responsive.isMobile(context) ||
                       Responsive.isMobileLarge(context))
@@ -103,6 +112,8 @@ class DefaultOtherSurahs extends StatelessWidget {
                     constraints: constraints,
                     ayahIconColor: ayahIconColor,
                     showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                    topBottomQuranStyle: topBottomQuranStyle,
+                    ayahMenuStyle: ayahMenuStyle,
                   ),
                 )
               : DefaultFontsPageBuild(
@@ -130,6 +141,8 @@ class DefaultOtherSurahs extends StatelessWidget {
                   constraints: constraints,
                   ayahIconColor: ayahIconColor,
                   showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                  topBottomQuranStyle: topBottomQuranStyle,
+                  ayahMenuStyle: ayahMenuStyle,
                 ),
         );
       },

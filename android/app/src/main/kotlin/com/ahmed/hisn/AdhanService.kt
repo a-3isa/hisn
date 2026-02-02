@@ -105,12 +105,8 @@ class AdhanService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d(TAG, "onStartCommand called")
+        Log.d(TAG, "onStartCommand called with action: ${intent?.action}")
         
-        // CRITICAL: Must call startForeground IMMEDIATELY
-        val notification = createNotification(isPlaying = true)
-        startForeground(NOTIFICATION_ID, notification)
-
         if (intent != null) {
             when (intent.action) {
                 ACTION_DISMISS -> {
@@ -121,13 +117,26 @@ class AdhanService : Service() {
                     return START_NOT_STICKY
                 }
                 else -> {
-                    prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "Prayer"
-                    Log.d(TAG, "Starting Adhan for $prayerName")
-                    playAdhan()
+                    val name = intent.getStringExtra(EXTRA_PRAYER_NAME)
+                    if (name != null) {
+                        prayerName = name
+                        Log.d(TAG, "Extracted prayerName: $prayerName")
+                    } else {
+                        Log.w(TAG, "No EXTRA_PRAYER_NAME found in intent")
+                    }
                 }
             }
         } else {
              Log.d(TAG, "onStartCommand with null intent")
+        }
+
+        // CRITICAL: Must call startForeground IMMEDIATELY
+        val notification = createNotification(isPlaying = true)
+        startForeground(NOTIFICATION_ID, notification)
+
+        if (intent != null && intent.action != ACTION_DISMISS) {
+            Log.d(TAG, "Starting Adhan for $prayerName")
+            playAdhan()
         }
 
         return START_NOT_STICKY
@@ -335,23 +344,28 @@ class AdhanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = "Time for $prayerName"
-        // val text = if (isPlaying)"Time for Prayer. Tap to open."
+        val prayerNameResId = when (prayerName.lowercase()) {
+            "fajr" -> R.string.prayer_fajr
+            "dhuhr" -> R.string.prayer_dhuhr
+            "asr" -> R.string.prayer_asr
+            "maghrib" -> R.string.prayer_maghrib
+            "isha" -> R.string.prayer_isha
+            else -> R.string.prayer_generic
+        }
+        val localizedPrayerName = getString(prayerNameResId)
+        val title = getString(R.string.notification_adhan_title, localizedPrayerName)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
-            // .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(appPendingIntent)
+            .setContentIntent(stopPendingIntent)
             .setAutoCancel(true)
             
         if (isPlaying) {
             builder.setOngoing(true)
-            builder.addAction(R.drawable.ic_notification_shield, "Stop Audio", stopPendingIntent)
         } else {
-            builder.setOngoing(false) // User can swipe away now
-            builder.addAction(R.drawable.ic_notification_shield, "Dismiss", stopPendingIntent)
+            builder.setOngoing(false)
         }
 
         return builder.build()

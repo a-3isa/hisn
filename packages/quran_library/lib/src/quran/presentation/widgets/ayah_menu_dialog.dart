@@ -24,6 +24,7 @@ class AyahMenuDialog extends StatelessWidget {
     this.secondMenuChildOnTap,
     this.externalTafsirStyle,
     this.onDismiss,
+    this.ayahMenuStyle,
   });
 
   /// The AyahModel that is the target of the long click event.
@@ -50,6 +51,7 @@ class AyahMenuDialog extends StatelessWidget {
   final bool isDark;
   final TafsirStyle? externalTafsirStyle;
   final VoidCallback? onDismiss;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext overlayContext) {
@@ -61,7 +63,8 @@ class AyahMenuDialog extends StatelessWidget {
     }
 
     final themed = AyahLongClickTheme.of(overlayContext)?.style;
-    final s = themed ??
+    final s = ayahMenuStyle ??
+        themed ??
         AyahMenuStyle.defaults(isDark: isDark, context: overlayContext);
 
     // الحصول على نمط الصوت / Get audio style
@@ -464,6 +467,7 @@ Future<void> showAyahMenuDialog({
   Widget? secondMenuChild,
   void Function(AyahModel ayah)? secondMenuChildOnTap,
   TafsirStyle? externalTafsirStyle,
+  AyahMenuStyle? ayahMenuStyle,
 }) async {
   final ctrl = QuranCtrl.instance;
   if (ctrl.state.isShowMenu.value) return;
@@ -492,6 +496,7 @@ Future<void> showAyahMenuDialog({
               secondMenuChild: secondMenuChild,
               secondMenuChildOnTap: secondMenuChildOnTap,
               externalTafsirStyle: externalTafsirStyle,
+              ayahMenuStyle: ayahMenuStyle,
               onDismiss: () {
                 ctrl.showControlToggle();
                 Navigator.of(dialogContext).pop();

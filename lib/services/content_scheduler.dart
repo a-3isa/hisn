@@ -99,8 +99,9 @@ class ContentScheduler {
       return true; // Consider it success if already scheduled
     }
 
-    if (kDebugMode)
+    if (kDebugMode) {
       print('[ContentScheduler] 📅 Forcing next Quran content...');
+    }
 
     // Try to schedule from last read position
     // This method already advances the position internally if successful
@@ -407,7 +408,7 @@ class ContentScheduler {
 
         // Save the NEXT index for next time (index + 1)
         final nextIndex = (effectiveIndex + 1) % allContent.length;
-        StorageService.saveContentIndex(nextIndex);
+        await StorageService.saveContentIndex(nextIndex);
 
         if (kDebugMode) {
           print(
@@ -434,7 +435,7 @@ class ContentScheduler {
 
     final selected = allContent[currentIndex];
     final nextIndex = (currentIndex + 1) % allContent.length;
-    StorageService.saveContentIndex(nextIndex);
+    await StorageService.saveContentIndex(nextIndex);
 
     return selected;
   }

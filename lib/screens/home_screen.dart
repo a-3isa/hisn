@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
 import 'package:hisn/screens/quraan_new.dart';
-import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
@@ -28,12 +27,11 @@ import '../utils/locale_helper.dart';
 import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
-import 'statistics_screen.dart';
 import 'adhkar_screen.dart';
+import '../widgets/prominent_disclosure_dialog.dart';
 
 import 'quran_screen.dart';
 
-import 'surah_detail_screen.dart';
 import '../services/database_service.dart';
 
 /// HomeScreen is the main dashboard of the app.
@@ -100,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (call.method == 'onStatsUpdated') {
         // Native code has updated stats (e.g., user interacted with overlay)
         // Reload the data to reflect changes
-        _loadData();
+        await _loadData();
       }
     });
   }
@@ -122,10 +120,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
 
     // Load last read verse
-    _loadLastReadVerse();
+    await _loadLastReadVerse();
 
     // Load icons in background
-    _preloadAppIcons(blockedApps);
+    await _preloadAppIcons(blockedApps);
   }
 
   // OPTIMIZATION: Batch load all icons, then single setState
@@ -241,9 +239,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onPressed: () => _navigateTo(const SettingsScreen()),
         ),
         IconButton(
-          icon: const Icon(Icons.bar_chart_sharp),
-          color: theme.textTheme.bodySmall?.color,
-          onPressed: () => _navigateTo(const StatisticsScreen()),
+          icon: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              const Icon(Icons.bar_chart_sharp),
+              Positioned(
+                bottom: -4,
+                right: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppConstants.secondaryGold,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    LocaleHelper.isArabic ? 'قريباً' : 'Soon',
+                    style: const TextStyle(
+                      fontSize: 8,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5),
+          onPressed: null,
         ),
       ],
     );
@@ -520,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     color: AppConstants.primaryGreen.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(
+                  child: const Icon(
                     Icons.apps_rounded,
                     color: AppConstants.primaryGreen,
                     size: 18,
@@ -750,7 +775,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             icon: const Icon(Icons.notifications_active, size: 16),
             label: const Text('Test Adhan'),
             style: TextButton.styleFrom(
-              foregroundColor: Colors.red.withOpacity(0.5),
+              foregroundColor: Colors.red.withValues(alpha: 0.5),
               textStyle: const TextStyle(fontSize: 12),
             ),
           ),
@@ -774,12 +799,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         print("rowId: $rowId");
         print("page: ${_lastReadVerse!.page}");
         await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) =>
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) =>
                 FullQuran(pageNumber: _lastReadVerse!.page, ayahUQNum: rowId!),
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: Duration.zero,
           ),
         );
-        _loadData();
+        await _loadData();
         return;
       } catch (e) {
         // Fallback
@@ -807,12 +834,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               builder: (_) => FullQuran(pageNumber: page, ayahUQNum: rowId),
             ),
           );
-          _loadData();
+          await _loadData();
           return;
         } else {
           print("rowId is null");
           // Fallback: If specific verse ID is missing, usage first verse of the page
           final pageVerses = await DatabaseService().getVersesForPage(page);
+
+          if (!mounted) return;
+
           if (pageVerses.isNotEmpty && pageVerses.first.id != null) {
             await Navigator.of(context).push(
               MaterialPageRoute(
@@ -822,25 +852,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             );
-            _loadData();
+            await _loadData();
             return;
           }
         }
-
-        // );
-
-        // await Navigator.of(context).push(
-        //   MaterialPageRoute(
-        //     builder: (_) => SurahDetailScreen(
-        //       surah: surah,
-        //       initialPage: lastRead['page'],
-        //       initialAyah: lastRead['ayah'],
-        //       highlightAyah: lastRead['ayah'],
-        //     ),
-        //   ),
-        // );
-        // _loadData();
-        // return;
       } catch (e) {
         // Fallback to list if error
       }
@@ -850,7 +865,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _navigateTo(const QuranScreen());
   }
 
-  void _onPermissionGranted() async {
+  Future<void> _onPermissionGranted() async {
     // 1. Fetch location
     final position = await LocationService().determinePosition();
 
@@ -868,7 +883,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     // 4. Reload UI
-    _loadData();
+    await _loadData();
   }
 
   void _navigateTo(Widget screen) {
@@ -893,6 +908,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
   bool _overlayGranted = false;
   bool _notificationGranted = false;
   bool _locationGranted = false;
+  bool _accessibilityGranted = false;
   bool _isChecking = true;
 
   @override
@@ -920,7 +936,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       _usageGranted &&
       _overlayGranted &&
       _notificationGranted &&
-      _locationGranted;
+      _locationGranted &&
+      _accessibilityGranted;
 
   Future<void> _checkPermissions() async {
     // Check Notification
@@ -931,6 +948,10 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     // Check Usage stats via AppMonitorService
     final usageStatus = await AppMonitorService().hasUsageStatsPermission();
 
+    // Check Accessibility
+    final accessibilityStatus = await AppMonitorService()
+        .isAccessibilityServiceEnabled();
+
     // Check Location
     final locationStatus = await Permission.location.status;
 
@@ -938,6 +959,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       _notificationGranted = notificationStatus.isGranted;
       _overlayGranted = overlayStatus.isGranted;
       _usageGranted = usageStatus;
+      _accessibilityGranted = accessibilityStatus;
       _locationGranted = locationStatus.isGranted;
       _isChecking = false;
     });
@@ -956,6 +978,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     if (_isChecking || _allPermissionsGranted) return const SizedBox.shrink();
 
     return Container(
+      margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: AppConstants.backgroundMid.withValues(alpha: 0.3),
@@ -967,7 +990,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 12),
+          SizedBox(height: MediaQuery.of(context).size.height * 0.018),
           Text(
             LocaleHelper.isArabic
                 ? 'الصلاحيات المطلوبة'
@@ -1001,6 +1024,15 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
           ),
           const Divider(height: 16, color: Colors.white10),
           _buildPermissionRow(
+            icon: Icons.accessibility_new_rounded,
+            label: LocaleHelper.isArabic
+                ? 'خدمة إمكانية الوصول'
+                : 'Accessibility Service',
+            isGranted: _accessibilityGranted,
+            onTap: () => _showAccessibilityDisclosure(),
+          ),
+          const Divider(height: 16, color: Colors.white10),
+          _buildPermissionRow(
             icon: Icons.notifications_active_rounded,
             label: LocaleHelper.isArabic ? 'الإشعارات' : 'Notifications',
             isGranted: _notificationGranted,
@@ -1013,7 +1045,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
                 // Request permission
                 await Permission.notification.request();
               }
-              _checkPermissions(); // Re-check after returning
+              await _checkPermissions(); // Re-check after returning
               if (await Permission.notification.status.isGranted) {
                 widget.onPermissionChanged?.call();
               }
@@ -1031,7 +1063,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
               } else {
                 await Permission.location.request();
               }
-              _checkPermissions();
+              await _checkPermissions();
               if (await Permission.location.status.isGranted) {
                 widget.onPermissionChanged?.call();
               }
@@ -1118,5 +1150,10 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
     );
     intent.launch();
+  }
+
+  void _showAccessibilityDisclosure() {
+    ProminentDisclosureDialog.show(context);
+    // Note: HomeScreen already relies on didChangeAppLifecycleState to re-check permissions
   }
 }

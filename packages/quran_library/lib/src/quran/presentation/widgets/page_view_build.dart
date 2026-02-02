@@ -24,9 +24,9 @@ class PageViewBuild extends StatelessWidget {
     super.key,
     required this.circularProgressWidget,
     required this.languageCode,
-    required this.juzName,
-    required this.sajdaName,
-    required this.topTitleChild,
+    this.juzName,
+    this.sajdaName,
+    this.topTitleChild,
     required this.bookmarkList,
     required this.ayahSelectedFontColor,
     required this.textColor,
@@ -44,14 +44,16 @@ class PageViewBuild extends StatelessWidget {
     required this.isDark,
     required this.fontsName,
     required this.ayahBookmarked,
-    required this.anotherMenuChild,
-    required this.anotherMenuChildOnTap,
-    required this.secondMenuChild,
-    required this.secondMenuChildOnTap,
+    this.anotherMenuChild,
+    this.anotherMenuChildOnTap,
+    this.secondMenuChild,
+    this.secondMenuChildOnTap,
     required this.userContext,
     required this.pageIndex,
     required this.quranCtrl,
     required this.isFontsLocal,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final Widget? circularProgressWidget;
@@ -85,6 +87,8 @@ class PageViewBuild extends StatelessWidget {
   final int pageIndex;
   final QuranCtrl quranCtrl;
   final bool isFontsLocal;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -114,10 +118,18 @@ class PageViewBuild extends StatelessWidget {
                     child: TopAndBottomWidget(
                       pageIndex: pageIndex,
                       languageCode: languageCode,
-                      juzName: juzName,
-                      sajdaName: sajdaName,
+                      // juzName: juzName, // Deprecated, passed via style
+                      // sajdaName: sajdaName, // Deprecated, passed via style
                       isRight: pageIndex.isEven ? true : false,
-                      topTitleChild: topTitleChild,
+                      // topTitleChild: topTitleChild, // Deprecated, passed via style
+                      topBottomQuranStyle: (topBottomQuranStyle ??
+                              TopBottomQuranStyle.defaults(
+                                  isDark: isDark, context: context))
+                          .copyWith(
+                        juzName: juzName,
+                        sajdaName: sajdaName,
+                        topTitleChild: topTitleChild,
+                      ),
                       child: _QuranFontsPage(
                         context: userContext,
                         pageIndex: pageIndex,
@@ -145,6 +157,8 @@ class PageViewBuild extends StatelessWidget {
                         anotherMenuChildOnTap: anotherMenuChildOnTap,
                         secondMenuChild: secondMenuChild,
                         secondMenuChildOnTap: secondMenuChildOnTap,
+                        topBottomQuranStyle: topBottomQuranStyle,
+                        ayahMenuStyle: ayahMenuStyle,
                       ),
                     ))
             : quranCtrl.staticPages.isEmpty || quranCtrl.isLoading.value
@@ -176,6 +190,8 @@ class PageViewBuild extends StatelessWidget {
                     anotherMenuChildOnTap: anotherMenuChildOnTap,
                     secondMenuChild: secondMenuChild,
                     secondMenuChildOnTap: secondMenuChildOnTap,
+                    topBottomQuranStyle: topBottomQuranStyle,
+                    ayahMenuStyle: ayahMenuStyle,
                     ayahIconColor:
                         ayahIconColor ?? Theme.of(context).colorScheme.primary,
                     showAyahBookmarkedIcon: showAyahBookmarkedIcon,
@@ -217,6 +233,8 @@ class PageViewBuild extends StatelessWidget {
                   anotherMenuChildOnTap: anotherMenuChildOnTap,
                   secondMenuChild: secondMenuChild,
                   secondMenuChildOnTap: secondMenuChildOnTap,
+                  topBottomQuranStyle: topBottomQuranStyle,
+                  ayahMenuStyle: ayahMenuStyle,
                 ),
               ),
       ),

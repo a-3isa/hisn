@@ -27,7 +27,10 @@ class _DefaultFontsPage extends StatelessWidget {
   final Widget? secondMenuChild;
   final void Function(AyahModel ayah)? secondMenuChildOnTap;
   final Color ayahIconColor;
+
   final bool showAyahBookmarkedIcon;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   _DefaultFontsPage({
     required this.context,
@@ -56,6 +59,8 @@ class _DefaultFontsPage extends StatelessWidget {
     this.secondMenuChildOnTap,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   final quranCtrl = QuranCtrl.instance;
@@ -74,10 +79,15 @@ class _DefaultFontsPage extends StatelessWidget {
           ? TopAndBottomWidget(
               pageIndex: pageIndex,
               languageCode: languageCode,
-              juzName: juzName,
-              sajdaName: sajdaName,
               isRight: pageIndex.isEven ? true : false,
-              topTitleChild: topTitleChild,
+              topBottomQuranStyle: (topBottomQuranStyle ??
+                      TopBottomQuranStyle.defaults(
+                          isDark: isDark, context: context))
+                  .copyWith(
+                juzName: juzName,
+                sajdaName: sajdaName,
+                topTitleChild: topTitleChild,
+              ),
               child: (!kIsWeb && (Platform.isAndroid || Platform.isIOS))
                   ? isLandscape
                       ? SingleChildScrollView(
@@ -105,6 +115,8 @@ class _DefaultFontsPage extends StatelessWidget {
                             context: context,
                             ayahIconColor: ayahIconColor,
                             showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                            topBottomQuranStyle: topBottomQuranStyle,
+                            ayahMenuStyle: ayahMenuStyle,
                           ),
                         )
                       : DefaultFirstTwoSurahs(
@@ -131,6 +143,8 @@ class _DefaultFontsPage extends StatelessWidget {
                           context: context,
                           ayahIconColor: ayahIconColor,
                           showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                          topBottomQuranStyle: topBottomQuranStyle,
+                          ayahMenuStyle: ayahMenuStyle,
                         )
                   : DefaultFirstTwoSurahs(
                       surahNumber: surahNumber,
@@ -155,6 +169,8 @@ class _DefaultFontsPage extends StatelessWidget {
                       context: context,
                       ayahIconColor: ayahIconColor,
                       showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                      topBottomQuranStyle: topBottomQuranStyle,
+                      ayahMenuStyle: ayahMenuStyle,
                     ),
             )
           : DefaultOtherSurahs(
@@ -163,6 +179,14 @@ class _DefaultFontsPage extends StatelessWidget {
               juzName: juzName,
               sajdaName: sajdaName,
               topTitleChild: topTitleChild,
+              topBottomQuranStyle: (topBottomQuranStyle ??
+                      TopBottomQuranStyle.defaults(
+                          isDark: isDark, context: context))
+                  .copyWith(
+                juzName: juzName,
+                sajdaName: sajdaName,
+                topTitleChild: topTitleChild,
+              ),
               quranCtrl: quranCtrl,
               newSurahs: newSurahs,
               surahNumber: surahNumber,

@@ -559,9 +559,22 @@ class QuranLibraryScreen extends StatelessWidget {
                                                 circularProgressWidget:
                                                     circularProgressWidget,
                                                 languageCode: languageCode,
-                                                juzName: juzName,
-                                                sajdaName: sajdaName,
-                                                topTitleChild: topTitleChild,
+                                                // ignore: deprecated_member_use_from_same_package
+                                                // ignore: deprecated_member_use_from_same_package
+                                                // ignore: deprecated_member_use_from_same_package
+                                                topBottomQuranStyle:
+                                                    (topBottomQuranStyle ??
+                                                            TopBottomQuranStyle
+                                                                .defaults(
+                                                                    isDark:
+                                                                        isDark,
+                                                                    context:
+                                                                        context))
+                                                        .copyWith(
+                                                  juzName: juzName,
+                                                  sajdaName: sajdaName,
+                                                  topTitleChild: topTitleChild,
+                                                ),
                                                 bookmarkList: bookmarkList,
                                                 ayahSelectedFontColor:
                                                     ayahSelectedFontColor,
@@ -584,12 +597,32 @@ class QuranLibraryScreen extends StatelessWidget {
                                                 isDark: isDark,
                                                 fontsName: fontsName,
                                                 ayahBookmarked: ayahBookmarked,
+                                                // ignore: deprecated_member_use_from_same_package
+                                                ayahMenuStyle: (ayahMenuStyle ??
+                                                        AyahMenuStyle.defaults(
+                                                            isDark: isDark,
+                                                            context: context))
+                                                    .copyWith(
+                                                        // We can't fully migrate custom widgets/callbacks to AyahMenuStyle
+                                                        // without breaking changes if customMenuItems doesn't support the callback logic.
+                                                        // However, for now we will pass the style.
+                                                        // The downstream widgets likely still read the deprecated parameters if we don't pass them.
+                                                        // Wait, if we DON'T pass them, they are null.
+                                                        // If downstream widgets prefer Style, they use Style.
+                                                        ),
+                                                // We continuing to pass these for now because AyahMenuStyle migration
+                                                // for 'onTap' with 'AyahModel' is not straightforward if customMenuItems is just List<Widget>.
+                                                // We silence the warnings.
+                                                // ignore: deprecated_member_use_from_same_package
                                                 anotherMenuChild:
                                                     anotherMenuChild,
+                                                // ignore: deprecated_member_use_from_same_package
                                                 anotherMenuChildOnTap:
                                                     anotherMenuChildOnTap,
+                                                // ignore: deprecated_member_use_from_same_package
                                                 secondMenuChild:
                                                     secondMenuChild,
+                                                // ignore: deprecated_member_use_from_same_package
                                                 secondMenuChildOnTap:
                                                     secondMenuChildOnTap,
                                                 userContext: parentContext,

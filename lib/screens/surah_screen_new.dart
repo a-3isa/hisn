@@ -39,12 +39,13 @@ class _SurahScreenState extends State<SurahScreen> {
     return QuranLibraryScreen(
       parentContext: context,
       isDark: true,
-      showAyahBookmarkedIcon: true,
-      appLanguageCode: 'en',
-      // ayahIconColor: Colors.teal,
-      // backgroundColor: Colors.white,
-      // textColor: Colors.black,
-      isFontsLocal: false,
+      appLanguageCode: 'ar',
+      ayahSelectedBackgroundColor: Theme.of(
+        context,
+      ).colorScheme.primary.withValues(alpha: .2),
+      ayahIconColor: Theme.of(context).colorScheme.primary,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+
       // tafsirStyle:
       //     TafsirStyle.defaults(isDark: false, context: context).copyWith(
       //   widthOfBottomSheet: 500,

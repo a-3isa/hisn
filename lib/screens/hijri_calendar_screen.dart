@@ -80,13 +80,13 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
   Widget _buildMonthHeader(bool isArabic, ThemeData theme) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      color: AppConstants.primaryGreen.withOpacity(0.1),
+      color: AppConstants.primaryGreen.withValues(alpha: 0.1),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
             onPressed: () => _changeMonth(-1),
-            icon: Icon(
+            icon: const Icon(
               Icons.chevron_left_rounded,
               color: AppConstants.primaryGreen,
               size: 30,
@@ -115,7 +115,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
           ),
           IconButton(
             onPressed: () => _changeMonth(1),
-            icon: Icon(
+            icon: const Icon(
               Icons.chevron_right_rounded,
               color: AppConstants.primaryGreen,
               size: 30,
@@ -145,7 +145,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
       tempHijri.hMonth,
       tempHijri.hDay,
     );
-    final firstWeekday = gregorianDate.weekday; // 1 = Mon, 7 = Sun.
+
     // Adjust logic if needed based on start of week preferences (e.g. Sat or Sun)
 
     // Let's assume week starts on Sunday (typical for religious calendars) or Monday.
@@ -164,7 +164,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
           const SizedBox(height: 10),
           Expanded(
             child: GridView.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
@@ -185,7 +185,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                     borderRadius: BorderRadius.circular(10),
                     border: isToday
                         ? null
-                        : Border.all(color: Colors.grey.withOpacity(0.2)),
+                        : Border.all(color: Colors.grey.withValues(alpha: 0.2)),
                   ),
                   child: Stack(
                     children: [
@@ -217,9 +217,9 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                             fontFamily: 'Inter',
                             fontSize: 10,
                             color: isToday
-                                ? Colors.white.withOpacity(0.8)
-                                : theme.textTheme.bodySmall?.color?.withOpacity(
-                                    0.6,
+                                ? Colors.white.withValues(alpha: 0.8)
+                                : theme.textTheme.bodySmall?.color?.withValues(
+                                    alpha: 0.6,
                                   ),
                           ),
                         ),

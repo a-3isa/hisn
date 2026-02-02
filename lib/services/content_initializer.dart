@@ -78,7 +78,7 @@ class ContentInitializer {
   Future<List<ContentItem>> initializeContent() async {
     // Legacy support: just do local load + wait for sync (old behavior)
     final items = await loadLocalContent();
-    syncWithApi();
+    await syncWithApi();
     return items;
   }
 

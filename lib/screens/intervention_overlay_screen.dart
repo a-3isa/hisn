@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,8 +36,6 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
-  // ignore: unused_field
-  late Animation<double> _blurAnimation;
 
   @override
   void initState() {
@@ -57,15 +56,11 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
       CurvedAnimation(parent: _animationController, curve: Curves.easeOutBack),
     );
 
-    _blurAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
-
     // Initial load logic...
     _tryInitialLoad();
   }
 
-  void _tryInitialLoad() async {
+  Future<void> _tryInitialLoad() async {
     try {
       // Try synchronous cache first
       final scheduledContent = StorageService.getNextScheduledContent();
@@ -83,8 +78,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
               _isLoading = false;
             });
             // Track that this content was actually displayed
-            StorageService.addToRecentlyShownIds(scheduledContent.id);
-            _animationController.forward();
+            await StorageService.addToRecentlyShownIds(scheduledContent.id);
+            unawaited(_animationController.forward());
             _scheduleNextContentInBackground();
           }
         } else {
@@ -106,7 +101,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
           _content = _createFallbackContent();
           _isLoading = false;
         });
-        _animationController.forward();
+        unawaited(_animationController.forward());
       }
     }
   }
@@ -122,7 +117,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
             _content = _createFallbackContent();
             if (mounted) {
               setState(() => _isLoading = false);
-              _animationController.forward();
+              unawaited(_animationController.forward());
             }
           }
         }),
@@ -132,7 +127,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
       if (mounted) {
         _content = _createFallbackContent();
         setState(() => _isLoading = false);
-        _animationController.forward();
+        unawaited(_animationController.forward());
       }
     }
   }
@@ -228,7 +223,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     try {
       await platform.invokeMethod('continueToApp');
     } catch (_) {
-      SystemNavigator.pop();
+      await SystemNavigator.pop();
     }
   }
 
@@ -401,10 +396,10 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                 const SizedBox(height: 16),
                 Text(
                   _content!.transliteration!,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 15,
-                    color: const Color(0xFF4F5D75), // Soft Grey
+                    color: Color(0xFF4F5D75), // Soft Grey
                     fontStyle: FontStyle.italic,
                   ),
                   textAlign: TextAlign.center,
@@ -497,7 +492,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
         args['page'] = _content!.page;
       }
     } else if (_content!.isSupplication) {
-      final adhkarId = int.tryParse(_content!.id.split('_').last ?? '0') ?? 0;
+      final adhkarId = int.tryParse(_content!.id.split('_').last) ?? 0;
       args['adhkarId'] = adhkarId;
       args['categoryName'] = _content!.categoryName;
     }
@@ -508,7 +503,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     } catch (e) {
       _log('Error navigating to source: $e');
       // Fallback to continue
-      _handleContinue();
+      await _handleContinue();
     }
   }
 
@@ -516,7 +511,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     try {
       await platform.invokeMethod('continueToApp');
     } catch (_) {
-      SystemNavigator.pop();
+      await SystemNavigator.pop();
     }
   }
 

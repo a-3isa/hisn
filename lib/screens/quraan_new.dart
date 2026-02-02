@@ -30,8 +30,31 @@ class _FullQuranState extends State<FullQuran> {
             page: page,
           );
           if (mounted) {
+            ScaffoldMessenger.of(context).clearSnackBars();
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Marked as last read')),
+              SnackBar(
+                content: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Marked as last read',
+                      style: TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                margin: const EdgeInsets.all(16),
+                duration: const Duration(seconds: 2),
+              ),
             );
           }
         };
@@ -42,13 +65,12 @@ class _FullQuranState extends State<FullQuran> {
     return QuranLibraryScreen(
       parentContext: context,
       isDark: true,
-      showAyahBookmarkedIcon: true,
-      appLanguageCode: 'en',
-      // ayahIconColor: Colors.teal,
-      // backgroundColor: Colors.white,
-      // textColor: Colors.black,
-      isFontsLocal: false,
-      // tafsirStyle:
+      appLanguageCode: 'ar',
+      ayahSelectedBackgroundColor: Theme.of(
+        context,
+      ).colorScheme.primary.withValues(alpha: .2),
+      ayahIconColor: Theme.of(context).colorScheme.primary,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       //     TafsirStyle.defaults(isDark: false, context: context).copyWith(
       //   widthOfBottomSheet: 500,
       //   heightOfBottomSheet: MediaQuery.sizeOf(context).height * 0.9,

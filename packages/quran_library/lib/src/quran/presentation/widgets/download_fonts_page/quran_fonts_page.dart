@@ -30,6 +30,8 @@ class _QuranFontsPage extends StatelessWidget {
   final void Function(AyahModel ayah)? anotherMenuChildOnTap;
   final Widget? secondMenuChild;
   final void Function(AyahModel ayah)? secondMenuChildOnTap;
+  final TopBottomQuranStyle? topBottomQuranStyle;
+  final AyahMenuStyle? ayahMenuStyle;
 
   const _QuranFontsPage({
     required this.context,
@@ -57,6 +59,8 @@ class _QuranFontsPage extends StatelessWidget {
     this.anotherMenuChildOnTap,
     this.secondMenuChild,
     this.secondMenuChildOnTap,
+    this.topBottomQuranStyle,
+    this.ayahMenuStyle,
   });
 
   @override
@@ -111,6 +115,8 @@ class _QuranFontsPage extends StatelessWidget {
                           anotherMenuChildOnTap: anotherMenuChildOnTap,
                           context: context,
                           quranCtrl: quranCtrl,
+                          topBottomQuranStyle: topBottomQuranStyle,
+                          ayahMenuStyle: ayahMenuStyle,
                         ),
                       )
                     : PageBuild(
@@ -140,6 +146,8 @@ class _QuranFontsPage extends StatelessWidget {
                         anotherMenuChildOnTap: anotherMenuChildOnTap,
                         context: context,
                         quranCtrl: quranCtrl,
+                        topBottomQuranStyle: topBottomQuranStyle,
+                        ayahMenuStyle: ayahMenuStyle,
                       )
                 : PageBuild(
                     pageIndex: pageIndex,
@@ -167,6 +175,8 @@ class _QuranFontsPage extends StatelessWidget {
                     anotherMenuChildOnTap: anotherMenuChildOnTap,
                     context: context,
                     quranCtrl: quranCtrl,
+                    topBottomQuranStyle: topBottomQuranStyle,
+                    ayahMenuStyle: ayahMenuStyle,
                   ),
       ),
     );

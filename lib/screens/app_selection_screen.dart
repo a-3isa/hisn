@@ -316,7 +316,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       // Complete onboarding and go to Home
       await StorageService.setOnboardingComplete(true);
       if (!mounted) return;
-      Navigator.of(
+      await Navigator.of(
         context,
       ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
     } else {
@@ -682,7 +682,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     if (status == 'denied') {
       setState(() => _isLoading = false);
       if (!mounted) return;
-      showDialog(
+      await showDialog(
         context: context,
         builder: (context) => AlertDialog(
           backgroundColor: AppConstants.backgroundDark,
