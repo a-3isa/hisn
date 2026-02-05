@@ -3,6 +3,7 @@
 
 import 'dart:ui' as ui;
 import '../services/storage_service.dart';
+import '../data/surah_static_data.dart';
 
 /// LocaleHelper provides utility functions for locale-aware text display.
 class LocaleHelper {
@@ -49,5 +50,45 @@ class LocaleHelper {
       return arabic ?? english ?? '';
     }
     return english ?? arabic ?? '';
+  }
+
+  /// Convert Western digits (0-9) to Arabic numerals (٠-٩)
+  static String toArabicDigits(int number) {
+    const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    return number
+        .toString()
+        .split('')
+        .map((char) {
+          final digit = int.tryParse(char);
+          return digit != null ? arabicDigits[digit] : char;
+        })
+        .join('');
+  }
+
+  /// Format ayah number with ornate brackets: ﴿{num}﴾
+  /// Uses Arabic digits if locale is Arabic, Western otherwise
+  static String formatAyahNumber(int ayahNum, {bool useArabicDigits = true}) {
+    final numStr = useArabicDigits
+        ? toArabicDigits(ayahNum)
+        : ayahNum.toString();
+    // \uFD3F = ﴿ (Ornate Right Parenthesis)
+    // \uFD3E = ﴾ (Ornate Left Parenthesis)
+    return '\uFD3F$numStr\uFD3E';
+  }
+
+  /// Strip existing numbers like (1) or ( ١ ) from ayah text
+  static String stripAyahNumbers(String text) {
+    return text.replaceAll(RegExp(r'\s*\([\d\u0660-\u0669]+\)\s*$'), '');
+  }
+
+  /// Get localized surah name by ID
+  /// Returns Arabic name if isArabic is true, English otherwise
+  static String getSurahName(int surahId, {bool isArabic = true}) {
+    try {
+      final surah = surahStaticData.firstWhere((s) => s['id'] == surahId);
+      return isArabic ? surah['nameAr'] as String : surah['nameEn'] as String;
+    } catch (_) {
+      return surahId.toString(); // Fallback to ID if not found
+    }
   }
 }

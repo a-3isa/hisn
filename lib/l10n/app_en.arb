@@ -24,6 +24,8 @@
   "permissionNotificationSubtitle": "Keep protection active",
   "permissionLocation": "4. Location",
   "permissionLocationSubtitle": "Calculate accurate prayer times",
+  "permissionAccessibility": "5. Accessibility Service",
+  "permissionAccessibilitySubtitle": "Required for smart hiding",
   "adhkar": "Adhkar",
 
   "morningAdhkar": "Morning Remembrance",
@@ -50,5 +52,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "languageArabic": "Arabic",
+  "languageEnglish": "English"
 }

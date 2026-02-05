@@ -85,6 +85,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get permissionLocationSubtitle => 'لحساب أوقات الصلاة بدقة';
 
   @override
+  String get permissionAccessibility => '٥. خدمة إمكانية الوصول';
+
+  @override
+  String get permissionAccessibilitySubtitle => 'مطلوب للإخفاء الذكي';
+
+  @override
   String get adhkar => 'الأذكار';
 
   @override
@@ -143,4 +149,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String frequencyStatusCountdown(int minutes) {
     return 'المقاطعة التالية خلال ~$minutes دقيقة';
   }
+
+  @override
+  String get languageArabic => 'العربية';
+
+  @override
+  String get languageEnglish => 'الإنجليزية';
 }

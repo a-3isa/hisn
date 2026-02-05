@@ -8,6 +8,7 @@ class _QuranTopBar extends StatelessWidget {
   final DownloadFontsDialogStyle? downloadFontsDialogStyle;
   final Color? backgroundColor;
   final bool? isSingleSurah;
+  final VoidCallback? onThemeChanged;
 
   const _QuranTopBar(
     this.languageCode,
@@ -17,6 +18,7 @@ class _QuranTopBar extends StatelessWidget {
     this.downloadFontsDialogStyle,
     this.backgroundColor,
     this.isSingleSurah = false,
+    this.onThemeChanged,
   });
 
   @override
@@ -117,7 +119,15 @@ class _QuranTopBar extends StatelessWidget {
                     languageCode: languageCode,
                     isFontsLocal: isFontsLocal,
                     isDark: isDark,
-                  )
+                  ),
+                IconButton(
+                  onPressed: onThemeChanged,
+                  icon: Icon(
+                    Icons.lightbulb_outline,
+                    color: defaults.iconColor ??
+                        Theme.of(context).colorScheme.primary,
+                  ),
+                ),
               ],
             )
           ],

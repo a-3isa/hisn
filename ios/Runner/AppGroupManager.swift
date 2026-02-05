@@ -61,6 +61,28 @@ class AppGroupManager {
         defaults?.removeObject(forKey: "unlock_timestamp")
     }
     
+    // MARK: - Deferred Unlock (Suppression)
+    static func writeDeferredUnlock(bundleId: String, timestamp: Double) {
+        let defaults = getUserDefaults()
+        defaults?.set(bundleId, forKey: "deferred_unlock_bundle_id")
+        defaults?.set(timestamp, forKey: "deferred_unlock_timestamp")
+    }
+    
+    static func readDeferredUnlock() -> (String, Double)? {
+        let defaults = getUserDefaults()
+        guard let bundleId = defaults?.string(forKey: "deferred_unlock_bundle_id"),
+              let timestamp = defaults?.double(forKey: "deferred_unlock_timestamp") else {
+            return nil
+        }
+        return (bundleId, timestamp)
+    }
+    
+    static func clearDeferredUnlock() {
+        let defaults = getUserDefaults()
+        defaults?.removeObject(forKey: "deferred_unlock_bundle_id")
+        defaults?.removeObject(forKey: "deferred_unlock_timestamp")
+    }
+    
     // MARK: - Unlock Duration
     static func writeUnlockDuration(seconds: Int) {
         getUserDefaults()?.set(seconds, forKey: "unlock_duration_seconds")

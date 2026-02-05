@@ -102,6 +102,7 @@
         <service
             android:name=".HesnMonitorService"
             android:foregroundServiceType="dataSync"
+            android:stopWithTask="false"
             android:exported="false" />
         
         <!-- Boot Receiver to restart service after reboot -->
@@ -118,6 +119,12 @@
         <!-- Prayer Alarm Receiver -->
         <receiver
             android:name=".PrayerAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        
+        <!-- Service Restart Receiver for resilience -->
+        <receiver
+            android:name=".ServiceRestartReceiver"
             android:enabled="true"
             android:exported="false" />
             

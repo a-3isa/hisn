@@ -51,33 +51,34 @@ class HesnAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
-                val packageName = event.packageName?.toString() ?: ""
-                
-                if (packageName == "com.android.systemui") {
-                    if (!isSystemUIActive) {
-                        isSystemUIActive = true
-                        applicationContext.sendBroadcast(Intent(ACTION_SUPPRESS_OVERLAY))
-                        Log.d(TAG, "SystemUI interaction start broadcast")
-                    }
-                } else if (packageName.isNotEmpty() && packageName != "com.ahmed.hisn") {
-                    // Broader set of apps usually means we are back in a normal context
-                    if (isSystemUIActive) {
-                        isSystemUIActive = false
-                        Log.d(TAG, "SystemUI interaction ended - focus returned to $packageName")
+        try {
+            when (event.eventType) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                    val packageName = event.packageName?.toString() ?: ""
+                    
+                    if (packageName == "com.android.systemui") {
+                        if (!isSystemUIActive) {
+                            isSystemUIActive = true
+                            applicationContext.sendBroadcast(Intent(ACTION_SUPPRESS_OVERLAY))
+                            // Log.d(TAG, "SystemUI interaction start broadcast")
+                        }
+                    } else if (packageName.isNotEmpty() && packageName != "com.ahmed.hisn") {
+                        // Broader set of apps usually means we are back in a normal context
+                        if (isSystemUIActive) {
+                            isSystemUIActive = false
+                            // Log.d(TAG, "SystemUI interaction ended - focus returned to $packageName")
+                        }
                     }
                 }
+                AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                    val packageName = event.packageName?.toString() ?: ""
+                    lastNotificationTime = System.currentTimeMillis()
+                    // Log.d(TAG, "Notification received from: $packageName")
+                }
             }
-            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
-                val packageName = event.packageName?.toString() ?: ""
-                // Logic: If a blocked app sends a notification, we want to suppress the overlay for a bit
-                // so the user can actually read/decide on the notification.
-                lastNotificationTime = System.currentTimeMillis()
-                Log.d(TAG, "Notification received from: $packageName")
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in onAccessibilityEvent", e)
         }
     }
 

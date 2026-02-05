@@ -140,7 +140,18 @@ class PrayerSchedulerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "onStartCommand called")
         // Must start foreground to execute while app is in background/starting
-        startForeground(NOTIFICATION_ID, createNotification())
+        // Must start foreground to execute while app is in background/starting
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                 startForeground(NOTIFICATION_ID, createNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                 startForeground(NOTIFICATION_ID, createNotification())
+            }
+        } catch (e: Exception) {
+             Log.e(TAG, "Error starting PrayerSchedulerService foreground", e)
+             stopSelf()
+             return START_NOT_STICKY
+        }
         
         // Schedule prayer alarms using static helper
         scheduleAlarms(this)

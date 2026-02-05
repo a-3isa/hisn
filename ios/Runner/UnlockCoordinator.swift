@@ -10,6 +10,11 @@ class UnlockCoordinator {
     private var isUnlockInProgress = false
     private let notificationManager: NotificationManager
     
+    // Suppression State
+    var lastNotificationTime: TimeInterval = 0
+    private let notificationSuppressionWindow: TimeInterval = 10.0
+    private var suppressionCheckTimer: Timer?
+    
     init(flutterChannel: FlutterMethodChannel, notificationManager: NotificationManager) {
         self.flutterChannel = flutterChannel
         self.notificationManager = notificationManager
@@ -38,9 +43,18 @@ class UnlockCoordinator {
         
         // Restore state if we were in middle of unlock
         restoreState()
+        
+        // Start deferred unlock check timer
+        Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.checkDeferredUnlock()
+        }
     }
     
-    private func restoreState() {
+    func restoreState() {
+        print("[\(Date())] 🔄 Restoring unlock state (boot/relaunch)...")
+        // Matches Android BootWorker behavior: restore shields and unlock state on boot/relaunch.
+        // Prayer rescheduling is Android-only and not applicable to iOS.
+        
         if let (bundleId, endTimestamp) = AppGroupManager.readUnlockState() {
             let now = Date().timeIntervalSince1970
             if endTimestamp > now {
@@ -51,6 +65,73 @@ class UnlockCoordinator {
                 print("Found expired unlock for \(bundleId), reapplying shields immediately")
                 reapplyShield(bundleId: bundleId)
             }
+        } else {
+            // Safe guard: detect malformed values matching Android implementation
+            let defaults = AppGroupManager.getUserDefaults()
+            let hasBundle = defaults?.object(forKey: "unlock_active_bundle_id") != nil
+            let hasTime = defaults?.object(forKey: "unlock_end_timestamp") != nil
+            
+            if hasBundle || hasTime {
+                print("[\(Date())] ⚠️ Error reading unlock state: Malformed or partial data. Clearing AppGroup.")
+                AppGroupManager.clearUnlockState()
+            } else {
+                print("[\(Date())] ✅ No active unlock state to restore (clean boot)")
+            }
+        }
+    }
+    
+    // MARK: - Suppression Logic
+    
+    func shouldSuppressUnlock() -> Bool {
+        // Check 1: App State (Background/Inactive)
+        let appState = UIApplication.shared.applicationState
+        if appState != .active {
+            print("Suppression active: App in background/inactive (state: \(appState.rawValue))")
+            return true
+        }
+        
+        // Check 2: Recent Notification
+        let timeSinceNotification = Date().timeIntervalSince1970 - lastNotificationTime
+        if timeSinceNotification < notificationSuppressionWindow {
+            print("Suppression active: Recent notification (\(String(format: "%.1f", timeSinceNotification))s ago)")
+            return true
+        }
+        
+        // Check 3: Screen Lock Proxy (Brightness)
+        let isScreenOff = UIScreen.main.brightness == 0.0
+        let isCaptured = UIScreen.main.isCaptured
+        if isScreenOff {
+            print("Suppression active: Screen appears off/locked (brightness: 0)")
+            return true
+        }
+        
+        if isCaptured {
+            print("Suppression active: Screen is being captured/mirrored")
+            return true
+        }
+        
+        print("Suppression check passed: appState=\(appState.rawValue), recentNotif=\(String(format: "%.1f", timeSinceNotification))s, screenLocked=\(isScreenOff), captured=\(isCaptured)")
+        return false
+    }
+    
+    private func checkDeferredUnlock() {
+        guard let (bundleId, timestamp) = AppGroupManager.readDeferredUnlock() else { return }
+        
+        let now = Date().timeIntervalSince1970
+        // Expire after 30 seconds
+        if now - timestamp > 30.0 {
+            print("Deferred unlock expired for \(bundleId), clearing")
+            AppGroupManager.clearDeferredUnlock()
+            return
+        }
+        
+        // Check if we can proceed now
+        if !shouldSuppressUnlock() {
+            print("Suppression cleared for deferred unlock: \(bundleId)")
+            AppGroupManager.clearDeferredUnlock()
+            executeUnlockFlow(bundleId: bundleId)
+        } else {
+            print("Deferred unlock still suppressed for \(bundleId)")
         }
     }
     
@@ -82,6 +163,14 @@ class UnlockCoordinator {
     }
     
     private func executeUnlockFlow(bundleId: String) {
+        // Check suppression before proceeding
+        if shouldSuppressUnlock() {
+             print("[\(Date())] ⏸️ Unlock suppressed, deferring request")
+             AppGroupManager.writeDeferredUnlock(bundleId: bundleId, timestamp: Date().timeIntervalSince1970)
+             AppGroupManager.clearUnlockRequest() // Clear the immediate request as it's now deferred
+             return
+        }
+
         isUnlockInProgress = true
         
         // Clear the request flag immediately so we don't process it again
@@ -177,67 +266,45 @@ class UnlockCoordinator {
             return
         }
         
-        // Step 3: Direct Navigation (Aligned with Android)
-        print("[\(Date())] Step 3: Triggering direct navigation")
+        // Step 3: Schedule Reflection Notification (NotificationManager handles navigation on tap)
+        print("[\(Date())] Step 3: Fetching notification payload from Flutter")
         
-        print("[\(Date())] Navigation Payload: \(userInfo)")
-        
-        // Activate scene to foreground the app and ensure navigation
-        DispatchQueue.main.async {
-            if UIApplication.shared.applicationState == .active {
-                print("[\(Date())] App is active, navigating immediately")
-                self.performNavigation(userInfo: userInfo)
-            } else {
-                let activity = NSUserActivity(activityType: "com.hisn.navigation.content")
-                activity.userInfo = userInfo
-                print("[\(Date())] Requesting scene session activation to foreground app")
+        self.flutterChannel.invokeMethod("getNotificationPayload", arguments: nil) { [weak self] result in
+            guard let self = self else { return }
+            
+            var title = "Time for a moment"
+            var body = "Read an Ayah to continue using your app"
+            var finalUserInfo = userInfo
+            
+            if let dict = result as? [String: Any] {
+                if let t = dict["title"] as? String { title = t }
+                if let b = dict["body"] as? String { body = b }
                 
-                var navigationPerformed = false
-                var observer: NSObjectProtocol?
-                let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { _ in
-                    if !navigationPerformed {
-                        print("[\(Date())] Timeout: performing navigation")
-                        self.performNavigation(userInfo: userInfo)
-                        navigationPerformed = true
-                    }
-                }
-                
-                observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                    if !navigationPerformed {
-                        print("[\(Date())] App became active, performing navigation")
-                        self?.performNavigation(userInfo: userInfo)
-                        navigationPerformed = true
-                        timer.invalidate()
-                    }
-                    if let observer = observer {
-                        NotificationCenter.default.removeObserver(observer)
-                    }
-                }
-                
-                if #available(iOS 13.0, *) {
-                    UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil, errorHandler: { error in
-                        print("[\(Date())] Scene activation failed: \(error.localizedDescription)")
-                        if !navigationPerformed {
-                            self.performNavigation(userInfo: userInfo)
-                            navigationPerformed = true
-                            timer.invalidate()
-                            if let observer = observer {
-                                NotificationCenter.default.removeObserver(observer)
-                            }
+                // Merge content keys if present in payload (overwriting defaults)
+                for (key, value) in dict {
+                    if key == "title" || key == "body" { continue }
+                    
+                    // Comment 1: Do not overwrite Int fields with Strings. Prefer Ints.
+                    if key == "surahId" || key == "ayahNum" || key == "adhkarId" {
+                        if let intVal = value as? Int {
+                            finalUserInfo[key] = intVal
+                        } else if let strVal = value as? String, let intVal = Int(strVal) {
+                            finalUserInfo[key] = intVal
                         }
-                    })
-                } else {
-                    // If not available, perform navigation immediately
-                    if !navigationPerformed {
-                        self.performNavigation(userInfo: userInfo)
-                        navigationPerformed = true
-                        timer.invalidate()
-                        if let observer = observer {
-                            NotificationCenter.default.removeObserver(observer)
-                        }
+                        // If parsing fails, keep the original Int value in finalUserInfo
+                    } else {
+                         finalUserInfo[key] = value
                     }
                 }
             }
+            
+            print("[\(Date())] Scheduling notification with title: \(title)")
+            self.notificationManager.scheduleNotification(
+                title: title,
+                body: body,
+                userInfo: finalUserInfo,
+                delay: 1.0 // 1s delay to allow app switch
+            )
         }
         
         // Step 4: Start Reblock Timer

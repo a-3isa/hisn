@@ -10,6 +10,7 @@ import 'storage_service.dart';
 import 'dart:io';
 import '../models/content_item.dart';
 import 'content_scheduler.dart';
+import '../utils/locale_helper.dart';
 
 /// AppMonitorService handles monitoring of blocked apps on Android.
 ///
@@ -846,9 +847,43 @@ class AppMonitorService extends ChangeNotifier {
     if (content == null) {
       return {};
     }
+
+    // Only format Quran content; leave Adhkar/Hisn as-is
+    String formattedText = content.arabic ?? '';
+    String formattedReference = content.reference;
+
+    if (content.isQuran && content.ayahNum != null) {
+      final isArabic = LocaleHelper.isArabic;
+
+      // 1. Strip existing numbers from text
+      final cleanText = LocaleHelper.stripAyahNumbers(formattedText);
+
+      // 2. Append ornate bracket with ayah number
+      final ayahNumFormatted = LocaleHelper.formatAyahNumber(
+        content.ayahNum!,
+        useArabicDigits: isArabic,
+      );
+      formattedText = '$cleanText $ayahNumFormatted';
+
+      // 3. Format reference: "سورة {name} : {ayah}" or "Surah {name} : {ayah}"
+      if (content.surahId != null) {
+        final surahName = LocaleHelper.getSurahName(
+          content.surahId!,
+          isArabic: isArabic,
+        );
+        final ayahDisplay = isArabic
+            ? LocaleHelper.toArabicDigits(content.ayahNum!)
+            : content.ayahNum.toString();
+
+        formattedReference = isArabic
+            ? 'سورة $surahName : $ayahDisplay'
+            : 'Surah $surahName : $ayahDisplay';
+      }
+    }
+
     return {
-      'ayah_text': content.arabic,
-      'ayah_reference': content.reference,
+      'ayah_text': formattedText,
+      'ayah_reference': formattedReference,
       'ayah_surah_id': content.surahId,
       'ayah_ayah_num': content.ayahNum,
       'ayah_category_name': content.categoryName,
@@ -863,17 +898,20 @@ class AppMonitorService extends ChangeNotifier {
     if (!Platform.isIOS) return;
 
     try {
+      // Use getCurrentAyahData() to get formatted text/reference
+      final formattedData = await getCurrentAyahData();
+
       await _iosShieldChannel.invokeMethod('syncAyahDataToAppGroup', {
-        'ayah_text': content.arabic,
-        'ayah_reference': content.reference,
-        'ayah_surah_id': content.surahId,
-        'ayah_ayah_num': content.ayahNum,
-        'ayah_category_name': content.categoryName,
-        'content_type': content.contentType.name,
-        'ayah_adhkar_id': content.adhkarId,
+        'ayah_text': formattedData['ayah_text'],
+        'ayah_reference': formattedData['ayah_reference'],
+        'ayah_surah_id': formattedData['ayah_surah_id'],
+        'ayah_ayah_num': formattedData['ayah_ayah_num'],
+        'ayah_category_name': formattedData['ayah_category_name'],
+        'content_type': formattedData['content_type'],
+        'ayah_adhkar_id': formattedData['ayah_adhkar_id'],
       });
       if (kDebugMode) {
-        print('[AppMonitorService] Synced ayah data to App Group');
+        print('[AppMonitorService] Synced formatted ayah data to App Group');
       }
     } on PlatformException catch (e) {
       if (kDebugMode) {
@@ -955,6 +993,8 @@ class AppMonitorService extends ChangeNotifier {
     switch (call.method) {
       case 'incrementAyahProgress':
         return await incrementAyahProgress();
+      case 'getNotificationPayload':
+        return await getNotificationPayload();
       case 'getUnlockDuration':
         // This direction (iOS -> Flutter) might not be needed if we sync down
         // But if iOS asks, we can answer.

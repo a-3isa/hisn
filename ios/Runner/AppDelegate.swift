@@ -18,6 +18,10 @@ import UIKit
     // 1. Restore shields FIRST (blocking is active immediately)
     ScreenTimeService.shared.restoreShieldsOnLaunch()
     
+    // Note: Prayer scheduling is Android-only (uses AlarmManager + BootWorker).
+    // iOS does not implement prayer notifications; prayer times are for in-app display only.
+    // Flutter's PrayerService communicates only with Android via 'com.hesn.app/prayer' channel.
+    
     // Register iOS Shield MethodChannel
     let controller = window?.rootViewController as! FlutterViewController
     let iosShieldChannel = FlutterMethodChannel(
@@ -32,6 +36,9 @@ import UIKit
     self.screenTimeManager = ScreenTimeManager(channel: iosShieldChannel)
     self.unlockCoordinator = UnlockCoordinator(flutterChannel: iosShieldChannel, notificationManager: notifManager)
     
+    // Restore unlock state immediately (matches Android BootWorker)
+    self.unlockCoordinator?.restoreState()
+    
     // Set Handlers
     if let handle = self.screenTimeManager?.handle {
         iosShieldChannel.setMethodCallHandler(handle)
@@ -44,5 +51,39 @@ import UIKit
     self.unlockCoordinator?.startObserving()
     
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+    
+  // MARK: - Notification Tracking
+  // Track notification arrival to suppress unlocking (10s window)
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    print("Notification willPresent, updating suppression timer")
+    self.unlockCoordinator?.lastNotificationTime = Date().timeIntervalSince1970
+    
+    // Call super/delegate logic if needed, or default behavior
+    if let notifManager = self.notificationManager {
+        notifManager.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+    } else {
+        completionHandler([.alert, .badge, .sound])
+    }
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    print("Notification didReceive, updating suppression timer")
+    self.unlockCoordinator?.lastNotificationTime = Date().timeIntervalSince1970
+    
+    // Delegate to existing manager
+    if let notifManager = self.notificationManager {
+        notifManager.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+    } else {
+        completionHandler()
+    }
   }
 }

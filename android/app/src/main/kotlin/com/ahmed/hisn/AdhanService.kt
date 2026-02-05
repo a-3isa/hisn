@@ -132,7 +132,18 @@ class AdhanService : Service() {
 
         // CRITICAL: Must call startForeground IMMEDIATELY
         val notification = createNotification(isPlaying = true)
-        startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+             Log.e(TAG, "Error starting actions foreground service", e)
+             // If we can't start foreground, we can't play reliable audio or keep service alive.
+             stopSelf()
+             return START_NOT_STICKY
+        }
 
         if (intent != null && intent.action != ACTION_DISMISS) {
             Log.d(TAG, "Starting Adhan for $prayerName")

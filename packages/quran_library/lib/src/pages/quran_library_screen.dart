@@ -84,6 +84,7 @@ class QuranLibraryScreen extends StatelessWidget {
     this.ayahDownloadManagerStyle,
     required this.parentContext,
     this.topBottomQuranStyle,
+    this.onThemeChanged,
   });
 
   final dynamic storageService;
@@ -370,7 +371,10 @@ class QuranLibraryScreen extends StatelessWidget {
 
   // تخصيص نمط الجزء العلوي والسفلي للمصحف
   /// [topBottomQuranStyle] top/bottom style customization for the Quran
+  /// [topBottomQuranStyle] top/bottom style customization for the Quran
   final TopBottomQuranStyle? topBottomQuranStyle;
+
+  final VoidCallback? onThemeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -739,6 +743,7 @@ class QuranLibraryScreen extends StatelessWidget {
                                               downloadFontsDialogStyle:
                                                   downloadFontsDialogStyle,
                                               isFontsLocal: isFontsLocal,
+                                              onThemeChanged: onThemeChanged,
                                             )
                                           : const SizedBox.shrink(),
                                     ],

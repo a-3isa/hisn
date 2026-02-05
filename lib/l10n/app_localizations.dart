@@ -242,6 +242,18 @@ abstract class AppLocalizations {
   /// **'Calculate accurate prayer times'**
   String get permissionLocationSubtitle;
 
+  /// No description provided for @permissionAccessibility.
+  ///
+  /// In en, this message translates to:
+  /// **'5. Accessibility Service'**
+  String get permissionAccessibility;
+
+  /// No description provided for @permissionAccessibilitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Required for smart hiding'**
+  String get permissionAccessibilitySubtitle;
+
   /// No description provided for @adhkar.
   ///
   /// In en, this message translates to:
@@ -355,6 +367,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next interruption in ~{minutes} min'**
   String frequencyStatusCountdown(int minutes);
+
+  /// No description provided for @languageArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Arabic'**
+  String get languageArabic;
+
+  /// No description provided for @languageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
 }
 
 class _AppLocalizationsDelegate

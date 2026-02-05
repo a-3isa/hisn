@@ -144,8 +144,8 @@ class ProminentDisclosureDialog extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
           child: CircleAvatar(
             radius: 3,
             backgroundColor: AppConstants.textSecondary,

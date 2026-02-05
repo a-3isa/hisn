@@ -30,7 +30,7 @@ import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
 import 'screens/surah_detail_screen.dart';
 import 'screens/adhkar_detail_screen.dart';
-import 'screens/quraan_new.dart';
+import 'screens/surah_screen_new.dart';
 
 /// Main entry point for the Hesn app
 void main() async {
@@ -48,12 +48,15 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Set system UI overlay style
+  // Enable Edge-to-Edge mode
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+  // Set system UI overlay style - only set icon brightness, colors handled by Android
+  // Note: On Android 15+, bar colors are controlled by enableEdgeToEdge() in MainActivity
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
+      // Icon brightness will adapt based on app theme or be set per screen
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AppConstants.backgroundDark,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -96,7 +99,7 @@ void main() async {
 /// Check if this is an overlay launch by trying to get blocked package
 /// Retries multiple times to handle method channel initialization race condition
 Future<bool> _checkIfOverlay() async {
-  const channel = MethodChannel('com.example.hisn/overlay');
+  const channel = MethodChannel('com.ahmed.hisn/overlay');
 
   // Retry up to 2 times with very short timeout
   for (int attempt = 0; attempt < 1; attempt++) {
@@ -374,7 +377,7 @@ class _HesnAppState extends State<HesnApp> {
               await _navigatorKey.currentState?.push(
                 PageRouteBuilder(
                   pageBuilder: (context, animation, secondaryAnimation) =>
-                      FullQuran(
+                      SurahScreen(
                         pageNumber: targetPage,
                         ayahUQNum: ayahUniqueId! + 1,
                       ),

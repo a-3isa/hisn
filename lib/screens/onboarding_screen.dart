@@ -248,7 +248,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       // Auto-request permissions when landing on the permission page
                       if (pages[index].isPermissionPage) {
                         // Small delay to let the page transition finish
-                        Future.delayed(const Duration(milliseconds: 500), () {
+                        Future.delayed(const Duration(milliseconds: 100), () {
                           if (mounted) _requestStandardPermissions();
                         });
                       }
@@ -767,8 +767,8 @@ class PermissionButtons extends StatelessWidget {
         const SizedBox(height: 10),
         _buildGlassPermissionButton(
           icon: Icons.accessibility_new_rounded,
-          label: 'Accessibility Service', // TODO: Localize
-          subtitle: 'Required for smart hiding', // TODO: Localize
+          label: l10n.permissionAccessibility,
+          subtitle: l10n.permissionAccessibilitySubtitle,
           isGranted: accessibilityGranted,
           onTap: onAccessibilityTap,
         ),
@@ -793,7 +793,7 @@ class PermissionButtons extends StatelessWidget {
           child: DecoratedBox(
             decoration: const BoxDecoration(),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
+              duration: const Duration(milliseconds: 50),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -821,7 +821,7 @@ class PermissionButtons extends StatelessWidget {
                 children: [
                   // Icon with animated background
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 100),
+                    duration: const Duration(milliseconds: 50),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: isGranted

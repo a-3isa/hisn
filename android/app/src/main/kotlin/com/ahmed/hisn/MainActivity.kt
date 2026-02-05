@@ -9,8 +9,16 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import androidx.core.view.WindowCompat
 
 class MainActivity: FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Enable edge-to-edge display
+        // Note: On Android 15+, edge-to-edge is default. This ensures backward compatibility.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        super.onCreate(savedInstanceState)
+    }
+
     private val CHANNEL = "com.hesn.app/monitor"
     private val PRAYER_CHANNEL = "com.hesn.app/prayer"
     private val STATS_CHANNEL = "com.hesn.app/stats"
@@ -79,6 +87,15 @@ class MainActivity: FlutterActivity() {
             } else {
                 android.util.Log.d("MainActivity", "App is cold - navigation will be checked on startup")
             }
+        } else if (intent.action == "CLEAR_HEALTH_NOTIFICATION") {
+            // User tapped health notification - clear the flag so new notifications can be sent
+            android.util.Log.d("MainActivity", "Clearing health notification flag")
+            val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("health_notification_showing", false).apply()
+            
+            // Also dismiss the notification
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            notificationManager.cancel(9999)
         }
     }
 
@@ -206,7 +223,54 @@ class MainActivity: FlutterActivity() {
         handleIntent(intent, false)
     }
     
-    // ... existing onResume/onPause ...
+    override fun onResume() {
+        super.onResume()
+        
+        // Check if service needs to be restarted after background restriction
+        val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val needsRestart = prefs.getBoolean("service_needs_restart", false)
+        
+        if (needsRestart) {
+            android.util.Log.d("MainActivity", "Service needs restart - attempting to restart HesnMonitorService")
+            // Clear the flag first
+            prefs.edit()
+                .putBoolean("service_needs_restart", false)
+                .putBoolean("health_notification_showing", false) // Clear notification flag
+                .apply()
+            
+            // Try to restart the service (app is now in foreground, so it should work)
+            try {
+                startMonitorService()
+                android.util.Log.d("MainActivity", "Successfully restarted HesnMonitorService")
+            } catch (e: Exception) {
+                android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
+            }
+        }
+        
+        // Schedule periodic health check for service monitoring
+        // This runs every 30 minutes to detect if service has stopped
+        scheduleServiceHealthCheck()
+        
+        // Register stats update receiver
+        val filter = IntentFilter("com.hesn.app.STATS_UPDATED")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(statsUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(statsUpdateReceiver, filter)
+        }
+    }
+    
+    override fun onPause() {
+        super.onPause()
+        // Unregister stats receiver
+        try {
+            unregisterReceiver(statsUpdateReceiver)
+        } catch (e: Exception) {
+            // Already unregistered or never registered
+        }
+    }
+    
+    
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -270,6 +334,30 @@ class MainActivity: FlutterActivity() {
         val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         intent.data = android.net.Uri.parse("package:$packageName")
         startActivity(intent)
+    }
+    
+    private fun scheduleServiceHealthCheck() {
+        try {
+            // Create periodic work request for health checks every 30 minutes
+            val healthCheckRequest = androidx.work.PeriodicWorkRequestBuilder<ServiceHealthWorker>(
+                30, java.util.concurrent.TimeUnit.MINUTES
+            ).setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiresBatteryNotLow(false) // Run even when battery is low
+                    .build()
+            ).build()
+            
+            // Enqueue with KEEP policy to avoid duplicates
+            androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                "service_health_check",
+                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                healthCheckRequest
+            )
+            
+            android.util.Log.d("MainActivity", "Scheduled service health check worker")
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Failed to schedule health check", e)
+        }
     }
     
     private fun checkLocationPermission(): Boolean {

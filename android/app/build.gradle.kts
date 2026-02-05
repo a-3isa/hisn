@@ -18,7 +18,7 @@ plugins {
 
 android {
     namespace = "com.ahmed.hisn"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -33,7 +33,7 @@ android {
     defaultConfig {
         applicationId = "com.ahmed.hisn"
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -67,6 +67,7 @@ dependencies {
     // Google Play Services for Location
     implementation("com.google.android.gms:play-services-location:21.0.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.activity:activity-ktx:1.9.0")
 }
 
 flutter {

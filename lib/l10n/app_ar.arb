@@ -24,6 +24,8 @@
   "permissionNotificationSubtitle": "الحفاظ على الحماية نشطة",
   "permissionLocation": "٤. الموقع",
   "permissionLocationSubtitle": "لحساب أوقات الصلاة بدقة",
+  "permissionAccessibility": "٥. خدمة إمكانية الوصول",
+  "permissionAccessibilitySubtitle": "مطلوب للإخفاء الذكي",
   "adhkar": "الأذكار",
 
   "morningAdhkar": "أذكار الصباح",
@@ -43,5 +45,7 @@
   "frequencyStatusActive": "يعمل عند كل فتح للتطبيق",
   "frequencyStatusNextTrigger": "سيتم تفعيل المحتوى عند الفتح القادم",
   "frequencyStatusReady": "جاهز للمقاطعة التالية",
-  "frequencyStatusCountdown": "المقاطعة التالية خلال ~{minutes} دقيقة"
+  "frequencyStatusCountdown": "المقاطعة التالية خلال ~{minutes} دقيقة",
+  "languageArabic": "العربية",
+  "languageEnglish": "الإنجليزية"
 }

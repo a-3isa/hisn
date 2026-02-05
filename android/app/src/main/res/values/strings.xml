@@ -16,4 +16,5 @@
     <string name="notification_adhan_title">Time for %1$s</string>
     <string name="notification_action_stop">Stop Audio</string>
     <string name="notification_action_dismiss">Dismiss</string>
+    <string name="hisn_ul_muslim">Hisn ul-Muslim</string>
 </resources>

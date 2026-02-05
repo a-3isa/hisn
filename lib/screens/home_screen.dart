@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
-import 'package:hisn/screens/quraan_new.dart';
+import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
@@ -280,7 +280,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       color: AppConstants.primaryGreen,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.fromLTRB(
+          10,
+          10,
+          10,
+          10 + MediaQuery.of(context).padding.bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -801,7 +806,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await Navigator.of(context).push(
           PageRouteBuilder(
             pageBuilder: (context, animation, secondaryAnimation) =>
-                FullQuran(pageNumber: _lastReadVerse!.page, ayahUQNum: rowId!),
+                SurahScreen(
+                  pageNumber: _lastReadVerse!.page,
+                  ayahUQNum: rowId!,
+                ),
             transitionDuration: Duration.zero,
             reverseTransitionDuration: Duration.zero,
           ),
@@ -831,7 +839,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (rowId != null) {
           await Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => FullQuran(pageNumber: page, ayahUQNum: rowId),
+              builder: (_) => SurahScreen(pageNumber: page, ayahUQNum: rowId),
             ),
           );
           await _loadData();
@@ -846,7 +854,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (pageVerses.isNotEmpty && pageVerses.first.id != null) {
             await Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => FullQuran(
+                builder: (_) => SurahScreen(
                   pageNumber: page,
                   ayahUQNum: pageVerses.first.id!,
                 ),
@@ -1005,70 +1013,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
             ),
           ),
           const SizedBox(height: 12),
-          _buildPermissionRow(
-            icon: Icons.data_usage_rounded,
-            label: LocaleHelper.isArabic
-                ? 'إذن الوصول للاستخدام'
-                : 'Usage Access',
-            isGranted: _usageGranted,
-            onTap: () => _openUsageAccessSettings(),
-          ),
-          const Divider(height: 16, color: Colors.white10),
-          _buildPermissionRow(
-            icon: Icons.layers_rounded,
-            label: LocaleHelper.isArabic
-                ? 'العرض فوق التطبيقات'
-                : 'Display Over Apps',
-            isGranted: _overlayGranted,
-            onTap: () => _openOverlaySettings(),
-          ),
-          const Divider(height: 16, color: Colors.white10),
-          _buildPermissionRow(
-            icon: Icons.accessibility_new_rounded,
-            label: LocaleHelper.isArabic
-                ? 'خدمة إمكانية الوصول'
-                : 'Accessibility Service',
-            isGranted: _accessibilityGranted,
-            onTap: () => _showAccessibilityDisclosure(),
-          ),
-          const Divider(height: 16, color: Colors.white10),
-          _buildPermissionRow(
-            icon: Icons.notifications_active_rounded,
-            label: LocaleHelper.isArabic ? 'الإشعارات' : 'Notifications',
-            isGranted: _notificationGranted,
-            onTap: () async {
-              final status = await Permission.notification.status;
-              if (status.isPermanentlyDenied) {
-                // Open app settings if permanently denied
-                await openAppSettings();
-              } else {
-                // Request permission
-                await Permission.notification.request();
-              }
-              await _checkPermissions(); // Re-check after returning
-              if (await Permission.notification.status.isGranted) {
-                widget.onPermissionChanged?.call();
-              }
-            },
-          ),
-          const Divider(height: 16, color: Colors.white10),
-          _buildPermissionRow(
-            icon: Icons.location_on_rounded,
-            label: LocaleHelper.isArabic ? 'الموقع' : 'Location',
-            isGranted: _locationGranted,
-            onTap: () async {
-              final status = await Permission.location.status;
-              if (status.isPermanentlyDenied) {
-                await openAppSettings();
-              } else {
-                await Permission.location.request();
-              }
-              await _checkPermissions();
-              if (await Permission.location.status.isGranted) {
-                widget.onPermissionChanged?.call();
-              }
-            },
-          ),
+          // Only show missing permissions with dividers between them
+          ..._buildMissingPermissionRows(),
         ],
       ),
     );
@@ -1134,6 +1080,100 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         ],
       ),
     );
+  }
+
+  /// Builds a list of only missing permission rows with dividers between them
+  List<Widget> _buildMissingPermissionRows() {
+    final List<Widget> rows = [];
+
+    void addRow({
+      required IconData icon,
+      required String label,
+      required bool isGranted,
+      required VoidCallback onTap,
+    }) {
+      if (!isGranted) {
+        if (rows.isNotEmpty) {
+          rows.add(const Divider(height: 16, color: Colors.white10));
+        }
+        rows.add(
+          _buildPermissionRow(
+            icon: icon,
+            label: label,
+            isGranted: isGranted,
+            onTap: onTap,
+          ),
+        );
+      }
+    }
+
+    // Usage Access
+    addRow(
+      icon: Icons.data_usage_rounded,
+      label: LocaleHelper.isArabic ? 'إذن الوصول للاستخدام' : 'Usage Access',
+      isGranted: _usageGranted,
+      onTap: () => _openUsageAccessSettings(),
+    );
+
+    // Display Over Apps
+    addRow(
+      icon: Icons.layers_rounded,
+      label: LocaleHelper.isArabic
+          ? 'العرض فوق التطبيقات'
+          : 'Display Over Apps',
+      isGranted: _overlayGranted,
+      onTap: () => _openOverlaySettings(),
+    );
+
+    // Accessibility Service
+    addRow(
+      icon: Icons.accessibility_new_rounded,
+      label: LocaleHelper.isArabic
+          ? 'خدمة إمكانية الوصول'
+          : 'Accessibility Service',
+      isGranted: _accessibilityGranted,
+      onTap: () => _showAccessibilityDisclosure(),
+    );
+
+    // Notifications
+    addRow(
+      icon: Icons.notifications_active_rounded,
+      label: LocaleHelper.isArabic ? 'الإشعارات' : 'Notifications',
+      isGranted: _notificationGranted,
+      onTap: () async {
+        final status = await Permission.notification.status;
+        if (status.isPermanentlyDenied) {
+          await openAppSettings();
+        } else {
+          await Permission.notification.request();
+        }
+        await _checkPermissions();
+        if (await Permission.notification.status.isGranted) {
+          widget.onPermissionChanged?.call();
+        }
+      },
+    );
+
+    // Location
+    addRow(
+      icon: Icons.location_on_rounded,
+      label: LocaleHelper.isArabic ? 'الموقع' : 'Location',
+      isGranted: _locationGranted,
+      onTap: () async {
+        final status = await Permission.location.status;
+        if (status.isPermanentlyDenied) {
+          await openAppSettings();
+        } else {
+          await Permission.location.request();
+        }
+        await _checkPermissions();
+        if (await Permission.location.status.isGranted) {
+          widget.onPermissionChanged?.call();
+        }
+      },
+    );
+
+    return rows;
   }
 
   void _openUsageAccessSettings() {

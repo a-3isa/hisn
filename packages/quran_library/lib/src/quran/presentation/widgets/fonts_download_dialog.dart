@@ -22,7 +22,7 @@ class FontsDownloadDialog extends StatelessWidget {
     final QuranTopBarStyle defaults = topBarStyle ??
         QuranTopBarStyle.defaults(isDark: isDark, context: context);
     return Theme(
-      data: ThemeData(useMaterial3: true),
+      data: ThemeData(useMaterial3: false),
       child: IconButton(
         onPressed: () => showDialog(
             context: context,

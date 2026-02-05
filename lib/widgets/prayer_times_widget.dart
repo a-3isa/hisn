@@ -143,7 +143,7 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     final displayName = LocaleHelper.isArabic
         ? prayerName.arabicName
         : prayerName.displayName;
-    final timeStr = DateFormat.jm().format(time);
+    final timeStr = DateFormat.jm(LocaleHelper.languageCode).format(time);
 
     return Row(
       children: [
@@ -187,7 +187,7 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
         Text(
           timeStr,
           style: TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 14,
             fontWeight: isNext ? FontWeight.w700 : FontWeight.w500,
             color: isNext

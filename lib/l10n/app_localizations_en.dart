@@ -85,6 +85,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissionLocationSubtitle => 'Calculate accurate prayer times';
 
   @override
+  String get permissionAccessibility => '5. Accessibility Service';
+
+  @override
+  String get permissionAccessibilitySubtitle => 'Required for smart hiding';
+
+  @override
   String get adhkar => 'Adhkar';
 
   @override
@@ -142,4 +148,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String frequencyStatusCountdown(int minutes) {
     return 'Next interruption in ~$minutes min';
   }
+
+  @override
+  String get languageArabic => 'Arabic';
+
+  @override
+  String get languageEnglish => 'English';
 }

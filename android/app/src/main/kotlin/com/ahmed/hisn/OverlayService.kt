@@ -37,7 +37,22 @@ class OverlayService : Service() {
                 putExtra("package_name", packageName)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        context.startForegroundService(intent)
+                    } else {
+                        // Keep original logic for older versions if needed, though startForegroundService covers O+
+                        context.startForegroundService(intent)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to start foreground service", e)
+                    // If we can't start standard service, try fallback
+                    try {
+                        context.startService(intent)
+                    } catch (e2: Exception) {
+                        Log.e(TAG, "Failed to start service (fallback)", e2)
+                    }
+                }
             } else {
                 context.startService(intent)
             }
@@ -50,6 +65,7 @@ class OverlayService : Service() {
 
     private var windowManager: WindowManager? = null
     private var overlayView: android.view.View? = null
+    private var dismissInProgress = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -188,7 +204,17 @@ class OverlayService : Service() {
     private var missedPrayersList: ArrayList<Pair<String, Long>> = ArrayList()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, createNotification())
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, createNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIFICATION_ID, createNotification())
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting OverlayService foreground", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         
         val packageName = intent?.getStringExtra("package_name")
         
@@ -229,14 +255,21 @@ class OverlayService : Service() {
              }
         }
 
-        Log.d(TAG, "OverlayService onStartCommand: package=$packageName")
-        if (packageName != null) {
-            // Dismiss current overlay if any (to refresh with new data/prayer status)
-            if (overlayView != null) {
-                dismiss()
-            }
-            showOverlay()
+        Log.d(TAG, "OverlayService onStartCommand")
+        
+        // Check if dismiss is in progress - don't interrupt it
+        if (dismissInProgress) {
+            Log.d(TAG, "Dismiss in progress, ignoring show request")
+            return START_NOT_STICKY
         }
+        
+        // If overlay exists, don't show again (prevents flicker)
+        if (overlayView != null) {
+            Log.d(TAG, "Overlay already showing, ignoring refresh request")
+            return START_NOT_STICKY
+        }
+        
+        showOverlay()
         
         return START_NOT_STICKY
     }
@@ -249,7 +282,16 @@ class OverlayService : Service() {
     private var currentAdhkarId: Int = 0
 
     private fun showOverlay() {
-        if (overlayView != null) return
+        if (overlayView != null) {
+            Log.d(TAG, "Overlay already exists, skipping")
+            return
+        }
+        
+        // Check if dismiss is in progress - critical to prevent flicker
+        if (dismissInProgress) {
+            Log.d(TAG, "Dismiss in progress, cannot show overlay") 
+            return
+        }
         
         // Immediate check for suppression before animating
         if (HesnAccessibilityService.shouldSuppressOverlay(this)) {
@@ -271,10 +313,17 @@ class OverlayService : Service() {
             }
 
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    Log.d(TAG, "Back button pressed - dismissing")
-                    dismiss()
-                    return true
+                // Intercept on ACTION_DOWN for instant response, dismiss on ACTION_UP
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        Log.d(TAG, "Back button down - preparing dismiss")
+                        // Consume the down event
+                        return true
+                    } else if (event.action == KeyEvent.ACTION_UP) {
+                        Log.d(TAG, "Back button up - dismissing immediately")
+                        dismiss()
+                        return true
+                    }
                 }
                 return super.dispatchKeyEvent(event)
             }
@@ -343,14 +392,20 @@ class OverlayService : Service() {
         }
         
         // Window parameters
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            0,
+        val params = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                android.view.WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
+            },
+            // FLAG_NOT_FOCUSABLE removed to allow key events (back button)
+            // FLAG_NOT_TOUCH_MODAL allows touches outside to pass through
+            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         )
         
@@ -472,8 +527,20 @@ class OverlayService : Service() {
     }
     
     /**
-     * Get content from SQLite databases with metadata.
+     * Helper to get localized context based on app settings
      */
+    private fun getLocalizedContext(context: Context): Context {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val langCode = prefs.getString("app_language", "ar") ?: "ar" // Default to Arabic
+        val locale = java.util.Locale(langCode)
+        java.util.Locale.setDefault(locale)
+        
+        val config = android.content.res.Configuration(context.resources.configuration)
+        config.setLocale(locale)
+        config.setLayoutDirection(locale)
+        return context.createConfigurationContext(config)
+    }
+
     /**
      * Get content from SQLite databases with metadata.
      * Updated to support Chunk-based reading.
@@ -767,7 +834,7 @@ class OverlayService : Service() {
                                              db.close()
                                              return ContentWithMetadata(
                                                  arabicText = text,
-                                                 reference = "Hisn ul-Muslim",
+                                                 reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
                                                  contentType = "hisn",
                                                  categoryName = category,
                                                  categoryId = categoryId,
@@ -857,7 +924,7 @@ class OverlayService : Service() {
                                      db.close()
                                      return ContentWithMetadata(
                                          arabicText = text,
-                                         reference = "Hisn ul-Muslim",
+                                         reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
                                          contentType = "hisn",
                                          categoryName = category,
                                          categoryId = categoryId,
@@ -932,7 +999,7 @@ class OverlayService : Service() {
                                  db.close()
                                  return ContentWithMetadata(
                                      arabicText = text,
-                                     reference = "Hisn ul-Muslim",
+                                     reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
                                      contentType = "hisn",
                                      categoryName = category,
                                      categoryId = categoryId,
@@ -1087,7 +1154,7 @@ class OverlayService : Service() {
                                 // Increment Hisn index for next time
                                 prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
                                 
-                                return Pair(text, "Hisn ul-Muslim")
+                               return Pair(text, getLocalizedContext(context).getString(R.string.hisn_ul_muslim))
                             }
                         }
                         cursor.close()
@@ -1105,56 +1172,81 @@ class OverlayService : Service() {
     }
 
     private fun dismiss() {
-        try {
-            val view = overlayView
-            if (view != null) {
-                // Animate fade out
-                view.animate()
-                    .alpha(0f)
-                    .setDuration(500)
-                    .withEndAction {
-                        try {
-                            windowManager?.removeView(view)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error removing overlay view", e)
-                        }
-                    }
-                    .start()
-                overlayView = null
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error triggering dismiss animation", e)
-            try {
-                if (overlayView != null) {
-                    windowManager?.removeView(overlayView)
-                    overlayView = null
-                }
-            } catch (e2: Exception) {
-                Log.e(TAG, "Error force removing overlay", e2)
-            }
+        // Prevent duplicate dismiss calls
+        if (dismissInProgress) {
+            Log.d(TAG, "Dismiss already in progress, ignoring")
+            return
         }
+        dismissInProgress = true
         
-        // Notify HesnMonitorService that overlay is dismissed
+        // Notify HesnMonitorService IMMEDIATELY to prevent re-trigger
         try {
             val dismissIntent = Intent(ACTION_OVERLAY_DISMISSED)
+            dismissIntent.setPackage(packageName)  // Ensure broadcast goes to our app
             sendBroadcast(dismissIntent)
             Log.d(TAG, "Sent overlay dismissed broadcast")
         } catch (e: Exception) {
             Log.e(TAG, "Error sending dismiss broadcast", e)
         }
         
-        // Delay stopping service slightly to allow animation to finish visually
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            stopSelf()
-        }, 550)
+        // Instant removal - no animation to prevent flicker
+        try {
+            val view = overlayView
+            overlayView = null
+            
+            if (view != null) {
+                view.alpha = 0f  // Make invisible instantly before removal
+                windowManager?.removeView(view)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error removing overlay view", e)
+        }
+        
+        dismissInProgress = false
+        stopSelf()
     }
+    
+    // Instant dismiss for navigation to prevent any visible flicker
+    private fun dismissInstant() {
+        if (dismissInProgress) {
+            return
+        }
+        dismissInProgress = true
+        
+        // Notify HesnMonitorService IMMEDIATELY
+        try {
+            val dismissIntent = Intent(ACTION_OVERLAY_DISMISSED)
+            dismissIntent.setPackage(packageName)  // Ensure broadcast goes to our app
+            sendBroadcast(dismissIntent)
+            Log.d(TAG, "Sent overlay dismissed broadcast (instant)")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error sending dismiss broadcast", e)
+        }
+        
+        try {
+            val view = overlayView
+            overlayView = null
+            
+            if (view != null) {
+                view.alpha = 0f  // Make invisible instantly before removal
+                // No animation - instant removal
+                windowManager?.removeView(view)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error removing overlay instantly", e)
+        }
+        
+        dismissInProgress = false
+        stopSelf()
+    }
+
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Overlay Service",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -1174,7 +1266,9 @@ class OverlayService : Service() {
             .setContentText("Intervention active")
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setShowWhen(false)
             .build()
     }
 
@@ -1204,18 +1298,6 @@ class OverlayService : Service() {
         fun dp(value: Int): Int = (value * density).toInt()
         fun dpf(value: Float): Float = value * density
         
-        // Helper to get localized context based on app settings
-        fun getLocalizedContext(context: Context): Context {
-            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val langCode = prefs.getString("app_language", "ar") ?: "ar" // Default to Arabic
-            val locale = java.util.Locale(langCode)
-            java.util.Locale.setDefault(locale)
-            
-            val config = android.content.res.Configuration(context.resources.configuration)
-            config.setLocale(locale)
-            config.setLayoutDirection(locale)
-            return context.createConfigurationContext(config)
-        }
 
         val localizedContext = getLocalizedContext(applicationContext)
 
@@ -1807,8 +1889,11 @@ class OverlayService : Service() {
                 setOnClickListener {
                     // SWAP: Button now means "Keep Reading Content" (Navigate to app)
                     recordInteraction(closedApp = true)
+                    // Fix navigation flicker: Navigate first, then dismiss after delay
                     navigateToContent()
-                    dismiss()
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        dismiss()
+                    }, 500)
                 }
             })
         }

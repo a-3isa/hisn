@@ -26,7 +26,7 @@ class InterventionOverlayScreen extends StatefulWidget {
 
 class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     with SingleTickerProviderStateMixin {
-  static const platform = MethodChannel('com.example.hisn/overlay');
+  static const platform = MethodChannel('com.ahmed.hisn/overlay');
 
   ContentItem? _content;
   bool _isLoading = true;

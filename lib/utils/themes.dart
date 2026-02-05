@@ -40,10 +40,9 @@ class AppThemes {
         foregroundColor: AppConstants.textPrimary,
         elevation: 0,
         centerTitle: false,
+        // Only set icon brightness - colors are handled by enableEdgeToEdge() on Android
         systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: AppConstants.backgroundDark,
           systemNavigationBarIconBrightness: Brightness.light,
         ),
         titleTextStyle: TextStyle(
@@ -395,10 +394,9 @@ class AppThemes {
         foregroundColor: AppConstants.textPrimaryLight,
         elevation: 0,
         centerTitle: false,
+        // Only set icon brightness - colors are handled by enableEdgeToEdge() on Android
         systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: AppConstants.backgroundLight,
           systemNavigationBarIconBrightness: Brightness.dark,
         ),
         titleTextStyle: TextStyle(

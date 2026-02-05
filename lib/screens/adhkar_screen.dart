@@ -11,6 +11,7 @@ import '../services/database_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 import 'adhkar_detail_screen.dart';
+import 'adhkar_search_results_screen.dart';
 
 /// AdhkarScreen displays adhkar categories in a beautiful grid layout.
 class AdhkarScreen extends StatefulWidget {
@@ -423,41 +424,47 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            // const SizedBox(height: 20),
-            // TextField(
-            //   autofocus: true,
-            //   style: const TextStyle(
-            //     fontFamily: 'Amiri',
-            //     fontSize: 18,
-            //     color: AppConstants.textPrimary,
-            //   ),
-            //   textDirection: LocaleHelper.isArabic
-            //       ? TextDirection.rtl
-            //       : TextDirection.ltr,
-            //   decoration: InputDecoration(
-            //     hintText: LocaleHelper.isArabic
-            //         ? 'ابحث في الأذكار...'
-            //         : 'Search Adhkar...',
-            //     hintStyle: TextStyle(
-            //       fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-            //       color: AppConstants.textSecondary.withValues(alpha: 0.5),
-            //     ),
-            //     prefixIcon: const Icon(
-            //       Icons.search_rounded,
-            //       color: AppConstants.textSecondary,
-            //     ),
-            //     filled: true,
-            //     fillColor: AppConstants.backgroundDark,
-            //     border: OutlineInputBorder(
-            //       borderRadius: BorderRadius.circular(12),
-            //       borderSide: BorderSide.none,
-            //     ),
-            //   ),
-            //   onSubmitted: (query) {
-            //     Navigator.pop(context);
-            //     // TODO: Implement search results screen
-            //   },
-            // ),
+            const SizedBox(height: 20),
+            TextField(
+              autofocus: true,
+              style: const TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 18,
+                color: AppConstants.textPrimary,
+              ),
+              textDirection: LocaleHelper.isArabic
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              decoration: InputDecoration(
+                hintText: LocaleHelper.isArabic
+                    ? 'ابحث في الأذكار...'
+                    : 'Search Adhkar...',
+                hintStyle: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  color: AppConstants.textSecondary.withValues(alpha: 0.5),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppConstants.textSecondary,
+                ),
+                filled: true,
+                fillColor: AppConstants.backgroundDark,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onSubmitted: (query) {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        AdhkarSearchResultsScreen(query: query),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 20),
           ],
         ),

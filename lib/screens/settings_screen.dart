@@ -104,7 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.of(context).padding.bottom,
+        ),
         children: [
           _buildFrequencySection(),
           const SizedBox(height: 24),
@@ -475,17 +480,18 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildLanguageSection() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('🌐', LocaleHelper.isArabic ? 'اللغة' : 'LANGUAGE'),
         _buildRadioOption(
-          'العربية',
+          l10n.languageArabic,
           _settings.appLanguage == 'ar',
           () => _updateSettings((s) => s.copyWith(appLanguage: 'ar')),
         ),
         _buildRadioOption(
-          'English',
+          l10n.languageEnglish,
           _settings.appLanguage == 'en',
           () => _updateSettings((s) => s.copyWith(appLanguage: 'en')),
         ),
