@@ -169,6 +169,9 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     super.initState();
     _showOnboarding = !StorageService.isOnboardingComplete();
     _initializeBackgroundServices();
+
+    // Increment launch count for delayed permission requests
+    StorageService.incrementAppLaunchCount();
   }
 
   Future<void> _initializeBackgroundServices() async {

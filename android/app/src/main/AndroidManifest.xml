@@ -43,6 +43,9 @@
     
     <!-- 10. Internet for content APIs -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- 11. Phone State - To detect calls and suppress overlay -->
+    <!-- 11. Phone State - To detect calls and suppress overlay - REMOVED -->
     
     <application
         android:label="Hisn"
@@ -122,25 +125,12 @@
             android:enabled="true"
             android:exported="false" />
         
-        <!-- Service Restart Receiver for resilience -->
+        <!-- Service Restart Receiver (Heartbeat) -->
         <receiver
             android:name=".ServiceRestartReceiver"
             android:enabled="true"
             android:exported="false" />
             
-        <!-- Accessibility Service for Overlay Suppression -->
-        <service
-            android:name=".HesnAccessibilityService"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
-        
     </application>
     
     

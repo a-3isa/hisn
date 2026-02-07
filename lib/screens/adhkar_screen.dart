@@ -12,6 +12,7 @@ import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 import 'adhkar_detail_screen.dart';
 import 'adhkar_search_results_screen.dart';
+import '../data/adhkar_data.dart';
 
 /// AdhkarScreen displays adhkar categories in a beautiful grid layout.
 class AdhkarScreen extends StatefulWidget {
@@ -316,9 +317,13 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                     const Spacer(),
                     // Category name
                     Text(
-                      // LocaleHelper.isArabic
-                      category.nameAr,
-                      // : (category.nameEn ?? category.nameAr),
+                      adhkarCategoryNames.containsKey(category.id)
+                          ? (LocaleHelper.isArabic
+                                ? adhkarCategoryNames[category.id]!['ar']!
+                                : adhkarCategoryNames[category.id]!['en']!)
+                          : (LocaleHelper.isArabic
+                                ? category.nameAr
+                                : (category.nameEn ?? category.nameAr)),
                       style: TextStyle(
                         fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: LocaleHelper.isArabic ? 18 : 14,

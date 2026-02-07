@@ -113,16 +113,146 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
         ],
       ),
       actions: [
-        if (!_isLoading && _adhkarList.isNotEmpty)
+        if (!_isLoading && _adhkarList.isNotEmpty) ...[
+          IconButton(
+            icon: const Icon(Icons.format_list_bulleted_rounded),
+            color: AppConstants.textSecondary,
+            onPressed: _showAdhkarList,
+            tooltip: 'Show List',
+          ),
           IconButton(
             iconSize: 30,
-            padding: const EdgeInsets.symmetric(horizontal: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             icon: const Icon(Icons.refresh_rounded),
             color: AppConstants.textSecondary,
             onPressed: _resetCurrentCounter,
             tooltip: 'Reset counter',
           ),
+        ],
       ],
+    );
+  }
+
+  void _showAdhkarList() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppConstants.backgroundDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      isScrollControlled: true,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.7,
+          minChildSize: 0.5,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (context, scrollController) {
+            return Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppConstants.overlayLight,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const CloseButton(color: AppConstants.textSecondary),
+                      Expanded(
+                        child: Text(
+                          widget.category.nameAr,
+                          style: const TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppConstants.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.rtl,
+                        ),
+                      ),
+                      const SizedBox(width: 40), // Balance CloseButton
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    controller: scrollController,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: _adhkarList.length,
+                    separatorBuilder: (context, index) => const Divider(
+                      height: 1,
+                      color: AppConstants.overlayLight,
+                    ),
+                    itemBuilder: (context, index) {
+                      final adhkar = _adhkarList[index];
+                      final isSelected = index == _currentIndex;
+
+                      return ListTile(
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pageController.jumpToPage(index);
+                          setState(() {
+                            _currentIndex = index;
+                          });
+                        },
+                        selected: isSelected,
+                        selectedTileColor: AppConstants.primaryGreen.withValues(
+                          alpha: 0.1,
+                        ),
+                        leading: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? AppConstants.primaryGreen
+                                : AppConstants.overlayLight,
+                          ),
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppConstants.textSecondary,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          adhkar.arabic.replaceAll(RegExp(r'[()]'), ''),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 18,
+                            color: isSelected
+                                ? AppConstants.primaryGreen
+                                : AppConstants.textPrimary,
+                          ),
+                          textDirection: TextDirection.rtl,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 4,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

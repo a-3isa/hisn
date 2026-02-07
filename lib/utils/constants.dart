@@ -146,44 +146,6 @@ class AppConstants {
   };
 
   // ========== Praise Messages ==========
-
-  // ========== Quran Data ==========
-
-  /// Start pages for each Juz (Madani Mushaf)
-  static const Map<int, int> juzStartPages = {
-    1: 1,
-    2: 22,
-    3: 42,
-    4: 62,
-    5: 82,
-    6: 102,
-    7: 121,
-    8: 142,
-    9: 162,
-    10: 182,
-    11: 201,
-    12: 222,
-    13: 242,
-    14: 262,
-    15: 282,
-    16: 302,
-    17: 322,
-    18: 342,
-    19: 362,
-    20: 382,
-    21: 402,
-    22: 422,
-    23: 442,
-    24: 462,
-    25: 482,
-    26: 502,
-    27: 522,
-    28: 542,
-    29: 562,
-    30: 582,
-  };
-
-  // ========== Praise Messages ==========
   /// Encouraging messages shown when user closes an app
   static const List<Map<String, String>> praiseMessages = [
     {
@@ -225,75 +187,6 @@ class AppConstants {
     final random =
         DateTime.now().millisecondsSinceEpoch % praiseMessages.length;
     return praiseMessages[random];
-  }
-
-  // ========== Alternative Activities ==========
-
-  /// Suggested activities when user closes an app
-  static const List<Map<String, dynamic>> alternativeActivities = [
-    {
-      'title': 'Read Quran',
-      'titleAr': 'اقرأ القرآن',
-      'icon': Icons.menu_book_rounded,
-      'duration': '10 min',
-      'durationAr': '١٠ دقائق',
-    },
-    {
-      'title': 'Make Dhikr',
-      'titleAr': 'اذكر الله',
-      'icon': Icons.favorite_rounded,
-      'duration': '5 min',
-      'durationAr': '٥ دقائق',
-    },
-    {
-      'title': 'Pray 2 Rakaat',
-      'titleAr': 'صلِّ ركعتين',
-      'icon': Icons.mosque_rounded,
-      'duration': '5 min',
-      'durationAr': '٥ دقائق',
-    },
-    {
-      'title': 'Call Family',
-      'titleAr': 'تواصل مع أهلك',
-      'icon': Icons.phone_rounded,
-      'duration': '15 min',
-      'durationAr': '١٥ دقيقة',
-    },
-    {
-      'title': 'Go for a Walk',
-      'titleAr': 'امشِ قليلاً',
-      'icon': Icons.directions_walk_rounded,
-      'duration': '20 min',
-      'durationAr': '٢٠ دقيقة',
-    },
-    {
-      'title': 'Read a Book',
-      'titleAr': 'اقرأ كتاباً',
-      'icon': Icons.auto_stories_rounded,
-      'duration': '15 min',
-      'durationAr': '١٥ دقيقة',
-    },
-    {
-      'title': 'Drink Water',
-      'titleAr': 'اشرب ماءً',
-      'icon': Icons.water_drop_rounded,
-      'duration': '1 min',
-      'durationAr': 'دقيقة',
-    },
-    {
-      'title': 'Stretch',
-      'titleAr': 'تمدّد',
-      'icon': Icons.self_improvement_rounded,
-      'duration': '5 min',
-      'durationAr': '٥ دقائق',
-    },
-  ];
-
-  /// Get a random set of alternative activities
-  static List<Map<String, dynamic>> getRandomActivities({int count = 3}) {
-    final shuffled = List<Map<String, dynamic>>.from(alternativeActivities)
-      ..shuffle();
-    return shuffled.take(count).toList();
   }
 
   // ========== Animation Durations ==========

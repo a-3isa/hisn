@@ -68,6 +68,89 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _setupStatsListener();
     _loadData();
+    // Check for battery optimization on 2nd launch
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkSecondLaunchBattery();
+    });
+  }
+
+  Future<void> _checkSecondLaunchBattery() async {
+    final launchCount = StorageService.getAppLaunchCount();
+    if (launchCount == 2) {
+      final status = await Permission.ignoreBatteryOptimizations.status;
+      if (!status.isGranted && mounted) {
+        // Show prominent dialog
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            backgroundColor: AppConstants.backgroundDark,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
+              children: [
+                const Icon(
+                  Icons.battery_alert_rounded,
+                  color: AppConstants.primaryGreen,
+                  size: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    LocaleHelper.isArabic
+                        ? 'تحسين موثوقية التطبيق'
+                        : 'Improve App Reliability',
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppConstants.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              LocaleHelper.isArabic
+                  ? 'لضمان ظهور الأذكار في الوقت المحدد، يرجى استثناء التطبيق من تحسينات البطارية.'
+                  : 'To ensure Athkar appear on time, please exclude the app from battery optimizations.',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 14,
+                color: AppConstants.textPrimary,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  LocaleHelper.isArabic ? 'لاحقاً' : 'Later',
+                  style: const TextStyle(color: AppConstants.textSecondary),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(context);
+                  await Permission.ignoreBatteryOptimizations.request();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConstants.primaryGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  LocaleHelper.isArabic ? 'حسناً' : 'Grant',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -915,8 +998,11 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
   bool _usageGranted = false;
   bool _overlayGranted = false;
   bool _notificationGranted = false;
+
   bool _locationGranted = false;
-  bool _accessibilityGranted = false;
+  bool _batteryGranted = false;
+  bool _showBatteryRow = false; // New flag for delayed display
+  // bool _accessibilityGranted = false; // Removed as requested
   bool _isChecking = true;
 
   @override
@@ -944,8 +1030,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       _usageGranted &&
       _overlayGranted &&
       _notificationGranted &&
-      _locationGranted &&
-      _accessibilityGranted;
+      (_batteryGranted || !_showBatteryRow);
+  // _accessibilityGranted;
 
   Future<void> _checkPermissions() async {
     // Check Notification
@@ -956,19 +1042,23 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     // Check Usage stats via AppMonitorService
     final usageStatus = await AppMonitorService().hasUsageStatsPermission();
 
-    // Check Accessibility
-    final accessibilityStatus = await AppMonitorService()
-        .isAccessibilityServiceEnabled();
-
     // Check Location
     final locationStatus = await Permission.location.status;
+
+    // Check Battery Optimization
+    final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
 
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
       _overlayGranted = overlayStatus.isGranted;
       _usageGranted = usageStatus;
-      _accessibilityGranted = accessibilityStatus;
+      // _accessibilityGranted = accessibilityStatus;
       _locationGranted = locationStatus.isGranted;
+      _batteryGranted = batteryStatus.isGranted;
+
+      // Only show battery row on 2nd launch onwards
+      _showBatteryRow = StorageService.getAppLaunchCount() >= 2;
+
       _isChecking = false;
     });
 
@@ -1125,7 +1215,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       onTap: () => _openOverlaySettings(),
     );
 
-    // Accessibility Service
+    // Accessibility Service - REMOVED
+    /*
     addRow(
       icon: Icons.accessibility_new_rounded,
       label: LocaleHelper.isArabic
@@ -1134,6 +1225,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       isGranted: _accessibilityGranted,
       onTap: () => _showAccessibilityDisclosure(),
     );
+    */
 
     // Notifications
     addRow(
@@ -1172,6 +1264,27 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         }
       },
     );
+
+    // Battery Optimization (New)
+    if (_showBatteryRow) {
+      addRow(
+        icon: Icons.battery_alert_rounded,
+        label: LocaleHelper.isArabic
+            ? 'تحسين البطارية (مهم)'
+            : 'Battery Optimization',
+        isGranted: _batteryGranted,
+        onTap: () async {
+          final status = await Permission.ignoreBatteryOptimizations.status;
+          if (status.isDenied) {
+            await Permission.ignoreBatteryOptimizations.request();
+          }
+          await _checkPermissions();
+          if (await Permission.ignoreBatteryOptimizations.status.isGranted) {
+            widget.onPermissionChanged?.call();
+          }
+        },
+      );
+    }
 
     return rows;
   }

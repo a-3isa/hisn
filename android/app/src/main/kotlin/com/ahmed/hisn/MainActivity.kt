@@ -17,6 +17,7 @@ class MainActivity: FlutterActivity() {
         // Note: On Android 15+, edge-to-edge is default. This ensures backward compatibility.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        PeriodicReminderReceiver.schedule(this)
     }
 
     private val CHANNEL = "com.hesn.app/monitor"
@@ -280,13 +281,7 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val am = getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-        val enabledServices = am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        for (service in enabledServices) {
-            if (service.id.contains(packageName) && service.id.contains("HesnAccessibilityService")) {
-                return true
-            }
-        }
+        // Service removed, always return false
         return false
     }
 

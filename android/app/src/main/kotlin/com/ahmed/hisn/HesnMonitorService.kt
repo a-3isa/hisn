@@ -16,9 +16,9 @@ import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
-import android.database.sqlite.SQLiteDatabase
-import java.io.File
-import java.util.Random
+
+import com.ahmed.hisn.ContentManager
+import com.ahmed.hisn.ContentWithMetadata
 
 class HesnMonitorService : Service(), android.content.SharedPreferences.OnSharedPreferenceChangeListener {
     
@@ -27,15 +27,21 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private val NOTIFICATION_ID = 1001
     private val POLL_INTERVAL_MS = 500L // Faster polling for responsive overlay
     
-    private var isRunning = false
-    private val handler = Handler(Looper.getMainLooper())
-    private var blockedPackages = HashSet<String>()
-    private var overlayShowing = false
-    private var overlayShownThisSession = false  // Tracks if overlay was shown in current blocked app session
-    private var lastDismissTime: Long = 0L  // Track when overlay was last dismissed
-    private var nonBlockedScanCount = 0     // Debounce counter
+    @Volatile private var isRunning = false
+    private var serviceThread: android.os.HandlerThread? = null
+    private var serviceHandler: Handler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var blockedPackages: Set<String> = emptySet()
+    @Volatile private var overlayShowing = false
+    private var overlayShownThisSession = false  
+    private var lastBlockedPackageName: String? = null // Track specific package for session
+    @Volatile private var lastDismissTime: Long = 0L  
+    private var nonBlockedScanCount = 0     
     
-    private var overlayView: android.view.View? = null
+    // Prefetched content for instant overlay
+    @Volatile private var nextOverlayContent: ContentWithMetadata? = null
+    
+    // private var overlayView: android.view.View? = null // Unused
     
     // Dismiss lockout to prevent re-triggering overlay during dismiss animation
     // The lastDismissTime variable is now declared above with a comment.
@@ -60,10 +66,21 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val KEY_LAST_OVERLAY_SHOWN = Constants.PrefKeys.LAST_OVERLAY_SHOWN_TIME
         const val KEY_INTERRUPTION_INTERVAL = Constants.PrefKeys.INTERRUPTION_INTERVAL_MINUTES
         const val DISMISS_COOLDOWN_MS = 20 * 1000L  // 20 second cooldown after dismiss
+        
+        // Reliability: Alarm Heartbeat Interval (5 Minutes)
+        const val HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000L 
     }
     
     override fun onCreate() {
         super.onCreate()
+        
+        // Initialize background thread for polling
+        serviceThread = android.os.HandlerThread("HesnMonitorBackground", android.os.Process.THREAD_PRIORITY_BACKGROUND)
+        serviceThread?.start()
+        serviceThread?.looper?.let {
+            serviceHandler = Handler(it)
+        }
+
         createNotificationChannel()
         
         val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
@@ -85,6 +102,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         // Content is now loaded on-demand from SQLite, no preloading needed
         // OverlayService.preloadContent(applicationContext)
+
+        // Prefetch content immediately on creation
+        prefetchContent()
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,8 +134,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
              return START_NOT_STICKY
         }
         startMonitoring()
-        // Changed from START_STICKY to START_REDELIVER_INTENT for better restart semantics
-        // This ensures the last intent is redelivered if the service is killed and restarted
+        
+        // Ensure we have content ready
+        if (nextOverlayContent == null) {
+            prefetchContent()
+        }
+        
+        // Schedule Reliability Heartbeat (Alarm)
+        scheduleHeartbeatAlarm()
+        
         return START_REDELIVER_INTENT
     }
     
@@ -163,7 +190,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        handler.removeCallbacksAndMessages(null)
+        // specific check for nullity before removing callbacks
+        serviceHandler?.removeCallbacksAndMessages(null)
+        serviceThread?.quitSafely()
+        serviceThread = null
+        serviceHandler = null
+        
         getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(this)
         
@@ -190,10 +222,17 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val cleaned = jsonString.replace("[", "").replace("]", "").replace("\"", "")
             val list = cleaned.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             
-            if (blockedPackages.toSet() != list.toSet()) {
-                blockedPackages.clear()
-                blockedPackages.addAll(list)
+            if (blockedPackages.size != list.size || !blockedPackages.containsAll(list)) {
+                blockedPackages = list.toSet() 
                 Log.d(TAG, "Loaded ${blockedPackages.size} blocked apps")
+            }
+        
+            // Restore session state
+            val persistedPackage = prefs.getString("last_session_package", null)
+            if (persistedPackage != null) {
+                lastBlockedPackageName = persistedPackage
+                // Also restore boolean flag if needed, usually implying we showed it
+                overlayShownThisSession = true
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error loading blocked apps", e)
@@ -208,7 +247,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         Log.d(TAG, "Starting monitoring loop...")
         isRunning = true
         
-        handler.post(object : Runnable {
+        serviceHandler?.post(object : Runnable {
             override fun run() {
                 if (!isRunning) {
                      Log.d(TAG, "Monitoring loop stopped because isRunning is false")
@@ -217,20 +256,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 
                 // Log.d(TAG, "Monitoring loop tick...") // Commented out to avoid spam, uncomment if needed
 
-                
-                // --- PRIORITY 1: Check if user is interacting with notification shade ---
-                // When notification shade is open or user recently interacted with a notification,
-                // we suppress TRIGGERING new overlays (but don't dismiss existing ones)
-                val isSuppressed = HesnAccessibilityService.shouldSuppressOverlay(this@HesnMonitorService)
+                // --- PRIORITY 1: Safety Checks (Standard APIs) ---
                 
                 val foregroundApp = getForegroundApp()
                 
-                // If SystemUI is active (notification shade, quick settings, etc.)
-                // Skip this monitoring tick entirely - don't trigger OR dismiss overlay
-                if (foregroundApp == "com.android.systemui" || isSystemUIPriority() || isSuppressed) {
-                    // Don't auto-dismiss overlay - just skip processing this tick
-                    // Overlay stays visible and will only be dismissed by user interaction
-                    handler.postDelayed(this, POLL_INTERVAL_MS)
+                // If SystemUI is active (Safety Suppression)
+                if (foregroundApp == "com.android.systemui" || isSystemUIPriority()) {
+                    // Skip processing - Don't show overlay
+                    serviceHandler?.postDelayed(this, POLL_INTERVAL_MS)
                     return
                 }
                 
@@ -238,15 +271,29 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 
                 // Case 1: User is in a blocked app
                 if (foregroundApp != null && blockedPackages.contains(foregroundApp)) {
-                    Log.d(TAG, "Foreground app IS blocked: $foregroundApp")
+                    // Log.d(TAG, "Foreground app IS blocked: $foregroundApp")
                     nonBlockedScanCount = 0
+                    
+                    // Session Logic: Did we already show for THIS specific app session?
+                    val sameSession = overlayShownThisSession && (lastBlockedPackageName == foregroundApp)
                     
                     // Show overlay only if:
                     // - Not already showing AND
-                    // - Not already shown and dismissed in this session
-                    if (!overlayShowing && !overlayShownThisSession) {
-                        Log.d(TAG, "User OPENED blocked app: $foregroundApp - triggering overlay")
+                    // - Not already shown for THIS session
+                    if (!overlayShowing && !sameSession) {
+                        Log.d(TAG, "Triggering overlay for: $foregroundApp")
                         showOverlay(isNewAppTransition = true)
+                        
+                        // Mark session as active for this package
+                        lastBlockedPackageName = foregroundApp
+                        
+                        // Persist immediately
+                        getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("last_session_package", foregroundApp)
+                            .apply()
+                            
+                        // Note: overlayShownThisSession will be set to true when overlay is dismissed
                     }
                 }
                 // Case 2: Overlay is showing and user switched apps - keep overlay visible
@@ -254,20 +301,26 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     // Ignore if the foreground app is our own app
                     if (foregroundApp == packageName) {
                         nonBlockedScanCount = 0
-                        handler.postDelayed(this, POLL_INTERVAL_MS)
+                        serviceHandler?.postDelayed(this, POLL_INTERVAL_MS)
                         return
                     }
-                    // Overlay stays visible - user must swipe or tap to dismiss
                 }
                 // Case 3: User left blocked apps - reset session flag
                 else if (foregroundApp != null && !blockedPackages.contains(foregroundApp)) {
-                    if (overlayShownThisSession) {
+                    if (overlayShownThisSession || lastBlockedPackageName != null) {
                         Log.d(TAG, "User left blocked apps (now in $foregroundApp) - resetting session")
                         overlayShownThisSession = false
+                        lastBlockedPackageName = null
+                        
+                        // Clear from persistence
+                        getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .remove("last_session_package")
+                            .apply()
                     }
                 }
                 
-                handler.postDelayed(this, POLL_INTERVAL_MS)
+                serviceHandler?.postDelayed(this, POLL_INTERVAL_MS)
             }
         })
     }
@@ -316,6 +369,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             return null
         }
     }
+    
 
     /**
      * Fallback to check if SystemUI has high priority (indicates interaction with shade/lockscreen)
@@ -336,6 +390,38 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             // Log.e(TAG, "Error checking process priority", e)
         }
         return false
+    }
+    
+    private fun scheduleHeartbeatAlarm() {
+        try {
+            val restartIntent = Intent(applicationContext, ServiceRestartReceiver::class.java)
+            val pendingIntent = android.app.PendingIntent.getBroadcast(
+                applicationContext,
+                999, // Unique request code for heartbeat
+                restartIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            val triggerTime = System.currentTimeMillis() + HEARTBEAT_INTERVAL_MS
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setExact(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+            }
+            // Log.d(TAG, "Scheduled heartbeat alarm for 5 mins")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule heartbeat", e)
+        }
     }
     
     // In-memory backup for last shown time to handle rapid re-entries
@@ -418,12 +504,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             return
         }
         
-        // Check accessibility suppression
-        if (HesnAccessibilityService.shouldSuppressOverlay(this)) {
-            Log.d(TAG, "Overlay suppressed by Accessibility state")
-            return
-        }
-
+        // Removed Accessibility suppression check
+        
         Log.d(TAG, "Showing overlay now! (Permission OK, Throttle OK)")
         
         // [FIX] Save the current time as last shown time IMPERATIVELY BEFORE showing
@@ -442,6 +524,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val missedPrayers = checkForIncompletePrayers()
             
             val intent = Intent(this, OverlayService::class.java).apply {
+                // Attach PREFETCHED content if available
+                if (nextOverlayContent != null) {
+                    putExtra("prefetched_content", nextOverlayContent)
+                    Log.d(TAG, "Attached prefetched content: ${nextOverlayContent?.contentType}")
+                }
+                
                 if (missedPrayers.isNotEmpty()) {
                     // Convert list to JSON string
                     val jsonArray = org.json.JSONArray()
@@ -464,6 +552,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             }
             
             overlayShowing = true
+            
+            // Invalidate used content and prefetch NEXT one
+            nextOverlayContent = null
+            prefetchContent()
             
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show overlay", e)
@@ -525,6 +617,22 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         return missedPrayers
     }
     
+    /**
+     * Load next content in background so it's ready when needed
+     */
+    private fun prefetchContent() {
+        Log.d(TAG, "Prefetching next content...")
+        Thread {
+            try {
+                // Use the shared ContentManager to get data
+                nextOverlayContent = ContentManager.getContentWithMetadata(applicationContext)
+                Log.d(TAG, "Prefetch complete: ${nextOverlayContent?.reference}")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error prefetching content", e)
+            }
+        }.start()
+    }
+    
     // NOTE: This function is now only called internally when needed
     // User-initiated dismissals come through the broadcast receiver
     private fun dismissOverlay() {
@@ -538,7 +646,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 "Hisn Protection",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Keeps Hisn protection active"
+                // description = "Keeps Hisn protection active"
                 setShowBadge(false)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -554,80 +662,26 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
 
-        val titleText = getAdhkarForTitle()
+        val adhkar = listOf(
+            "لا إله إلا الله",
+            "الله أكبر",
+            "سبحان الله",
+            "الحمد لله",
+            "لا حول ولا قوة إلا بالله",
+            "أستغفر الله",
+            "صلى على رسول الله"
+        )
+        val randomZekr = adhkar.random()
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(titleText)
-            .setContentText("Hisn Protection Active")
+            .setContentTitle(randomZekr)
             .setSmallIcon(R.drawable.ic_notification_shield)
-            .setContentIntent(pendingIntent)
+            // .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)  // Hide from lock screen
             .setShowWhen(false)  // Hide timestamp
             .setSilent(true)  // No sound or vibration
             .build()
-    }
-
-    private fun getAdhkarForTitle(): String {
-        try {
-            val hisnDb = getDatabasePath("hisnul_muslim.sqlite")
-            if (!hisnDb.exists()) return "Hisn Protection Active"
-
-            val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
-            var text = ""
-
-            // 1. Try Favorites (User Request: fetch random adhkar from user_favorites)
-            try {
-                val favCursor = db.rawQuery("SELECT a.arabic_text FROM adhkar a JOIN user_favorites f ON a.id = f.adhkar_id ORDER BY RANDOM() LIMIT 1", null)
-                if (favCursor.moveToFirst()) {
-                    val colIdx = favCursor.getColumnIndex("arabic_text")
-                    if (colIdx != -1) text = favCursor.getString(colIdx)
-                }
-                favCursor.close()
-            } catch (e: Exception) {
-                // Table might not exist or other error
-            }
-
-            // 2. Fallback to Time-Based/General if no favorites found
-            if (text.isEmpty()) {
-                val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-                val pFajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
-                val pDhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
-                val pAsr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
-                val pMaghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
-                val now = System.currentTimeMillis()
-
-                var categoryId = 0
-                if (pFajr > 0 && pDhuhr > 0 && now >= pFajr && now < pDhuhr) {
-                    categoryId = 1 // Morning
-                } else if (pAsr > 0 && pMaghrib > 0 && now >= pAsr && now < pMaghrib) {
-                    categoryId = 2 // Evening
-                }
-
-                val cursor = if (categoryId > 0) {
-                     db.rawQuery("SELECT arabic_text FROM adhkar WHERE category_id = $categoryId ORDER BY RANDOM() LIMIT 1", null)
-                } else {
-                     db.rawQuery("SELECT arabic_text FROM adhkar ORDER BY RANDOM() LIMIT 1", null)
-                }
-
-                if (cursor.moveToFirst()) {
-                    val colIdx = cursor.getColumnIndex("arabic_text")
-                    if (colIdx != -1) text = cursor.getString(colIdx)
-                }
-                cursor.close()
-            }
-            
-            db.close()
-            
-            if (text.isEmpty()) return "Hisn Protection Active"
-            
-            // Simple cleanup: remove trailing numbers in parenthesis
-            return text.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Error fetching adhkar for notification", e)
-            return "Hisn Protection Active"
-        }
     }
 }

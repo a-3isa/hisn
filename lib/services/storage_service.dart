@@ -50,6 +50,7 @@ class StorageService {
   static const String _keyContentIndex = 'content_index';
   static const String _keyScheduledContent = 'scheduled_content';
   static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
+  static const String _keyAppLaunchCount = 'app_launch_count';
 
   static const String _keyAdhkarCounters = 'adhkar_counters';
   static const String _keyAdhkarLastReset = 'adhkar_last_reset';
@@ -518,6 +519,24 @@ class StorageService {
   static Future<void> setOnboardingComplete(bool complete) async {
     _ensureInitialized();
     await _settingsBox!.put(_keyOnboardingComplete, complete);
+  }
+
+  // ================== App Launch Count ==================
+
+  /// Get the number of times the app has been launched
+  static int getAppLaunchCount() {
+    if (_settingsBox == null) return 0;
+    return (_settingsBox!.get(_keyAppLaunchCount) as int?) ?? 0;
+  }
+
+  /// Increment the app launch count
+  static Future<void> incrementAppLaunchCount() async {
+    _ensureInitialized();
+    final current = getAppLaunchCount();
+    await _settingsBox!.put(_keyAppLaunchCount, current + 1);
+    if (kDebugMode) {
+      print('[StorageService] App launch count incremented to ${current + 1}');
+    }
   }
 
   // ================== Sequential Content Index ==================

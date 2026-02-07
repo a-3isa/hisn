@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../models/adhkar_category.dart';
+import '../data/adhkar_data.dart';
 import 'database_service.dart';
 import 'storage_service.dart';
 import 'prayer_service.dart';
@@ -85,10 +86,24 @@ class AdhkarService with WidgetsBindingObserver {
 
   Future<List<AdhkarCategory>> _loadCategoriesInternal() async {
     try {
-      _categoriesCache = await _dbService.getAdhkarCategories();
+      // Use static data for instant loading
+      final categories = adhkarCategoryNames.entries.map((entry) {
+        return AdhkarCategory(
+          id: entry.key,
+          nameAr: entry.value['ar']!,
+          nameEn: entry.value['en'],
+          adhkarCount: 0, // Counts updated separately if needed
+          sortOrder: entry.key,
+          iconName: 'auto_awesome', // Default icon, can be refined
+        );
+      }).toList();
+
+      _categoriesCache = categories;
 
       if (kDebugMode) {
-        print('[AdhkarService] Loaded ${_categoriesCache!.length} categories');
+        print(
+          '[AdhkarService] Loaded ${categories.length} categories from static array',
+        );
       }
 
       _categoriesLoadingFuture = null; // Clear future

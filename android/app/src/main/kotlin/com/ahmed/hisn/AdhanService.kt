@@ -154,6 +154,17 @@ class AdhanService : Service() {
     }
 
     private fun playAdhan() {
+        // Check volume before playing
+        val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        Log.d(TAG, "Current Alarm Volume: $currentVolume / $maxVolume")
+
+        if (currentVolume == 0) {
+            Log.w(TAG, "Alarm volume is 0! Adhan might not be heard.")
+            // Ideally we could boost it, but respecting user settings is standard.
+            // However, we can try to use EVENT stream if Alarm is muted? No, keep it simple.
+        }
+
         // Attempt focus, but don't abort if denied. Just log it.
         val focusGranted = requestAudioFocus()
         if (!focusGranted) {
@@ -215,7 +226,13 @@ class AdhanService : Service() {
                     true
                 }
                 
-                prepareAsync()
+                try {
+                    prepareAsync()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to prepare MediaPlayer", e)
+                    stopAudio()
+                    updateNotificationToPersistent()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in playAdhan", e)
@@ -285,12 +302,12 @@ class AdhanService : Service() {
     private fun requestAudioFocus(): Boolean {
         // ... implementation same as before ...
         val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(audioAttributes)
                 .setOnAudioFocusChangeListener(focusChangeListener)
                 .build()
@@ -299,8 +316,8 @@ class AdhanService : Service() {
             @Suppress("DEPRECATION")
             return audioManager.requestAudioFocus(
                 focusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                AudioManager.STREAM_ALARM,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
     }

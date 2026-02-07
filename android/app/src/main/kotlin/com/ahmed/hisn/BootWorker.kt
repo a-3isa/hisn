@@ -23,6 +23,9 @@ class BootWorker(context: Context, workerParams: WorkerParameters) : Worker(cont
         // For now, I'll copy/adapt the logic to ensure it runs here.
         schedulePrayerAlarms(applicationContext)
         
+        // Schedule periodic reminder (Persistence)
+        PeriodicReminderReceiver.schedule(applicationContext)
+        
         Log.d(TAG, "BootWorker finished successfully.")
         return Result.success()
     }

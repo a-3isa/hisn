@@ -216,25 +216,6 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
-  /// Check if Accessibility Service is enabled
-  Future<bool> isAccessibilityServiceEnabled() async {
-    try {
-      final bool isEnabled = await _channel.invokeMethod(
-        'isAccessibilityServiceEnabled',
-      );
-      return isEnabled;
-    } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error checking accessibility service: ${e.message}',
-        );
-      }
-      return false;
-    } on MissingPluginException {
-      return false;
-    }
-  }
-
   /// Open Accessibility Settings
   Future<void> openAccessibilitySettings() async {
     try {

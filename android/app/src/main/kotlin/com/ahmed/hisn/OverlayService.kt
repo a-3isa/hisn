@@ -269,7 +269,12 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
         
-        showOverlay()
+        // CHECK FOR PREFETCHED CONTENT
+        val prefetchedContent = if (intent?.hasExtra("prefetched_content") == true) {
+             intent.getSerializableExtra("prefetched_content") as? ContentWithMetadata
+        } else null
+        
+        showOverlay(prefetchedContent)
         
         return START_NOT_STICKY
     }
@@ -281,11 +286,13 @@ class OverlayService : Service() {
     private var currentCategoryName: String = ""
     private var currentAdhkarId: Int = 0
 
-    private fun showOverlay() {
+    private fun showOverlay(prefetchedContent: ContentWithMetadata? = null) {
         if (overlayView != null) {
             Log.d(TAG, "Overlay already exists, skipping")
             return
         }
+        
+        // ... (existing checks)
         
         // Check if dismiss is in progress - critical to prevent flicker
         if (dismissInProgress) {
@@ -293,12 +300,7 @@ class OverlayService : Service() {
             return
         }
         
-        // Immediate check for suppression before animating
-        if (HesnAccessibilityService.shouldSuppressOverlay(this)) {
-            Log.d(TAG, "Overlay suppressed by Accessibility state at startCommand")
-            stopSelf()
-            return
-        }
+        // Accessibility suppression check REMOVED
         
         // Container with back button handling and Global Swipe Gesture
         val container = object : android.widget.FrameLayout(applicationContext) {
@@ -368,7 +370,8 @@ class OverlayService : Service() {
                                 Log.d(TAG, "Global swipe committed: delta=$deltaX")
                                 try {
                                     // SWAP: Swipe now means "Continue to App" (Dismiss overlay)
-                                    recordInteraction(closedApp = false)
+                                    // Run background task asynchronously
+                                    Thread { recordInteraction(closedApp = false) }.start()
                                     dismiss()
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Error processing swipe action", e)
@@ -401,8 +404,6 @@ class OverlayService : Service() {
                 @Suppress("DEPRECATION")
                 android.view.WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
             },
-            // FLAG_NOT_FOCUSABLE removed to allow key events (back button)
-            // FLAG_NOT_TOUCH_MODAL allows touches outside to pass through
             android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
@@ -420,11 +421,21 @@ class OverlayService : Service() {
             .setDuration(500)
             .start()
         
-        // 2. Load Data in Background Thread
+        // USE PREFETCHED CONTENT IF AVAILABLE
+        if (prefetchedContent != null) {
+            Log.d(TAG, "Using PREFETCHED content! Instant show.")
+            renderOverlayContent(container, prefetchedContent)
+            container.post { container.requestFocus() }
+            return
+        }
+        
+        Log.d(TAG, "No prefetched content, loading from DB (Slower fallback)...")
+        
+        // 2. Load Data in Background Thread (Fallback)
         Thread {
             try {
                 // Get content from storage with metadata (Heavy I/O)
-                val contentData = getContentFromStorageWithMetadata()
+                val contentData = ContentManager.getContentWithMetadata(applicationContext)
                 
                 // 3. Update UI on Main Thread
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -436,7 +447,7 @@ class OverlayService : Service() {
                     container.post {
                         container.requestFocus()
                     }
-                    Log.d(TAG, "Enhanced overlay shown - contentType=${contentData.contentType}")
+                    Log.d(TAG, "Enhanced overlay shown (Fallback load) - contentType=${contentData.contentType}")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading overlay data", e)
@@ -461,22 +472,6 @@ class OverlayService : Service() {
              }
          }.joinToString("")
     }
-    
-    /**
-     * Data class to hold content with metadata for navigation
-     */
-    private data class ContentWithMetadata(
-        val arabicText: String,
-        val reference: String,
-        val contentType: String, // "quran" or "hisn"
-        val surahId: Int = 0,
-        val ayahNum: Int = 0,
-        val categoryName: String = "",
-        val categoryId: Int = 0, // [NEW] For time-based validation
-        val adhkarId: Int = 0,  // Specific adhkar item ID for precise navigation
-        val repeatCount: Int = 1,
-        val currentCount: Int = 0
-    )
     
     /**
      * Navigate to the content detail screen in the main app
@@ -510,666 +505,8 @@ class OverlayService : Service() {
         }
     }
     
-    /**
-     * Get content from storage with metadata for navigation
-     */
-    private fun getContentFromStorageWithMetadata(): ContentWithMetadata {
-        return try {
-            getContentFromDatabaseWithMetadata(applicationContext)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading content from DB", e)
-            ContentWithMetadata(
-                arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                reference = "In the name of Allah",
-                contentType = "hisn"
-            )
-        }
-    }
-    
-    /**
-     * Helper to get localized context based on app settings
-     */
-    private fun getLocalizedContext(context: Context): Context {
-        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val langCode = prefs.getString("app_language", "ar") ?: "ar" // Default to Arabic
-        val locale = java.util.Locale(langCode)
-        java.util.Locale.setDefault(locale)
-        
-        val config = android.content.res.Configuration(context.resources.configuration)
-        config.setLocale(locale)
-        config.setLayoutDirection(locale)
-        return context.createConfigurationContext(config)
-    }
+    // REDUNDANT METHODS REMOVED - Logic moved to ContentManager.kt
 
-    /**
-     * Get content from SQLite databases with metadata.
-     * Updated to support Chunk-based reading.
-     */
-    private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
-        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val random = Random()
-        
-        val useQuran = random.nextBoolean()
-        
-        if (useQuran) {
-            val quranIndex = try {
-                prefs.getLong("flutter.quran_content_index", 0L).toInt()
-            } catch (e: ClassCastException) {
-                prefs.getInt("flutter.quran_content_index", 0)
-            }
-            
-            val quranDb = context.getDatabasePath("Quraan.sqlite")
-            if (quranDb.exists()) {
-                try {
-                    val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    val tableName = "`ALL`"
-
-                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
-                    var totalVerses = 0
-                    if (countCursor.moveToFirst()) {
-                        totalVerses = countCursor.getInt(0)
-                    }
-                    countCursor.close()
-
-                    if (totalVerses > 0) {
-                        // 1. Get info for current position
-                        val safeIndex = quranIndex % totalVerses
-                        val cursor = db.rawQuery("SELECT SURA_num, AYA_num, chunks FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
-                        
-                        var currSura = 1
-                        var currAya = 1
-                        var currChunk = 1
-                        
-                        if (cursor.moveToFirst()) {
-                            currSura = cursor.getInt(0)
-                            currAya = cursor.getInt(1)
-                            // 'chunks' is passed as String or Int depending on schema update, safe to read as Int
-                            currChunk = cursor.getInt(2)
-                        }
-                        cursor.close()
-                        
-                        // 2. Check if this is the last ayah of the current chunk
-                        // Query the last ayah of this chunk
-                        val lastAyahCursor = db.rawQuery(
-                            "SELECT SURA_num, AYA_num FROM $tableName WHERE chunks = ? ORDER BY SURA_num DESC, AYA_num DESC LIMIT 1",
-                            arrayOf(currChunk.toString())
-                        )
-                        var chunkLastSura = 0
-                        var chunkLastAya = 0
-                        if (lastAyahCursor.moveToFirst()) {
-                            chunkLastSura = lastAyahCursor.getInt(0)
-                            chunkLastAya = lastAyahCursor.getInt(1)
-                        }
-                        lastAyahCursor.close()
-                        
-                        // 3. Determine Target Chunk
-                        var targetChunk = currChunk
-                        if (currSura == chunkLastSura && currAya == chunkLastAya) {
-                            // We are at the end of the current chunk -> Move to next
-                            targetChunk = currChunk + 1
-                        } else {
-                            // We are in the middle (or start) -> Show current chunk to complete it
-                            targetChunk = currChunk
-                        }
-                        
-                        // 4. Fetch content for Target Chunk
-                        val contentCursor = db.rawQuery(
-                            "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = ? ORDER BY SURA_num ASC, AYA_num ASC",
-                            arrayOf(targetChunk.toString())
-                        )
-                        
-                        val sb = StringBuilder()
-                        var firstSura = 0
-                        var firstAya = 0
-                        var lastSura = 0
-                        var lastAya = 0
-                        var hasContent = false
-                        
-                             val isArabicList = prefs.getString("app_language", "ar") == "ar"
-                             
-                             while (contentCursor.moveToNext()) {
-                                 /* Not needed with new formatting logic
-                                 if (!hasContent) {
-                                     firstSura = contentCursor.getInt(0)
-                                     firstAya = contentCursor.getInt(1)
-                                 }
-                                 */
-                                 // We always track first/last for metadata
-                                 if (!hasContent) {
-                                     firstSura = contentCursor.getInt(0)
-                                     firstAya = contentCursor.getInt(1)
-                                 }
-                                 lastSura = contentCursor.getInt(0)
-                                 lastAya = contentCursor.getInt(1)
-                                 
-                                 val textRaw = contentCursor.getString(2)
-                                 // Strip existing numbers like "(1)" or "( ١ )" if present at the end
-                                 val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
-                                 
-                                 val ayahNum = contentCursor.getInt(1)
-                                 val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
-                                 
-                                 // Append text and then number in ornate parentheses
-                                 // \uFD3F = Ornate Right Parenthesis (looks like Left in RTL context: ﴿ )
-                                 // \uFD3E = Ornate Left Parenthesis (looks like Right in RTL context: ﴾ )
-                                 // Standard Quran usage: ﴿ NUMBER ﴾
-                                 sb.append(text).append(" \uFD3F$numStr\uFD3E ")
-                                 
-                                 hasContent = true
-                             }
-                             contentCursor.close()
-                             
-                             // Handle wrap-around or empty result (end of Quran)
-                             if (!hasContent && targetChunk > 1) {
-                                 // Wrap to chunk 1
-                                 val retryCursor = db.rawQuery(
-                                     "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = '1' ORDER BY SURA_num ASC, AYA_num ASC",
-                                     null
-                                 )
-                                  while (retryCursor.moveToNext()) {
-                                     if (!hasContent) {
-                                         firstSura = retryCursor.getInt(0)
-                                         firstAya = retryCursor.getInt(1)
-                                     }
-                                     lastSura = retryCursor.getInt(0)
-                                     lastAya = retryCursor.getInt(1)
-                                     
-                                     val textRaw = retryCursor.getString(2)
-                                     val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
-                                     
-                                     val ayahNum = retryCursor.getInt(1)
-                                     val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
-                                     
-                                     sb.append(text).append(" \uFD3F$numStr\uFD3E ")
-                                     
-                                     hasContent = true
-                                 }
-                                 retryCursor.close()
-                             }
-                             
-                             db.close()
-                             
-                             if (hasContent) {
-                                  // 5. Update Index to point to the LAST ayah of the displayed chunk
-                                  // We need to find the absolute index (OFFSET) of (lastSura, lastAya)
-                                  // Re-open DB slightly inefficient but safe
-                                  val checkDb = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                                  val countQuery = "SELECT COUNT(*) FROM $tableName WHERE (SURA_num < ?) OR (SURA_num = ? AND AYA_num <= ?)"
-                                  val idxCursor = checkDb.rawQuery(countQuery, arrayOf(lastSura.toString(), lastSura.toString(), lastAya.toString()))
-                                  var newIndex = quranIndex // Fallback
-                                  if (idxCursor.moveToFirst()) {
-                                      newIndex = (idxCursor.getLong(0) - 1).toInt()
-                                  }
-                                  idxCursor.close()
-                                  checkDb.close()
-                                  
-                                  prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
-                                  
-                                  // Moved isArabicList up
-                                  val surahName = SurahNames.getName(firstSura, isArabicList)
-                             
-                             val refText = if (firstSura == lastSura) {
-                                 val firstAyaStr = toArabicDigits(firstAya)
-                                 val lastAyaStr = toArabicDigits(lastAya)
-                                 if (isArabicList) "سورة $surahName : $firstAyaStr-$lastAyaStr"
-                                 else "Surah $surahName : $firstAya-$lastAya"
-                             } else {
-                                 val lastSurahName = SurahNames.getName(lastSura, isArabicList)
-                                 val firstAyaStr = toArabicDigits(firstAya)
-                                 val lastAyaStr = toArabicDigits(lastAya)
-                                 if (isArabicList) "سورة $surahName:$firstAyaStr - $lastSurahName:$lastAyaStr"
-                                 else "Surah $surahName:$firstAya - $lastSurahName:$lastAya"
-                             }
-
-                             return ContentWithMetadata(
-                                 arabicText = sb.toString(),
-                                 reference = refText,
-                                 contentType = "quran",
-                                 surahId = firstSura,
-                                 ayahNum = firstAya // Navigate to start of chunk when clicked
-                             )
-                        }
-                    }
-                    db.close()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error reading Quraan.sqlite", e)
-                }
-            }
-        } else {
-            val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
-            
-            val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite")
-            if (hisnDb.exists()) {
-                try {
-                    val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    val tableName = "adhkar"
-
-                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
-                    var totalSupplications = 0
-                    if (countCursor.moveToFirst()) {
-                        totalSupplications = countCursor.getInt(0)
-                    }
-                    countCursor.close()
-
-                    if (totalSupplications > 0) {
-                     // Get Prayer Times
-                     val pFajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
-                     val pDhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
-                     val pAsr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
-                     val pMaghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
-                     val now = System.currentTimeMillis()
-                     
-                     val isMorning = pFajr > 0 && pDhuhr > 0 && now >= pFajr && now < pDhuhr
-                     val isEvening = pAsr > 0 && pMaghrib > 0 && now >= pAsr && now < pMaghrib
-                     val isOffSeason = !isMorning && !isEvening
-
-                     // [NEW] Off-Season Priority: Try Favorites First
-                     if (isOffSeason) {
-                         try {
-                             // Check if favorites table exists
-                             val tableCheck = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='user_favorites'", null)
-                             val hasFavoritesTable = tableCheck.count > 0
-                             tableCheck.close()
-                             
-                             if (hasFavoritesTable) {
-                                 // Get Favorites Index
-                                 val favIndex = prefs.getLong("flutter.favorites_content_index", 0L).toInt()
-                                 
-                                 // Count Favorites
-                                 val countCursor = db.rawQuery("SELECT COUNT(*) FROM user_favorites", null)
-                                 var totalFavs = 0
-                                 if (countCursor.moveToFirst()) totalFavs = countCursor.getInt(0)
-                                 countCursor.close()
-                                 
-                                 if (totalFavs > 0) {
-                                     val safeFavIndex = favIndex % totalFavs
-                                     
-                                     val favQuery = """
-                                         SELECT a.id, a.arabic_text, a.category_id, c.name_ar 
-                                         FROM adhkar a 
-                                         JOIN user_favorites f ON a.id = f.adhkar_id
-                                         LEFT JOIN categories c ON a.category_id = c.id 
-                                         ORDER BY f.added_date DESC 
-                                         LIMIT 1 OFFSET $safeFavIndex
-                                     """
-                                     val cursor = db.rawQuery(favQuery, null)
-                                     
-                                     if (cursor.moveToFirst()) {
-                                         // Found a Favorite!
-                                         val idIdx = cursor.getColumnIndex("id")
-                                         val textIdx = cursor.getColumnIndex("arabic_text")
-                                         val catIdIdx = cursor.getColumnIndex("category_id")
-                                         val categoryIdx = cursor.getColumnIndex("name_ar")
-                                         
-                                         val adhkarId = if (idIdx != -1) cursor.getInt(idIdx) else 0
-                                         val text = if (textIdx != -1) cursor.getString(textIdx) else ""
-                                         // Category ID might be 1 or 2, but since we are in off-season and showing favorites,
-                                         // we should force it to 0 or another value to avoid the button being hidden?
-                                         // Actually, if it IS a Morning Adhkar favored, but shown at night via Favorites,
-                                         // we probably want to allow it.
-                                         // But renderOverlayContent hides button based on Cat ID.
-                                         // Let's keep the real Category ID. If the user favorited a Morning Adhkar, 
-                                         // and views it at Night, the "Keep Reading" button (link to Morning Adhkar) 
-                                         // might be confusing if checks strict time logic.
-                                         // However, for now, let's respect the data.
-                                         val categoryId = if (catIdIdx != -1) cursor.getInt(catIdIdx) else 0 
-                                         
-                                         val category = if (categoryIdx != -1) cursor.getString(categoryIdx) ?: "أذكار" else "أذكار"
-                                         cursor.close()
-                                         
-                                         if (text.isNotEmpty()) {
-                                             prefs.edit().putLong("flutter.favorites_content_index", (favIndex + 1).toLong()).apply()
-                                             
-                                              // Load current count...
-                                             var currentCount = 0
-                                             try {
-                                                 val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
-                                                 val countersMap = JSONObject(countersJson)
-                                                 val key = "adhkar_${adhkarId}"
-                                                 currentCount = countersMap.optInt(key, 0)
-                                             } catch (e: Exception) {
-                                                 Log.e(TAG, "Error loading adhkar counters", e)
-                                             }
-                                             
-                                             db.close()
-                                             return ContentWithMetadata(
-                                                 arabicText = text,
-                                                 reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
-                                                 contentType = "hisn",
-                                                 categoryName = category,
-                                                 categoryId = categoryId,
-                                                 adhkarId = adhkarId,
-                                                 repeatCount = 1, // Default for favorites if not fetched
-                                                 currentCount = currentCount
-                                             )
-                                         }
-                                     }
-                                     if (!cursor.isClosed) cursor.close()
-                                 }
-                             }
-                         } catch (e: Exception) {
-                             Log.e(TAG, "Error fetching favorites", e)
-                         }
-                     }
-
-                     // Smart Sequential Loop: Try up to 50 times to find valid content
-                     val maxAttempts = 50
-                     var attempts = 0
-                     var foundValid = false
-                     var currentOffset = hisnIndex
-                     
-                     while (attempts < maxAttempts && !foundValid) {
-                         val safeIndex = currentOffset % totalSupplications
-                         
-                         // Fetch candidate
-                         val query = """
-                            SELECT a.id, a.arabic_text, a.category_id, c.name_ar 
-                            FROM adhkar a 
-                            LEFT JOIN categories c ON a.category_id = c.id 
-                            LIMIT 1 OFFSET $safeIndex
-                        """
-                         val cursor = db.rawQuery(query, null)
-                         
-                         if (cursor.moveToFirst()) {
-                             val catIdIdx = cursor.getColumnIndex("category_id")
-                             val categoryId = if (catIdIdx != -1) cursor.getInt(catIdIdx) else 0
-                             
-                             // CHECK VALIDITY
-                             var isValid = true
-                             
-                             // Morning (1): Fajr - Dhuhr
-                             if (categoryId == 1) {
-                                 if (pFajr == 0L || pDhuhr == 0L || now < pFajr || now >= pDhuhr) {
-                                     isValid = false
-                                 }
-                             }
-                             // Evening (2): Asr - Maghrib
-                             else if (categoryId == 2) {
-                                 if (pAsr == 0L || pMaghrib == 0L || now < pAsr || now >= pMaghrib) {
-                                     isValid = false
-                                 }
-                             }
-                             
-                             if (isValid) {
-                                 foundValid = true
-                                 val idIdx = cursor.getColumnIndex("id")
-                                 val textIdx = cursor.getColumnIndex("arabic_text")
-                                 val categoryIdx = cursor.getColumnIndex("name_ar")
-                                 
-                                 val adhkarId = if (idIdx != -1) cursor.getInt(idIdx) else 0
-                                 val text = if (textIdx != -1) cursor.getString(textIdx) else ""
-                                 
-                                 val repeatIdx = cursor.getColumnIndex("repetitions")
-                                 var repeatCount = if (repeatIdx != -1) cursor.getInt(repeatIdx) else 1
-                                 if (repeatCount < 1) repeatCount = 1
-
-                                 val category = if (categoryIdx != -1) cursor.getString(categoryIdx) ?: "أذكار" else "أذكار"
-                                 
-                                 cursor.close()
-                                 
-                                 if (text.isNotEmpty()) {
-                                     // Save the NEXT index (currentOffset + 1)
-                                     prefs.edit().putLong("flutter.hisn_content_index", (currentOffset + 1).toLong()).apply()
-                                     
-                                     var currentCount = 0
-                                     try {
-                                         val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
-                                         val countersMap = JSONObject(countersJson)
-                                         val key = "adhkar_${adhkarId}"
-                                         currentCount = countersMap.optInt(key, 0)
-                                     } catch (e: Exception) {
-                                         Log.e(TAG, "Error loading adhkar counters", e)
-                                     }
-
-                                     db.close()
-                                     return ContentWithMetadata(
-                                         arabicText = text,
-                                         reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
-                                         contentType = "hisn",
-                                         categoryName = category,
-                                         categoryId = categoryId,
-                                         adhkarId = adhkarId,
-                                         repeatCount = repeatCount,
-                                         currentCount = currentCount
-                                     )
-                                 }
-                             } else {
-                                Log.d(TAG, "Skipping invalid adhkar: CatId=$categoryId at offset $safeIndex")
-                             }
-                         }
-                         if (!cursor.isClosed) cursor.close()
-                         
-                         if (!foundValid) {
-                            attempts++
-                            currentOffset++
-                         }
-                     }
-                     
-                     // Fallback: If loop failed, switch to Quran!
-                     // This ensures we don't show invalid Adhkar, but show valid Quran instead.
-                     if (!foundValid) {
-                         Log.w(TAG, "Could not find valid adhkar in $maxAttempts attempts. Switching to Quran.")
-                         val quranContent = fetchQuranContent(context, prefs)
-                         if (quranContent != null) {
-                             db.close()
-                             return quranContent
-                         }
-                         
-                         // If even Quran fails (e.g. DB missing), LAST RESORT: Unsafe Adhkar Fallback
-                         Log.e(TAG, "Quran fallback failed too. Using last resort Adhkar.")
-                         
-                         val safeIndex = hisnIndex % totalSupplications
-                         val query = """
-                            SELECT a.id, a.arabic_text, a.category_id, c.name_ar 
-                            FROM adhkar a 
-                            LEFT JOIN categories c ON a.category_id = c.id 
-                            LIMIT 1 OFFSET $safeIndex
-                        """
-                        val cursor = db.rawQuery(query, null)
-                        if (cursor.moveToFirst()) {
-                             val idIdx = cursor.getColumnIndex("id")
-                             val textIdx = cursor.getColumnIndex("arabic_text")
-                             val catIdIdx = cursor.getColumnIndex("category_id")
-                             val categoryIdx = cursor.getColumnIndex("name_ar")
-                             
-                             val adhkarId = if (idIdx != -1) cursor.getInt(idIdx) else 0
-                             val text = if (textIdx != -1) cursor.getString(textIdx) else ""
-                             val categoryId = if (catIdIdx != -1) cursor.getInt(catIdIdx) else 0
-                             
-                             val repeatIdx = cursor.getColumnIndex("repetitions")
-                             var repeatCount = if (repeatIdx != -1) cursor.getInt(repeatIdx) else 1
-                             if (repeatCount < 1) repeatCount = 1
-
-                             val category = if (categoryIdx != -1) cursor.getString(categoryIdx) ?: "أذكار" else "أذكار"
-                             cursor.close()
-                             
-                             if (text.isNotEmpty()) {
-                                 prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
-                                 
-                                 var currentCount = 0
-                                 try {
-                                     val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
-                                     val countersMap = JSONObject(countersJson)
-                                     val key = "adhkar_${adhkarId}"
-                                     currentCount = countersMap.optInt(key, 0)
-                                 } catch (e: Exception) {
-                                     Log.e(TAG, "Error loading adhkar counters", e)
-                                 }
-                                 
-                                 db.close()
-                                 return ContentWithMetadata(
-                                     arabicText = text,
-                                     reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
-                                     contentType = "hisn",
-                                     categoryName = category,
-                                     categoryId = categoryId,
-                                     adhkarId = adhkarId,
-                                     repeatCount = repeatCount,
-                                     currentCount = currentCount
-                                 )
-                             }
-                        }
-                        if (!cursor.isClosed) cursor.close()
-                     }
-                     
-                     db.close()
-                    }
-                    db.close()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error reading hisnul_muslim.sqlite", e)
-                }
-            }
-        }
-        
-        return ContentWithMetadata(
-            arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-            reference = "In the name of Allah",
-            contentType = "hisn"
-        )
-    }
-
-    /**
-     * Load content directly from SQLite databases using stored index.
-     * Returns Pair(arabicText, reference)
-     */
-    private fun getContentFromStorage(): Pair<String, String> {
-        return try {
-            getContentFromDatabase(applicationContext)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading content from DB", e)
-            Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
-        }
-    }
-
-    /**
-     * Get content from SQLite databases.
-     * Randomly chooses between Quran and Hisn, but fetches content sequentially within each.
-     */
-    private fun getContentFromDatabase(context: Context): Pair<String, String> {
-        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val random = Random()
-        
-        // Randomly choose between Quran (true) and Hisn (false)
-        val useQuran = random.nextBoolean()
-        
-        if (useQuran) {
-            // Get Quran-specific index
-            val quranIndex = try {
-                 prefs.getLong("flutter.quran_content_index", 0L).toInt()
-            } catch (e: ClassCastException) {
-                 prefs.getInt("flutter.quran_content_index", 0)
-            }
-            
-            val quranDb = context.getDatabasePath("Quraan.sqlite")
-            if (quranDb.exists()) {
-                try {
-                    val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    
-                    // Table is 'ALL', columns are SURA_num, AYA_num, AYA
-                    // Note: ALL is a reserved SQL keyword, so we escape it with backticks
-                    val tableName = "`ALL`"
-
-                    // Get total count
-                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
-                    var totalVerses = 0
-                    if (countCursor.moveToFirst()) {
-                        totalVerses = countCursor.getInt(0)
-                    }
-                    countCursor.close()
-
-                    if (totalVerses > 0) {
-                        // Get verse at current index (using modulo to wrap around)
-                        val safeIndex = quranIndex % totalVerses
-                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
-                        
-                        if (cursor.moveToFirst()) {
-                            val textCol = cursor.getColumnIndex("AYA")
-                            val suraCol = cursor.getColumnIndex("SURA_num")
-                            val ayahCol = cursor.getColumnIndex("AYA_num")
-                            
-                            if (textCol != -1) {
-                                val text = cursor.getString(textCol)
-                                val surahId = if (suraCol != -1) cursor.getInt(suraCol) else 0
-                                val verseId = if (ayahCol != -1) cursor.getInt(ayahCol) else 0
-                                
-                                val appLang = prefs.getString("app_language", "ar") ?: "ar" 
-                                val isArabic = appLang == "ar"
-                                
-                                val ref = if (isArabic) {
-                                    val sId = toArabicDigits(surahId)
-                                    val vId = toArabicDigits(verseId)
-                                    "سورة $sId:$vId" 
-                                } else "Surah $surahId:$verseId"
-                                
-                                cursor.close()
-                                db.close()
-                                
-                                // Increment Quran index for next time
-                                prefs.edit().putLong("flutter.quran_content_index", (quranIndex + 1).toLong()).apply()
-                                
-                                return Pair(text, if (isArabic) "$ref (القرآن)" else "$ref (Quran)")
-                            }
-                        }
-                        cursor.close()
-                    }
-                    db.close()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error reading Quraan.sqlite", e)
-                }
-            } else {
-                 Log.w(TAG, "Quraan.sqlite not found at ${quranDb.path}")
-            }
-        } else {
-            // Get Hisn-specific index
-            val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
-            
-            val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite")
-            if (hisnDb.exists()) {
-                 try {
-                    val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                    
-                    // Table is 'adhkar', column is 'arabic_text'
-                    val tableName = "adhkar"
-
-                    // Get total count
-                    val countCursor = db.rawQuery("SELECT COUNT(*) FROM $tableName", null)
-                    var totalSupplications = 0
-                    if (countCursor.moveToFirst()) {
-                        totalSupplications = countCursor.getInt(0)
-                    }
-                    countCursor.close()
-
-                    if (totalSupplications > 0) {
-                        val safeIndex = hisnIndex % totalSupplications
-                        val cursor = db.rawQuery("SELECT * FROM $tableName LIMIT 1 OFFSET $safeIndex", null)
-                        
-                        if (cursor.moveToFirst()) {
-                            val textIdx = cursor.getColumnIndex("arabic_text")
-                            val text = if (textIdx != -1) cursor.getString(textIdx) else ""
-
-                            cursor.close()
-                            db.close()
-                            
-                            if (text.isNotEmpty()) {
-                                // Increment Hisn index for next time
-                                prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
-                                
-                               return Pair(text, getLocalizedContext(context).getString(R.string.hisn_ul_muslim))
-                            }
-                        }
-                        cursor.close()
-                    }
-                    db.close()
-                 } catch (e: Exception) {
-                     Log.e(TAG, "Error reading hisnul_muslim.sqlite", e)
-                 }
-            } else {
-                Log.w(TAG, "hisnul_muslim.sqlite not found at ${hisnDb.path}")
-            }
-        }
-        
-        return Pair("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah")
-    }
 
     private fun dismiss() {
         // Prevent duplicate dismiss calls
@@ -1274,11 +611,9 @@ class OverlayService : Service() {
 
     private fun renderOverlayContent(container: android.widget.FrameLayout, contentData: ContentWithMetadata) {
         val isQuran = contentData.contentType == "quran"
-        val arabicText = if (isQuran) {
-            contentData.arabicText 
-        } else {
-            contentData.arabicText.replace("(", "").replace(")", "")
-        }
+        // ContentManager now handles cleaning the text (removing numbers/parentheses)
+        val arabicText = contentData.arabicText.replace("(", "").replace(")", "")
+        
         val referenceText = contentData.reference.replace("(", "").replace(")", "") // Keep reference clean if needed, or remove suppression here too checks
         currentContentType = contentData.contentType
         currentSurahId = contentData.surahId
@@ -1299,7 +634,7 @@ class OverlayService : Service() {
         fun dpf(value: Float): Float = value * density
         
 
-        val localizedContext = getLocalizedContext(applicationContext)
+        val localizedContext = ContentManager.getLocalizedContext(applicationContext)
 
         // Determine content type and locale
         // isQuran is already determined at the top
@@ -1872,7 +1207,7 @@ class OverlayService : Service() {
         
         if (showKeepReading) {
             container.addView(android.widget.TextView(applicationContext).apply {
-                text = localizedContext.getString(R.string.keep_reading)
+                text = ContentManager.getLocalizedContext(applicationContext).getString(R.string.keep_reading)
                 setTextColor(android.graphics.Color.parseColor("#ffffffff"))
                 textSize = 16f * textScaleFactor
                 isClickable = true
@@ -1888,190 +1223,27 @@ class OverlayService : Service() {
                 
                 setOnClickListener {
                     // SWAP: Button now means "Keep Reading Content" (Navigate to app)
-                    recordInteraction(closedApp = true)
-                    // Fix navigation flicker: Navigate first, then dismiss after delay
+
+                    // [FIX] Run DB/Stats updates in BACKGROUND to avoid main thread hang
+                    Thread {
+                        recordInteraction(closedApp = true)
+                    }.start()
+                    
+                    // Fix navigation flicker: Navigate IMMEDIATELY
+                    Log.d(TAG, "Keep Reading clicked: Navigating immediately")
                     navigateToContent()
+                    
+                    // Delay dismiss slightly to allow intent to fire and app to resume
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         dismiss()
-                    }, 500)
+                    }, 300) // Reduced from 500ms to 300ms
                 }
             })
         }
     } // End of renderOverlayContent
     
-    /**
-     * Helper to fetch Quran content.
-     * Returns null if database missing or error.
-     */
-    private fun fetchQuranContent(context: Context, prefs: SharedPreferences): ContentWithMetadata? {
-        // NOTE: No recursive call here! The logic is self-contained below.
-        
-        // ==========================================
-        // QURAN LOGIC
-        // ==========================================
-        val quranIndex = try {
-            prefs.getLong("flutter.quran_content_index", 0L).toInt()
-        } catch (e: ClassCastException) {
-            prefs.getInt("flutter.quran_content_index", 0)
-        }
-        
-        val quranDb = context.getDatabasePath("Quraan.sqlite")
-        if (quranDb.exists()) {
-            try {
-                val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                
-                // Get Total Ayahs
-                var totalAyahs = 6236 // Default
-                val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-                if (countCursor.moveToFirst()) {
-                    totalAyahs = countCursor.getInt(0)
-                }
-                countCursor.close()
-                
-                if (totalAyahs > 0) {
-                    val safeIndex = quranIndex % totalAyahs
-                    
-                    // We need to determine the CHUNK for this ayah index.
-                    // 1. Find the chunk ID for the ayah at offset $safeIndex.
-                    // OFFSET $safeIndex is the linearized index.
-                    // Ideally we query by OFFSET, but SQLite OFFSET is slow for large values? No, it's fine.
-                    // But our table structure might not have linearized ID easily matching OFFSET if IDs skip?
-                    // "ALL" table usually has sequential IDs?
-                    // Let's use LIMIT 1 OFFSET $safeIndex to find the target row.
-                    
-                    val tableName = "`ALL`" // Use backticks for table named ALL
-                    
-                    // First, get the current ayah's chunk info
-                    val cursor = db.rawQuery(
-                        "SELECT SURA_num, AYA_num, chunks FROM $tableName LIMIT 1 OFFSET $safeIndex",
-                        null
-                    )
-                    
-                    var currSura = 1
-                    var currAya = 1
-                    var currChunk = 1
-                    
-                    if (cursor.moveToFirst()) {
-                        currSura = cursor.getInt(0)
-                        currAya = cursor.getInt(1)
-                        // 'chunks' is passed as String or Int depending on schema update, safe to read as Int
-                        val chunkIdx = cursor.getColumnIndex("chunks")
-                        if (chunkIdx != -1) {
-                             currChunk = cursor.getInt(chunkIdx)
-                        }
-                    }
-                    cursor.close()
-                    
-                    // 2. Check if this is the last ayah of the current chunk
-                    // Query the last ayah of this chunk
-                    val lastAyahCursor = db.rawQuery(
-                        "SELECT SURA_num, AYA_num FROM $tableName WHERE chunks = ? ORDER BY SURA_num DESC, AYA_num DESC LIMIT 1",
-                        arrayOf(currChunk.toString())
-                    )
-                    var chunkLastSura = 0
-                    var chunkLastAya = 0
-                    if (lastAyahCursor.moveToFirst()) {
-                        chunkLastSura = lastAyahCursor.getInt(0)
-                        chunkLastAya = lastAyahCursor.getInt(1)
-                    }
-                    lastAyahCursor.close()
-                    
-                    // 3. Determine Target Chunk
-                    var targetChunk = currChunk
-                    if (currSura == chunkLastSura && currAya == chunkLastAya) {
-                        // We are at the end of the current chunk -> Move to next
-                        targetChunk = currChunk + 1
-                    } else {
-                        // We are in the middle (or start) -> Show current chunk to complete it
-                        targetChunk = currChunk
-                    }
-                    
-                    // 4. Fetch content for Target Chunk
-                    val contentCursor = db.rawQuery(
-                        "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = ? ORDER BY SURA_num ASC, AYA_num ASC",
-                        arrayOf(targetChunk.toString())
-                    )
-                    
-                    val sb = StringBuilder()
-                    var firstSura = 0
-                    var firstAya = 0
-                    var lastSura = 0
-                    var lastAya = 0
-                    var hasContent = false
-                    
-                    while (contentCursor.moveToNext()) {
-                        if (!hasContent) {
-                            firstSura = contentCursor.getInt(0)
-                            firstAya = contentCursor.getInt(1)
-                        }
-                        lastSura = contentCursor.getInt(0)
-                        lastAya = contentCursor.getInt(1)
-                        
-                        val text = contentCursor.getString(2)
-                        if (hasContent) sb.append(" \u06DD ") // Ayah separator
-                        sb.append(text)
-                        hasContent = true
-                    }
-                    contentCursor.close()
-                    
-                    // Handle wrap-around or empty result (end of Quran)
-                    if (!hasContent && targetChunk > 1) {
-                        // Wrap to chunk 1
-                        val retryCursor = db.rawQuery(
-                            "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE chunks = '1' ORDER BY SURA_num ASC, AYA_num ASC",
-                            null
-                        )
-                         while (retryCursor.moveToNext()) {
-                            if (!hasContent) {
-                                firstSura = retryCursor.getInt(0)
-                                firstAya = retryCursor.getInt(1)
-                            }
-                            lastSura = retryCursor.getInt(0)
-                            lastAya = retryCursor.getInt(1)
-                            val text = retryCursor.getString(2)
-                            if (hasContent) sb.append(" \u06DD ") 
-                            sb.append(text)
-                            hasContent = true
-                        }
-                        retryCursor.close()
-                    }
-                    
-                    db.close()
-                    
-                    if (hasContent) {
-                         // 5. Update Index to point to the LAST ayah of the displayed chunk
-                         // We need to find the absolute index (OFFSET) of (lastSura, lastAya)
-                         val checkDb = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-                         val countQuery = "SELECT COUNT(*) FROM $tableName WHERE (SURA_num < ?) OR (SURA_num = ? AND AYA_num <= ?)"
-                         val idxCursor = checkDb.rawQuery(countQuery, arrayOf(lastSura.toString(), lastSura.toString(), lastAya.toString()))
-                         var newIndex = quranIndex // Fallback
-                         if (idxCursor.moveToFirst()) {
-                             newIndex = (idxCursor.getLong(0) - 1).toInt()
-                         }
-                         idxCursor.close()
-                         checkDb.close()
-                         
-                         prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
-                         
-                         val isArabic = java.util.Locale.getDefault().language == "ar"
-                         val surahName = SurahNames.getName(firstSura, isArabic)
-                         
-                         return ContentWithMetadata(
-                             arabicText = sb.toString(),
-                             reference = "$surahName ($firstSura:$firstAya-$lastAya)",
-                             contentType = "quran",
-                             surahId = firstSura,
-                             ayahNum = lastAya // Navigate to END of chunk
-                         )
-                    }
-                }
-                db.close()
-            } catch (e: Exception) {
-                Log.e(TAG, "Error querying Quran DB", e)
-            }
-        }
-        return null
-    }
+    // Old content loading methods removed in favor of ContentManager
+
 
     override fun onDestroy() {
         super.onDestroy()
