@@ -35,7 +35,7 @@ Follow these steps in order.
 
 - [ ] Strip script run (removes Shield extensions from Runner target)
 - [ ] Flutter build with `--dart-define=HESN_USE_FAMILY_CONTROLS=false`
-- [ ] Xcode scheme uses **ReleaseNoFC** for Archive
+- [ ] (Optional) Use scheme "Runner (No FC)" for Archive, or rely on script making Release use no-FC
 - [ ] Signing uses only the main app certificate + main app profile (no FC, no extension profiles)
 
 ---

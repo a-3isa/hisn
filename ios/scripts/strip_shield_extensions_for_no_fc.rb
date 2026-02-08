@@ -29,5 +29,16 @@ content.gsub!(/\s*D0C20002000000000000000E \/\* ShieldConfiguration\.appex in Em
 content.gsub!(/\s*D0C200010000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 content.gsub!(/\s*D0C200020000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 
+# Make Runner's "Release" configuration use no-FC entitlements and Swift flag, so CI building
+# with -configuration Release (e.g. Codemagic/Flutter default) still produces a no-FC build.
+content.sub!(
+  /97C147071CF9000F007C117D \/\* Release \*\/ = \{\s*\n\s*isa = XCBuildConfiguration;\s*\n\s*baseConfigurationReference = 7AFA3C8E1D35360C0083082E \/\* Release\.xcconfig \*\/;/,
+  "97C147071CF9000F007C117D /* Release */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbaseConfigurationReference = E81FC0A01E5F678900000001 /* ReleaseNoFC.xcconfig */;"
+)
+content.sub!(
+  /(E81FC0A01E5F678900000001 \/\* ReleaseNoFC\.xcconfig \*\/;\s*\n.*?)CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/m,
+  '\1CODE_SIGN_ENTITLEMENTS = Runner/RunnerNoFamilyControls.entitlements;'
+)
+
 File.write(pbxproj, content)
-puts "Stripped Shield extensions from Runner target. Use ReleaseNoFC and RunnerNoFamilyControls.entitlements to build."
+puts "Stripped Shield extensions and set Runner Release to no-FC (entitlements + Swift). Use main app profile only (no Family Controls)."

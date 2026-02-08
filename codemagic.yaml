@@ -1,0 +1,147 @@
+# Codemagic CI/CD for Hesn (حصن)
+# See https://docs.codemagic.io/yaml-basic-configuration/yaml-getting-started/
+#
+# Before first run:
+# 1. In Codemagic Team → Integrations, add App Store Connect API key (App Manager).
+# 2. In Codemagic app → Code signing, add iOS distribution certificate and provisioning
+#    profile for com.ahmed.hisn (for ios-notification-only: profile must NOT include Family Controls).
+# 3. Replace "codemagic" under integrations.app_store_connect with your integration name if different.
+# 4. Set APP_ID to your App Store Connect app numeric ID (same as in the URL).
+
+workflows:
+  # ---------------------------------------------------------------------------
+  # iOS: Notification-only build (no Family Controls)
+  # Use this when you don't have / don't use the Family Controls capability.
+  # Produces an IPA that only has content notifications (verse/dhikr); no app
+  # selection or Screen Time shields. Sign with main app profile only.
+  # ---------------------------------------------------------------------------
+  ios-notification-only:
+    name: iOS (Notification-only, no Family Controls)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ahmed.hisn
+      vars:
+        # App Store Connect app ID (numeric) for version lookup / TestFlight
+        APP_ID: "1770546094"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+
+    integrations:
+      app_store_connect: codemagic
+
+    scripts:
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
+
+      - name: Get Flutter packages
+        script: |
+          flutter packages pub get
+
+      - name: Strip Shield extensions for no-FC build
+        script: |
+          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
+
+      - name: Install CocoaPods
+        script: |
+          find . -name "Podfile" -execdir pod install \;
+
+      - name: Flutter build IPA (notification-only)
+        script: |
+          flutter build ipa --release \
+            --dart-define=HESN_USE_FAMILY_CONTROLS=false \
+            --build-name=1.0.0 \
+            --build-number=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1)) \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        # submit_to_app_store: false
+
+  # ---------------------------------------------------------------------------
+  # iOS: Full app (with Family Controls) – optional
+  # Use only if you have Family Controls and extension profiles set up.
+  # Do NOT run the strip script; do NOT set HESN_USE_FAMILY_CONTROLS=false.
+  # ---------------------------------------------------------------------------
+  ios-full:
+    name: iOS (Full app with Family Controls)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ahmed.hisn
+      vars:
+        APP_ID: "1770546094"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+
+    integrations:
+      app_store_connect: codemagic
+
+    scripts:
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
+
+      - name: Get Flutter packages
+        script: |
+          flutter packages pub get
+
+      - name: Install CocoaPods
+        script: |
+          find . -name "Podfile" -execdir pod install \;
+
+      - name: Flutter build IPA (full)
+        script: |
+          flutter build ipa --release \
+            --build-name=1.0.0 \
+            --build-number=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1)) \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  # ---------------------------------------------------------------------------
+  # Android – optional
+  # ---------------------------------------------------------------------------
+  android-workflow:
+    name: Android
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      flutter: stable
+      vars:
+        PACKAGE_NAME: "com.ahmed.hisn"
+
+    scripts:
+      - name: Get Flutter packages
+        script: |
+          flutter packages pub get
+
+      - name: Flutter build AAB
+        script: |
+          flutter build appbundle --release
+
+    artifacts:
+      - build/**/outputs/**/*.aab
