@@ -368,7 +368,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       }
       if (content == null) return;
       final title = 'حِصْن المُسلم';
-      var body = content.arabic;
+      var body = content.arabic ?? '';
       final ref = content.reference ?? '';
       if (ref.isNotEmpty) body += '\n$ref';
       var delaySeconds = (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
