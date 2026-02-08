@@ -184,9 +184,32 @@ class PrayerService {
   Future<bool> isPrayerCompletedToday(PrayerName prayerName) async {
     final today = DateTime.now();
     final dateOnly = DateTime(today.year, today.month, today.day);
-    final key =
-        '${dateOnly.toIso8601String().split('T')[0]}_${prayerName.name}';
+    final dateStr = dateOnly.toIso8601String().split('T')[0];
 
+    // 1. Check Native Prefs (First priority as Overlay updates it directly)
+    if (await StorageService.isPrayerCompletedNative(
+      dateStr,
+      prayerName.name,
+    )) {
+      // Sync back to internal Hive storage if missing/incomplete
+      // This ensures statistics remain accurate
+      final key = '${dateStr}_${prayerName.name}';
+      final record = StorageService.loadPrayerRecord(key);
+      if (record == null || !record.completed) {
+        if (kDebugMode) {
+          print(
+            '[PrayerService] Syncing native completion to local Hive: ${prayerName.name}',
+          );
+        }
+        // Mark as completed in Hive (without re-triggering native write if possible,
+        // but markPrayerCompleted does write to native. Redundant write is safe.)
+        await markPrayerCompleted(prayerName);
+      }
+      return true;
+    }
+
+    // 2. Check internal Hive record
+    final key = '${dateStr}_${prayerName.name}';
     final record = StorageService.loadPrayerRecord(key);
     return record?.completed ?? false;
   }

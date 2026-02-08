@@ -326,6 +326,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val localizedContext = ContentManager.getLocalizedContext(context)
+
         val prayerNameResId = when (prayerName.lowercase()) {
             "fajr" -> R.string.prayer_fajr
             "dhuhr" -> R.string.prayer_dhuhr
@@ -334,8 +336,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             "isha" -> R.string.prayer_isha
             else -> R.string.prayer_generic
         }
-        val localizedPrayerName = context.getString(prayerNameResId)
-        val title = context.getString(R.string.notification_adhan_title, localizedPrayerName)
+        val localizedPrayerName = localizedContext.getString(prayerNameResId)
+        val title = localizedContext.getString(R.string.notification_adhan_title, localizedPrayerName)
 
         val notification = NotificationCompat.Builder(context, channelId)
             .setContentTitle(title)
@@ -344,7 +346,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(pendingIntent)
             .setOngoing(false) 
-            .setAutoCancel(true) 
+            .setAutoCancel(true)
+            .addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_dismiss), dismissPendingIntent)
             .build()
         
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

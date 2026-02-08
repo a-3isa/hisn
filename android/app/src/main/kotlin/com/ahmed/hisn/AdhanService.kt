@@ -406,6 +406,8 @@ class AdhanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val localizedContext = ContentManager.getLocalizedContext(this)
+        
         val prayerNameResId = when (prayerName.lowercase()) {
             "fajr" -> R.string.prayer_fajr
             "dhuhr" -> R.string.prayer_dhuhr
@@ -414,8 +416,8 @@ class AdhanService : Service() {
             "isha" -> R.string.prayer_isha
             else -> R.string.prayer_generic
         }
-        val localizedPrayerName = getString(prayerNameResId)
-        val title = getString(R.string.notification_adhan_title, localizedPrayerName)
+        val localizedPrayerName = localizedContext.getString(prayerNameResId)
+        val title = localizedContext.getString(R.string.notification_adhan_title, localizedPrayerName)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
@@ -426,8 +428,10 @@ class AdhanService : Service() {
             
         if (isPlaying) {
             builder.setOngoing(true)
+            builder.addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_stop), stopPendingIntent)
         } else {
             builder.setOngoing(false)
+            builder.addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_dismiss), stopPendingIntent)
         }
 
         return builder.build()

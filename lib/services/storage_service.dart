@@ -668,7 +668,8 @@ class StorageService {
   static bool getContentNotificationShowing() {
     _ensureInitialized();
     try {
-      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ?? false;
+      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ??
+          false;
     } catch (_) {
       return false;
     }
@@ -942,6 +943,37 @@ class StorageService {
       if (kDebugMode) {
         print('[StorageService] Error marking prayer completed for native: $e');
       }
+    }
+  }
+
+  /// Check if a prayer is marked as completed in Native SharedPreferences
+  /// This is critical for syncing with the Overlay
+  static Future<bool> isPrayerCompletedNative(
+    String date,
+    String prayerName,
+  ) async {
+    _ensureInitialized();
+    try {
+      // Must reload to ensure we get the latest update from Overlay Service
+      await _nativePrefs!.reload();
+
+      final key = 'prayer_completed_${date}_${prayerName.toLowerCase()}';
+      // Native writes: "flutter.prayer_completed_..."
+      // Plugin reads: "prayer_completed_..."
+      final isCompleted = _nativePrefs!.getBool(key) ?? false;
+
+      if (isCompleted && kDebugMode) {
+        print(
+          '[StorageService] Found native completion for $prayerName on $date',
+        );
+      }
+
+      return isCompleted;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error checking native prayer status: $e');
+      }
+      return false;
     }
   }
 
