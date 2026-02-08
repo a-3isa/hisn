@@ -47,12 +47,13 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1))
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
-          echo "FLUTTER_BUILD_NUMBER=1" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NUMBER=$NEXT_BUILD" >> ios/Flutter/Generated.xcconfig
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
@@ -118,12 +119,13 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1))
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
-          echo "FLUTTER_BUILD_NUMBER=1" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NUMBER=$NEXT_BUILD" >> ios/Flutter/Generated.xcconfig
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
