@@ -47,7 +47,8 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
-          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1))
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
+          [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 2 ] && NEXT_BUILD=2
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
@@ -67,10 +68,12 @@ workflows:
 
       - name: Flutter build IPA (notification-only)
         script: |
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
+          [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 2 ] && NEXT_BUILD=2
           flutter build ipa --release \
             --dart-define=HESN_USE_FAMILY_CONTROLS=false \
             --build-name=1.0.0 \
-            --build-number=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1)) \
+            --build-number=$NEXT_BUILD \
             --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
@@ -119,7 +122,8 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
-          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1))
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
+          [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 2 ] && NEXT_BUILD=2
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
@@ -135,9 +139,11 @@ workflows:
 
       - name: Flutter build IPA (full)
         script: |
+          NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
+          [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 2 ] && NEXT_BUILD=2
           flutter build ipa --release \
             --build-name=1.0.0 \
-            --build-number=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID") + 1)) \
+            --build-number=$NEXT_BUILD \
             --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
