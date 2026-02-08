@@ -4,6 +4,24 @@ platform :ios, '15.0'
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
+# Load Flutter pod helper (defines flutter_install_all_ios_pods, flutter_additional_ios_build_settings).
+# Generated.xcconfig is created by `flutter pub get` / `flutter build ios` and must exist when running pod install.
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('Flutter', 'Generated.xcconfig'), File.dirname(__FILE__))
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. Run 'flutter pub get' or 'flutter build ios' first."
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    if line =~ /FLUTTER_ROOT\=(.*)/
+      return $1.strip
+    end
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
 target 'Runner' do
   use_frameworks!
   use_modular_headers!
