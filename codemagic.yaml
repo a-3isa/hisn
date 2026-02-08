@@ -46,7 +46,7 @@ workflows:
       - name: Generate iOS Flutter config
         script: |
           mkdir -p ios/Flutter
-          FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
+          FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
@@ -117,7 +117,7 @@ workflows:
       - name: Generate iOS Flutter config
         script: |
           mkdir -p ios/Flutter
-          FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
+          FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
