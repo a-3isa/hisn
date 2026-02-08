@@ -32,7 +32,7 @@ workflows:
       cocoapods: default
 
     integrations:
-      app_store_connect: codemagic
+      app_store_connect: Hisn
 
     scripts:
       - name: Set up code signing
@@ -90,7 +90,7 @@ workflows:
       cocoapods: default
 
     integrations:
-      app_store_connect: codemagic
+      app_store_connect: Hisn
 
     scripts:
       - name: Set up code signing
