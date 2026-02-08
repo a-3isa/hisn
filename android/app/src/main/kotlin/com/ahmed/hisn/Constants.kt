@@ -7,7 +7,18 @@ object Constants {
         const val BLOCKED_APPS_LIST = "flutter.blocked_apps_list"
         const val LAST_OVERLAY_SHOWN_TIME = "flutter.last_overlay_shown_time"
         const val INTERRUPTION_INTERVAL_MINUTES = "flutter.interruption_interval_minutes"
+        const val CONTENT_NOTIFICATION_INTERVAL_MINUTES = "flutter.content_notification_interval_minutes"
+        const val LAST_CONTENT_NOTIFICATION_DISMISS_TIME = "flutter.last_content_notification_dismiss_time"
+        const val CONTENT_NOTIFICATION_SHOWING = "flutter.content_notification_showing"
+        const val LAST_BLOCKED_APP_OPEN_TIME = "flutter.last_blocked_app_open_time"
         const val USER_STATS = "flutter.user_stats"
+        const val CONTENT_INDEX_QURAN = "flutter.quran_content_index"
+        const val CONTENT_INDEX_HISN = "flutter.hisn_content_index"
+        const val FAVORITES_CONTENT_INDEX = "flutter.favorites_content_index"
+        const val ADHKAR_COUNTERS_JSON = "flutter.adhkar_counters_json"
+        const val APP_LANGUAGE = "app_language"
+        /** Flutter-scheduled content JSON for overlay (single source of truth when set). */
+        const val SCHEDULED_CONTENT = "flutter.scheduled_content"
     }
 
     object PrayerKeys {

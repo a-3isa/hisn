@@ -6,16 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import androidx.core.view.WindowCompat
 
 class MainActivity: FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Enable edge-to-edge display
-        // Note: On Android 15+, edge-to-edge is default. This ensures backward compatibility.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Enable edge-to-edge for Android 15+ compatibility and consistent display on all devices
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         PeriodicReminderReceiver.schedule(this)
     }
@@ -97,6 +96,19 @@ class MainActivity: FlutterActivity() {
             // Also dismiss the notification
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(9999)
+        } else if (intent.action == HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED) {
+            // User tapped content notification: dismiss, advance progress, allow next after interval
+            android.util.Log.d("MainActivity", "Content notification tapped")
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            notificationManager.cancel(HesnMonitorService.CONTENT_NOTIFICATION_ID)
+            val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            prefs.edit()
+                .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
+                .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
+                .apply()
+            ContentManager.getContentWithMetadata(this)
+            android.util.Log.d("MainActivity", "Content notification dismissed (tap); progress advanced")
         }
     }
 
@@ -161,6 +173,15 @@ class MainActivity: FlutterActivity() {
                 "requestIgnoreBatteryOptimizations" -> {
                     requestIgnoreBatteryOptimizations()
                     result.success(true)
+                }
+                "triggerInterruptionOverlay" -> {
+                    // Cold start: Flutter detected pending INTERRUPT; show overlay now
+                    if (android.provider.Settings.canDrawOverlays(this)) {
+                        com.ahmed.hisn.OverlayService.show(this, packageName)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -249,7 +270,7 @@ class MainActivity: FlutterActivity() {
         }
         
         // Schedule periodic health check for service monitoring
-        // This runs every 30 minutes to detect if service has stopped
+        // Schedules health check every 45 minutes to detect if service has stopped
         scheduleServiceHealthCheck()
         
         // Register stats update receiver
@@ -333,9 +354,9 @@ class MainActivity: FlutterActivity() {
     
     private fun scheduleServiceHealthCheck() {
         try {
-            // Create periodic work request for health checks every 30 minutes
+            // Periodic health check every 45 minutes (reduces notification frequency; monitoring still reliable)
             val healthCheckRequest = androidx.work.PeriodicWorkRequestBuilder<ServiceHealthWorker>(
-                30, java.util.concurrent.TimeUnit.MINUTES
+                45, java.util.concurrent.TimeUnit.MINUTES
             ).setConstraints(
                 androidx.work.Constraints.Builder()
                     .setRequiresBatteryNotLow(false) // Run even when battery is low

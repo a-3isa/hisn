@@ -84,8 +84,9 @@ class ServiceHealthWorker(context: Context, workerParams: WorkerParameters) : Wo
                 notificationManager.createNotificationChannel(channel)
             }
             
-            // Get the content that would have been shown in the overlay
-            val content = getContentFromStorage()
+            // Get read-only content snapshot (does not advance indices)
+            val contentWithMeta = ContentManager.getContentSnapshotForNotification(applicationContext)
+            val content = SimpleContent(contentWithMeta.arabicText, contentWithMeta.reference)
             
             // Create intent to open app (and restart service)
             val openAppIntent = android.content.Intent(applicationContext, MainActivity::class.java).apply {
@@ -117,123 +118,5 @@ class ServiceHealthWorker(context: Context, workerParams: WorkerParameters) : Wo
         }
     }
     
-    /**
-     * Data class for content with basic metadata
-     */
-    private data class SimpleContent(
-        val arabicText: String,
-        val reference: String
-    )
-    
-    /**
-     * Get content from storage (simplified version of OverlayService logic)
-     */
-    private fun getContentFromStorage(): SimpleContent {
-        return try {
-            val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val random = java.util.Random()
-            
-            val useQuran = random.nextBoolean()
-            
-            if (useQuran) {
-                getQuranContent(prefs)
-            } else {
-                getHisnContent(prefs)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading content", e)
-            SimpleContent(
-                arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                reference = "In the name of Allah, the Most Gracious, the Most Merciful"
-            )
-        }
-    }
-    
-    private fun getQuranContent(prefs: android.content.SharedPreferences): SimpleContent {
-        val quranIndex = try {
-            prefs.getLong("flutter.quran_content_index", 0L).toInt()
-        } catch (e: ClassCastException) {
-            prefs.getInt("flutter.quran_content_index", 0)
-        }
-        
-        val quranDb = applicationContext.getDatabasePath("Quraan.sqlite")
-        if (quranDb.exists()) {
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(quranDb.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
-            
-            // Get total count for wrap-around
-            val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-            var totalVerses = 0
-            if (countCursor.moveToFirst()) {
-                totalVerses = countCursor.getInt(0)
-            }
-            countCursor.close()
-            
-            val cursor = db.rawQuery("SELECT SURA_num, AYA_num, AYA FROM `ALL` LIMIT 1 OFFSET $quranIndex", null)
-            
-            if (cursor.moveToFirst()) {
-                val surahNum = cursor.getInt(0)
-                val ayahNum = cursor.getInt(1)
-                val text = cursor.getString(2)
-                cursor.close()
-                db.close()
-                
-                // Increment index for next time (with wrap-around)
-                val nextIndex = if (totalVerses > 0) (quranIndex + 1) % totalVerses else 0
-                prefs.edit().putLong("flutter.quran_content_index", nextIndex.toLong()).apply()
-                
-                return SimpleContent(
-                    arabicText = text,
-                    reference = "سورة $surahNum : آية $ayahNum"
-                )
-            }
-            cursor.close()
-            db.close()
-        }
-        
-        return SimpleContent(
-            arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-            reference = "القرآن الكريم"
-        )
-    }
-    
-    private fun getHisnContent(prefs: android.content.SharedPreferences): SimpleContent {
-        val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
-        
-        val hisnDb = applicationContext.getDatabasePath("hisnul_muslim.sqlite")
-        if (hisnDb.exists()) {
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(hisnDb.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
-            
-            // Get total count for wrap-around
-            val countCursor = db.rawQuery("SELECT COUNT(*) FROM adhkar", null)
-            var totalSupplications = 0
-            if (countCursor.moveToFirst()) {
-                totalSupplications = countCursor.getInt(0)
-            }
-            countCursor.close()
-            
-            val cursor = db.rawQuery("SELECT arabic_text FROM adhkar LIMIT 1 OFFSET $hisnIndex", null)
-            
-            if (cursor.moveToFirst()) {
-                val text = cursor.getString(0)
-                cursor.close()
-                db.close()
-                
-                // Increment index for next time (with wrap-around)
-                val nextIndex = if (totalSupplications > 0) (hisnIndex + 1) % totalSupplications else 0
-                prefs.edit().putLong("flutter.hisn_content_index", nextIndex.toLong()).apply()
-                
-                return SimpleContent(
-                    arabicText = text,
-                    reference = "حصن المسلم"
-                )
-            }
-            cursor.close()
-            db.close()
-        }
-        
-        return SimpleContent(
-            arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-            reference = "حصن المسلم"
-        )
-    }
+    private data class SimpleContent(val arabicText: String, val reference: String)
 }

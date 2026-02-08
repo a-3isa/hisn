@@ -61,6 +61,10 @@ class StorageService {
   static const String _keyQuranContentIndex = 'quran_content_index';
   static const String _keyLastInterruptionTime = 'last_interruption_time';
   static const String _keyAdhkarCountersJson = 'adhkar_counters_json';
+  static const String _keyLastContentNotificationDismissTime =
+      'last_content_notification_dismiss_time';
+  static const String _keyContentNotificationShowing =
+      'content_notification_showing';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -108,6 +112,10 @@ class StorageService {
         await _nativePrefs!.setInt(
           'interruption_interval_minutes',
           settings.interruptionIntervalMinutes,
+        );
+        await _nativePrefs!.setInt(
+          'content_notification_interval_minutes',
+          settings.contentNotificationIntervalMinutes,
         );
 
         // Sync app language to native SharedPreferences
@@ -182,6 +190,10 @@ class StorageService {
         await _nativePrefs!.setInt(
           'interruption_interval_minutes',
           settings.interruptionIntervalMinutes,
+        );
+        await _nativePrefs!.setInt(
+          'content_notification_interval_minutes',
+          settings.contentNotificationIntervalMinutes,
         );
 
         // Sync app language to native SharedPreferences
@@ -577,6 +589,10 @@ class StorageService {
     try {
       final jsonString = json.encode(content.toJson());
       await _settingsBox!.put(_keyScheduledContent, jsonString);
+      // Sync to native (Android) so overlay can use Flutter-scheduled content
+      if (_nativePrefs != null) {
+        await _nativePrefs!.setString('scheduled_content', jsonString);
+      }
       if (kDebugMode) {
         print('[StorageService] ✅ Scheduled content saved: ${content.id}');
       }
@@ -623,6 +639,40 @@ class StorageService {
       }
       return null;
     }
+  }
+
+  /// Last time the user dismissed the content notification (tap or swipe). Used for iOS and for cross-platform state.
+  static int getLastContentNotificationDismissTime() {
+    _ensureInitialized();
+    try {
+      final v = _settingsBox!.get(_keyLastContentNotificationDismissTime);
+      if (v == null) return 0;
+      if (v is int) return v;
+      if (v is double) return v.toInt();
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<void> setLastContentNotificationDismissTime(int millis) async {
+    _ensureInitialized();
+    await _settingsBox!.put(_keyLastContentNotificationDismissTime, millis);
+  }
+
+  /// Whether a content notification is currently showing (don't send another until dismissed). Used for iOS.
+  static bool getContentNotificationShowing() {
+    _ensureInitialized();
+    try {
+      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setContentNotificationShowing(bool showing) async {
+    _ensureInitialized();
+    await _settingsBox!.put(_keyContentNotificationShowing, showing);
   }
 
   /// Check if there is scheduled content available (sync check).

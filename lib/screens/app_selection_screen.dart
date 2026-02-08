@@ -75,7 +75,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           return AppInfo(app.appName, app.packageName, iconWidget, category);
         }).toList();
 
-        // Sort: selected first, then social apps, then alphabetical
+        // Sort: selected first, then social apps (if not selected), then alphabetical
         _allApps.sort((a, b) {
           final aSelected = _selectedPackages.contains(a.packageName);
           final bSelected = _selectedPackages.contains(b.packageName);
@@ -84,7 +84,13 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           if (aSelected && !bSelected) return -1;
           if (!aSelected && bSelected) return 1;
 
-          // 2. Social apps next
+          // If both are selected, sort alphabetically (ignore social status)
+          if (aSelected && bSelected) {
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          }
+
+          // If neither is selected:
+          // 2. Social apps on top
           final aIsSocial = _isSocialApp(a);
           final bIsSocial = _isSocialApp(b);
 
@@ -92,7 +98,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           if (!aIsSocial && bIsSocial) return 1;
 
           // 3. Alphabetical
-          return a.name.compareTo(b.name);
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
 
         _filteredApps = _allApps;
@@ -112,6 +118,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       'com.twitter',
       'com.tiktok',
       'com.zhiliaoapp.musically', // Tiktok
+      'com.ss.android.ugc.trill', // Tiktok
       'com.snapchat',
       'com.google.android.youtube',
       'com.whatsapp',
@@ -119,6 +126,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       'com.pinterest',
       'com.linkedin',
       'com.reddit',
+      'com.discord',
     ];
 
     // Check package name

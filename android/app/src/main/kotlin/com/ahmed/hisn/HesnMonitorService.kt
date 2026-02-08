@@ -43,9 +43,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     
     // private var overlayView: android.view.View? = null // Unused
     
-    // Dismiss lockout to prevent re-triggering overlay during dismiss animation
-    // The lastDismissTime variable is now declared above with a comment.
+    // Dismiss lockout (2s) to prevent re-triggering overlay during dismiss animation.
+    // Also acts as safeguard if OverlayService is killed before ACTION_OVERLAY_DISMISSED is processed.
     private val DISMISS_LOCKOUT_MS = 2000L
+    
+    // If overlay was shown but dismiss broadcast never received (e.g. OverlayService killed), reset state after this delay so overlays can show again.
+    private val OVERLAY_STATE_RECOVERY_MS = 25 * 1000L
+    private val overlayRecoveryRunnable = Runnable {
+        if (overlayShowing) {
+            Log.w(TAG, "Overlay state recovery: resetting overlayShowing (no dismiss broadcast received in ${OVERLAY_STATE_RECOVERY_MS / 1000}s)")
+            overlayShowing = false
+        }
+    }
     
     // BroadcastReceiver to listen for overlay dismissal from OverlayService
     // NOTE: Overlay is ONLY dismissed by user interaction (swipe or button)
@@ -53,6 +62,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == OverlayService.ACTION_OVERLAY_DISMISSED) {
                 Log.d(TAG, "Received overlay dismissed broadcast (user-initiated)")
+                serviceHandler?.removeCallbacks(overlayRecoveryRunnable)
                 overlayShowing = false
                 overlayShownThisSession = true  // Mark that overlay was shown and dismissed in this session
                 lastDismissTime = System.currentTimeMillis()
@@ -65,10 +75,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val KEY_BLOCKED_APPS = Constants.PrefKeys.BLOCKED_APPS_LIST
         const val KEY_LAST_OVERLAY_SHOWN = Constants.PrefKeys.LAST_OVERLAY_SHOWN_TIME
         const val KEY_INTERRUPTION_INTERVAL = Constants.PrefKeys.INTERRUPTION_INTERVAL_MINUTES
+        const val KEY_CONTENT_NOTIFICATION_INTERVAL = Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES
+        const val KEY_LAST_CONTENT_NOTIFICATION_DISMISS = Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME
+        const val KEY_CONTENT_NOTIFICATION_SHOWING = Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING
+        const val KEY_LAST_BLOCKED_APP_OPEN = Constants.PrefKeys.LAST_BLOCKED_APP_OPEN_TIME
         const val DISMISS_COOLDOWN_MS = 20 * 1000L  // 20 second cooldown after dismiss
         
-        // Reliability: Alarm Heartbeat Interval (5 Minutes)
-        const val HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000L 
+        const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel"
+        const val CONTENT_NOTIFICATION_ID = 1002
+        const val ACTION_CONTENT_NOTIFICATION_TAPPED = "com.ahmed.hisn.CONTENT_NOTIFICATION_TAPPED"
+        
+        // Reliability: Alarm heartbeat to reschedule service if killed. 15 min avoids frequent notification touch.
+        const val HEARTBEAT_INTERVAL_MS = 15 * 60 * 1000L 
     }
     
     override fun onCreate() {
@@ -82,6 +100,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
 
         createNotificationChannel()
+        createContentNotificationChannel()
         
         val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(this)
@@ -108,23 +127,21 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Heartbeat alarm re-delivers intent every 5 min; only show/update notification when actually starting
+        if (isRunning) {
+            scheduleHeartbeatAlarm()
+            return START_REDELIVER_INTENT
+        }
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                // For Android 14+ (API 34), we need to handle specific foreground service types if specified in manifest.
-                // dataSync is used here.
                 startForeground(NOTIFICATION_ID, createNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, createNotification())
             }
         } catch (e: Exception) {
-             // In Android 12+ (API 31+), starting foreground service from background is restricted.
-             // If system tries to restart us (START_STICKY) while in bg, this might crash.
-             // We catch it and stop safely.
-             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && 
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                  e is android.app.ForegroundServiceStartNotAllowedException) {
                  Log.e(TAG, "Cannot start foreground service from background", e)
-                 
-                 // Set flag so MainActivity can restart us when app comes to foreground
                  val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
                  prefs.edit().putBoolean("service_needs_restart", true).apply()
              } else {
@@ -134,15 +151,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
              return START_NOT_STICKY
         }
         startMonitoring()
-        
-        // Ensure we have content ready
         if (nextOverlayContent == null) {
             prefetchContent()
         }
-        
-        // Schedule Reliability Heartbeat (Alarm)
         scheduleHeartbeatAlarm()
-        
         return START_REDELIVER_INTENT
     }
     
@@ -190,7 +202,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        // specific check for nullity before removing callbacks
+        serviceHandler?.removeCallbacks(overlayRecoveryRunnable)
         serviceHandler?.removeCallbacksAndMessages(null)
         serviceThread?.quitSafely()
         serviceThread = null
@@ -218,20 +230,24 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         try {
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             val jsonString = prefs.getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
-            
-            val cleaned = jsonString.replace("[", "").replace("]", "").replace("\"", "")
-            val list = cleaned.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            
+            val list = mutableListOf<String>()
+            try {
+                val arr = org.json.JSONArray(jsonString)
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i)
+                    if (item.isNotEmpty()) list.add(item)
+                }
+            } catch (_: Exception) {
+                // Fallback for malformed JSON: treat as empty
+                Log.w(TAG, "Blocked apps JSON invalid, using empty list")
+            }
             if (blockedPackages.size != list.size || !blockedPackages.containsAll(list)) {
-                blockedPackages = list.toSet() 
+                blockedPackages = list.toSet()
                 Log.d(TAG, "Loaded ${blockedPackages.size} blocked apps")
             }
-        
-            // Restore session state
             val persistedPackage = prefs.getString("last_session_package", null)
             if (persistedPackage != null) {
                 lastBlockedPackageName = persistedPackage
-                // Also restore boolean flag if needed, usually implying we showed it
                 overlayShownThisSession = true
             }
         } catch (e: Exception) {
@@ -273,6 +289,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 if (foregroundApp != null && blockedPackages.contains(foregroundApp)) {
                     // Log.d(TAG, "Foreground app IS blocked: $foregroundApp")
                     nonBlockedScanCount = 0
+                    // Track last time user was in a blocked app (for content notification eligibility)
+                    getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong(KEY_LAST_BLOCKED_APP_OPEN, System.currentTimeMillis())
+                        .apply()
                     
                     // Session Logic: Did we already show for THIS specific app session?
                     val sameSession = overlayShownThisSession && (lastBlockedPackageName == foregroundApp)
@@ -318,6 +339,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                             .remove("last_session_package")
                             .apply()
                     }
+                }
+                
+                // Content notification: show verse/dhikr when user hasn't opened blocked app for X time (or use interval when no blocked apps)
+                if (shouldShowContentNotification()) {
+                    showContentNotification()
                 }
                 
                 serviceHandler?.postDelayed(this, POLL_INTERVAL_MS)
@@ -418,7 +444,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     pendingIntent
                 )
             }
-            // Log.d(TAG, "Scheduled heartbeat alarm for 5 mins")
+            // Log.d(TAG, "Scheduled heartbeat alarm")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to schedule heartbeat", e)
         }
@@ -552,6 +578,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             }
             
             overlayShowing = true
+            // Schedule recovery in case OverlayService is killed without sending dismiss broadcast
+            serviceHandler?.removeCallbacks(overlayRecoveryRunnable)
+            serviceHandler?.postDelayed(overlayRecoveryRunnable, OVERLAY_STATE_RECOVERY_MS)
             
             // Invalidate used content and prefetch NEXT one
             nextOverlayContent = null
@@ -559,6 +588,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show overlay", e)
+            overlayShowing = false
         }
     }
     
@@ -646,13 +676,93 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 "Hisn Protection",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                // description = "Keeps Hisn protection active"
                 setShowBadge(false)
+                enableLights(false)
+                enableVibration(false)
+                setSound(null, null)
+                setLockscreenVisibility(Notification.VISIBILITY_SECRET)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
     
+    private fun createContentNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CONTENT_NOTIFICATION_CHANNEL_ID,
+                "Content reminder",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Verse or dhikr when you haven't opened a blocked app for a while"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+    
+    private fun shouldShowContentNotification(): Boolean {
+        val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        val intervalMinutes = try {
+            prefs.getInt(KEY_CONTENT_NOTIFICATION_INTERVAL, 0)
+        } catch (e: ClassCastException) {
+            prefs.getLong(KEY_CONTENT_NOTIFICATION_INTERVAL, 0L).toInt()
+        }
+        if (intervalMinutes <= 0) return false
+        val showing = prefs.getBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, false)
+        if (showing) return false
+        val now = System.currentTimeMillis()
+        val lastDismiss = prefs.getLong(KEY_LAST_CONTENT_NOTIFICATION_DISMISS, 0L)
+        if (now - lastDismiss < intervalMinutes * 60 * 1000L) return false
+        if (blockedPackages.isNotEmpty()) {
+            val lastBlockedOpen = prefs.getLong(KEY_LAST_BLOCKED_APP_OPEN, 0L)
+            if (lastBlockedOpen > 0 && now - lastBlockedOpen < intervalMinutes * 60 * 1000L) return false
+        }
+        return true
+    }
+    
+    private fun showContentNotification() {
+        try {
+            val content = ContentManager.getContentSnapshotForNotification(applicationContext)
+            val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java)
+            val deletePending = PendingIntent.getBroadcast(
+                this,
+                CONTENT_NOTIFICATION_ID,
+                deleteIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                action = ACTION_CONTENT_NOTIFICATION_TAPPED
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentPending = PendingIntent.getActivity(
+                this,
+                CONTENT_NOTIFICATION_ID,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, CONTENT_NOTIFICATION_CHANNEL_ID)
+                .setSmallIcon(R.draw.ic_notification_shield)
+                .setContentTitle(getString(R.string.hisn_ul_muslim))
+                .setContentText(content.arabicText)
+                .setStyle(NotificationCompat.BigTextStyle()
+                    .bigText(content.arabicText)
+                    .setSummaryText(content.reference))
+                .setContentIntent(contentPending)
+                .setDeleteIntent(deletePending)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(CONTENT_NOTIFICATION_ID, notification)
+            getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, true)
+                .apply()
+            Log.d(TAG, "Content notification shown")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error showing content notification", e)
+        }
+    }
+
+    /** Foreground notification: minimal and low-profile. Required for background monitoring. */
     private fun createNotification(): Notification {
         val notificationIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
@@ -661,7 +771,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             notificationIntent,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
-
         val adhkar = listOf(
             "لا إله إلا الله",
             "الله أكبر",
@@ -672,16 +781,16 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             "صلى على رسول الله"
         )
         val randomZekr = adhkar.random()
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(randomZekr)
             .setSmallIcon(R.drawable.ic_notification_shield)
-            // .setContentIntent(pendingIntent)
+            .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)  // Hide from lock screen
-            .setShowWhen(false)  // Hide timestamp
-            .setSilent(true)  // No sound or vibration
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setShowWhen(false)
+            .setSilent(true)
             .build()
     }
 }

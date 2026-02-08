@@ -5,10 +5,8 @@ import '../services/storage_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 
-import '../data/surah_static_data.dart';
-import '../models/surah_info.dart';
 import '../services/database_service.dart';
-import 'surah_detail_screen.dart';
+import 'surah_screen_new.dart';
 
 class BookmarksScreen extends StatefulWidget {
   const BookmarksScreen({super.key});
@@ -172,24 +170,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                           color: AppConstants.textSecondary,
                           tooltip: 'Go to Page',
                           onPressed: () {
-                            final surahData = surahStaticData.firstWhere(
-                              (s) => s['id'] == verse.surahNumber,
-                              orElse: () => surahStaticData.first,
-                            );
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => SurahDetailScreen(
-                                  surah: SurahInfo(
-                                    id: surahData['id'] as int,
-                                    nameAr: surahData['nameAr'] as String,
-                                    nameEn: surahData['nameEn'] as String,
-                                    verseCount: surahData['verses'] as int,
-                                    type: surahData['type'] as String,
-                                    startPage: surahData['page'] as int,
-                                  ),
-                                  initialPage: verse.page,
-                                  highlightAyah: verse.ayaNumber,
+                                builder: (context) => SurahScreen(
+                                  pageNumber: verse.page,
+                                  ayahUQNum: verse.id,
                                 ),
                               ),
                             );

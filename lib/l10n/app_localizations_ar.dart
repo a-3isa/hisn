@@ -21,44 +21,54 @@ class AppLocalizationsAr extends AppLocalizations {
   String get onboardingGetStarted => 'ابدأ الآن';
 
   @override
-  String get onboarding1Headline => 'دعنا نبني عادة جديدة';
+  String get onboarding1Headline => 'حصنك الروحي';
 
   @override
   String get onboarding1Body =>
-      'اجعل من كل مرة تمسك فيها هاتفك فرصة لذكر الله، لتملأ يومك بالسكينة.';
+      'حصن يحوّل وقت الشاشة إلى ذكر. عندما تفتح تطبيقاتٍ حدّدتها كمُلهية، تظهر آية أو ذكر—اقرأها ثم تابع أو افتح التطبيق.';
 
   @override
-  String get onboarding1Arabic => 'دعنا نبني عادة جديدة';
+  String get onboarding1Arabic => 'حصنك الروحي';
 
   @override
-  String get onboarding2Headline => 'نحن هنا للتذكير';
+  String get onboarding2Headline => 'كيف يعمل';
 
   @override
   String get onboarding2Body =>
-      'واجهتك بسيطة: اقرأ لتزداد أجراً، أو تابع طريقك بذكر. المهم أن يبقى قلبك موصولاً.';
+      'اختر التطبيقات التي تُظهر التذكير (مثلاً التواصل أو الألعاب). عند فتح أحدها تظهر آية أو ذكر فوق التطبيق. اسحب للإغلاق أو اضغط «واصل القراءة» لفتح حصن عند تلك الآية.';
 
   @override
-  String get onboarding2Arabic => 'نحن هنا للتذكير';
+  String get onboarding2Arabic => 'كيف يعمل';
 
   @override
-  String get onboarding3Headline => 'ننمو معك';
+  String get onboarding3Headline => 'القرآن والتلاوة';
 
   @override
   String get onboarding3Body =>
-      'قليل دائم خير من كثير منقطع. ابدأ خطوات صغيرة لتقوية صلتك بالله.';
+      'القرآن كاملاً مع التلاوة الصوتية، وآخر آية مقروءة وتتبع التقدّم.';
 
   @override
-  String get onboarding3Arabic => 'ننمو معك';
+  String get onboarding3Arabic => 'القرآن والتلاوة';
 
   @override
-  String get onboarding4Headline => 'فعّل الحماية';
+  String get onboarding4Headline => 'الأذكار والأذان والصلاة';
 
   @override
   String get onboarding4Body =>
-      'امنح الأذونات للسماح لحصن بحمايتك عند فتح التطبيقات المُلهية.';
+      'أذكار حصن المسلم، والأذان وأوقات الصلاة، والمحفوظات.';
 
   @override
-  String get onboarding4Arabic => 'فعّل الحماية';
+  String get onboarding4Arabic => 'الأذكار والأذان والصلاة';
+
+  @override
+  String get onboarding5Headline => 'فعّل التذكير';
+
+  @override
+  String get onboarding5Body =>
+      'اسمح بالعرض فوق التطبيقات وصلاحية الاستخدام ليُظهر حصن آية أو ذكر عند فتح تلك التطبيقات. اختياري: الإشعارات والموقع لأوقات الصلاة.';
+
+  @override
+  String get onboarding5Arabic => 'فعّل التذكير';
 
   @override
   String get permissionOverlay => '١. السماح بالعرض فوق التطبيقات';
@@ -155,4 +165,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get languageEnglish => 'الإنجليزية';
+
+  @override
+  String get contentNotificationTitle => 'إشعار المحتوى';
+
+  @override
+  String get contentNotificationOff => 'إيقاف';
+
+  @override
+  String get contentNotification30Min => 'كل 30 دقيقة';
+
+  @override
+  String get contentNotification60Min => 'كل ساعة';
+
+  @override
+  String get contentNotification120Min => 'كل ساعتين';
+
+  @override
+  String get contentNotificationHint =>
+      'عرض آية أو ذكر في إشعار عندما لا تفتح تطبيقاً محظوراً لهذه المدة. إشعار واحد فقط—اقرأه أو احذفه للسماح بالتالي.';
 }

@@ -27,7 +27,8 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
-    avoid_print: false  # Allow print statements for debugging during development
+    # Prefer debugPrint or ErrorHandler for logging; print allowed until full migration
+    avoid_print: false
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
     
     # Reliability & Code Quality

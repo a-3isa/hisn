@@ -23,7 +23,7 @@ class ErrorHandler {
       return true;
     };
 
-    print('[ErrorHandler] Initialized');
+    if (kDebugMode) debugPrint('[ErrorHandler] Initialized');
   }
 
   /// Log an error message
@@ -33,38 +33,30 @@ class ErrorHandler {
     StackTrace? stackTrace,
   }) {
     if (kDebugMode) {
-      print('❌ ERROR: $message');
-      if (error != null) print('Details: $error');
-      if (stackTrace != null) print('Stack: $stackTrace');
+      debugPrint('❌ ERROR: $message');
+      if (error != null) debugPrint('Details: $error');
+      if (stackTrace != null) debugPrint('Stack: $stackTrace');
     }
   }
 
   /// Log a warning message
   static void logWarning(String message) {
-    if (kDebugMode) {
-      print('⚠️ WARNING: $message');
-    }
+    if (kDebugMode) debugPrint('⚠️ WARNING: $message');
   }
 
   /// Log an info message
   static void logInfo(String message) {
-    if (kDebugMode) {
-      print('ℹ️ INFO: $message');
-    }
+    if (kDebugMode) debugPrint('ℹ️ INFO: $message');
   }
 
   /// Log an event for analytics
   static void logEvent(String event, {Map<String, dynamic>? parameters}) {
-    if (kDebugMode) {
-      print('📊 EVENT: $event ${parameters ?? ""}');
-    }
+    if (kDebugMode) debugPrint('📊 EVENT: $event ${parameters ?? ""}');
   }
 
   /// Log a performance metric
   static void logPerformance(String operation, int durationMs) {
-    if (kDebugMode) {
-      print('⚡ PERF: $operation took ${durationMs}ms');
-    }
+    if (kDebugMode) debugPrint('⚡ PERF: $operation took ${durationMs}ms');
   }
 
   /// Wrap an async operation with error handling

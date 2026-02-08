@@ -21,44 +21,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingGetStarted => 'Get Started';
 
   @override
-  String get onboarding1Headline => 'Let\'s Build a New Habit';
+  String get onboarding1Headline => 'Your Spiritual Fortress';
 
   @override
   String get onboarding1Body =>
-      'Make every time you hold your phone a chance to remember Allah, filling your day with peace.';
+      'Hisn turns screen time into remembrance. When you open apps you mark as distracting, a verse or dhikr appears—read it, then continue or open the app.';
 
   @override
-  String get onboarding1Arabic => 'دعنا نبني عادة جديدة';
+  String get onboarding1Arabic => 'حصنك الروحي';
 
   @override
-  String get onboarding2Headline => 'We Are Here to Remind';
+  String get onboarding2Headline => 'How It Works';
 
   @override
   String get onboarding2Body =>
-      'Simple interface: Read to gain reward, or continue slightly. The goal is keeping your heart connected.';
+      'Choose which apps trigger the reminder (e.g. social, games). Open one and a verse or adhkar appears over the app. Swipe to dismiss or tap \"Keep Reading\" to open Hesn at that verse.';
 
   @override
-  String get onboarding2Arabic => 'نحن هنا للتذكير';
+  String get onboarding2Arabic => 'كيف يعمل';
 
   @override
-  String get onboarding3Headline => 'We Grow With You';
+  String get onboarding3Headline => 'Quran & Tilawat';
 
   @override
   String get onboarding3Body =>
-      'Consistency is key. Start with small steps to strengthen your connection with Allah.';
+      'Full Quran with sound recitation (tilawat), last-read ayah, and progress tracking.';
 
   @override
-  String get onboarding3Arabic => 'ننمو معك';
+  String get onboarding3Arabic => 'القرآن والتلاوة';
 
   @override
-  String get onboarding4Headline => 'Enable Protection';
+  String get onboarding4Headline => 'Adhkar, Adhan & Prayer';
 
   @override
   String get onboarding4Body =>
-      'Grant permissions to let Hesn protect you when you open distracting apps.';
+      'Hisnul Muslim adhkar, adhan, prayer times, and bookmarks.';
 
   @override
-  String get onboarding4Arabic => 'فعّل الحماية';
+  String get onboarding4Arabic => 'الأذكار والأذان والصلاة';
+
+  @override
+  String get onboarding5Headline => 'Enable Reminders';
+
+  @override
+  String get onboarding5Body =>
+      'Allow overlay and usage access so Hesn can show you a verse or dhikr when you open those apps. Optional: notifications and location for prayer times.';
+
+  @override
+  String get onboarding5Arabic => 'فعّل التذكير';
 
   @override
   String get permissionOverlay => '1. Allow Overlay';
@@ -154,4 +164,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get contentNotificationTitle => 'CONTENT NOTIFICATION';
+
+  @override
+  String get contentNotificationOff => 'Off';
+
+  @override
+  String get contentNotification30Min => 'Every 30 minutes';
+
+  @override
+  String get contentNotification60Min => 'Every 1 hour';
+
+  @override
+  String get contentNotification120Min => 'Every 2 hours';
+
+  @override
+  String get contentNotificationHint =>
+      'Show a verse or dhikr in a notification when you haven\'t opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next.';
 }

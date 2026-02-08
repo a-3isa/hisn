@@ -557,37 +557,19 @@ class DatabaseService {
     return surahs;
   }
 
-  /// Get SurahInfo by ID
+  /// Get SurahInfo by ID. Uses cached surah list when available to avoid DB query.
   Future<SurahInfo?> getSurahInfo(int surahId) async {
-    // We can use the static list in QuranScreen if available, but it's private there.
-    // Or query the DB if we had a surahs table.
-    // But since we don't have a dedicated surahs table easily accessible with names in this service
-    // (though we might), let's rely on the quran mappings if possible or use a simple lookup.
-
-    // Actually, we can query distinct SURA info from quran DB or just use hardcoded list if we move it here.
-    // For now, let's query the DB for the first verse of the surah to get the name if possible,
-    // or return a basic info with correct startPage.
-
-    final db = await quranDatabase;
-    // Use `ALL` table and `SURA_num` for accurate lookup
-    final result = await db.query(
-      '`ALL`',
-      columns: ['SURA', 'page'],
-      where: 'SURA_num = ? AND AYA_num = 1',
-      whereArgs: [surahId],
-      limit: 1,
-    );
-
-    if (result.isNotEmpty) {
-      final row = result.first;
-      return SurahInfo(
-        id: surahId,
-        nameAr: row['SURA'] as String? ?? 'سورة $surahId',
-        nameEn: 'Surah $surahId', // English name not in this DB table usually
-        verseCount: 0, // Would need count query
-        startPage: row['page'] as int? ?? 1,
-        type: '', // Meccan/Medinan not in this DB table
-      );
+    // Prefer cached surah list (full metadata, no extra query)
+    if (_cachedSurahs != null) {
+      for (final s in _cachedSurahs!) {
+        if (s.id == surahId) return s;
+      }
+      return null;
+    }
+    // Cache not loaded yet: ensure we have it (e.g. overlay navigation before Quran screen opened)
+    final list = await getSurahs();
+    for (final s in list) {
+      if (s.id == surahId) return s;
     }
     return null;
   }

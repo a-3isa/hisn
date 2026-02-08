@@ -207,6 +207,9 @@ class AppConstants {
   static const int defaultInterruptionInterval = 10; // 10 minutes
   static const List<int> interruptionIntervals = [0, 10, 20, 30, 60];
 
+  /// Content notification: show verse/dhikr when user hasn't opened blocked app for X minutes. 0 = off.
+  static const List<int> contentNotificationIntervals = [0, 30, 60, 120];
+
   // ========== Popular Apps to Block ==========
 
   /// Common social media and distraction apps

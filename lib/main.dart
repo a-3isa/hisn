@@ -2,6 +2,8 @@
 // Hesn (حصن) - Your Spiritual Fortress
 // Main entry point for the application
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +11,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:quran_library/quran.dart';
 // Import required for dependency injection fix
 
-import 'package:get/get.dart'; // Explicitly import Get just in case
+// Get is used only for quran_library's AudioCtrl (InternetConnectionService).
+// The app does not use Get for state management; this is dependency injection for the Quran package.
+import 'package:get/get.dart';
 
 import 'l10n/app_localizations.dart';
 
@@ -17,27 +21,26 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'utils/constants.dart';
 import 'utils/themes.dart';
+import 'utils/error_handler.dart';
 import 'utils/performance_logger.dart';
 import 'services/services.dart';
 import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
 import 'models/app_settings.dart';
 import 'models/content_item.dart';
-import 'models/adhkar_category.dart';
 
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
-import 'screens/surah_detail_screen.dart';
-import 'screens/adhkar_detail_screen.dart';
-import 'screens/surah_screen_new.dart';
+import 'services/overlay_navigation_handler.dart';
 
 /// Main entry point for the Hesn app
 void main() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
+  await ErrorHandler.initialize();
 
-  // FIX: Inject InternetConnectionService required by QuranLibrary's AudioCtrl
+  // Required by quran_library's AudioCtrl. Not used for app state management.
   Get.put(InternetConnectionService(), permanent: true);
 
   await QuranLibrary.init();
@@ -70,61 +73,50 @@ void main() async {
       Hive.registerAdapter(ContentItemAdapter());
     }
   } catch (e) {
-    if (kDebugMode) print('[Main] Hive init failed: $e');
+    ErrorHandler.logError('Hive init failed', error: e);
     // Continue without Hive, app may still work with limited features
   }
 
   // Check if this is an overlay launch
   bool isOverlay = await _checkIfOverlay();
-  if (kDebugMode) {
-    print('[Main] Is overlay launch: $isOverlay');
-  }
+  if (kDebugMode) debugPrint('[Main] Is overlay launch: $isOverlay');
 
   if (isOverlay) {
     runApp(const OverlayApp());
   } else {
     // CRITICAL: Initialize StorageService before app runs
-    // This allows us to check onboarding status and load settings immediately
     try {
       await StorageService.init();
     } catch (e) {
-      if (kDebugMode) print('[Main] Critical StorageService init failed: $e');
-      // Ideally show a fatal error screen here or fallback to defaults
+      ErrorHandler.logError('StorageService init failed', error: e);
+      // HesnAppLoader will show error UI and retry if init failed
     }
-
     runApp(const HesnAppLoader());
   }
 }
 
-/// Check if this is an overlay launch by trying to get blocked package
-/// Retries multiple times to handle method channel initialization race condition
+/// Check if this is an overlay launch by trying to get blocked package.
+/// Single attempt only (method channel may not be ready on cold start).
 Future<bool> _checkIfOverlay() async {
   const channel = MethodChannel('com.ahmed.hisn/overlay');
 
-  // Retry up to 2 times with very short timeout
-  for (int attempt = 0; attempt < 1; attempt++) {
-    try {
-      final blockedPackage = await channel
-          .invokeMethod('getBlockedPackage')
-          .timeout(const Duration(milliseconds: 50), onTimeout: () => null);
+  try {
+    final blockedPackage = await channel
+        .invokeMethod('getBlockedPackage')
+        .timeout(const Duration(milliseconds: 50), onTimeout: () => null);
 
-      if (kDebugMode) {
-        print(
-          '[Main] Attempt ${attempt + 1}: Blocked package: $blockedPackage',
-        );
-      }
-
-      if (blockedPackage != null && blockedPackage.toString().isNotEmpty) {
-        return true;
-      }
-    } catch (e) {
-      // Ignore errors for speed
+    if (kDebugMode) {
+      debugPrint('[Main] Blocked package: $blockedPackage');
     }
+
+    if (blockedPackage != null && blockedPackage.toString().isNotEmpty) {
+      return true;
+    }
+  } catch (e) {
+    // Ignore errors for speed
   }
 
-  if (kDebugMode) {
-    print('[Main] Not an overlay launch after all attempts');
-  }
+  if (kDebugMode) debugPrint('[Main] Not an overlay launch');
   return false;
 }
 
@@ -161,16 +153,15 @@ class HesnAppLoader extends StatefulWidget {
 }
 
 class _HesnAppLoaderState extends State<HesnAppLoader> {
-  // We can determine this immediately since StorageService is already init in main()
   late final bool _showOnboarding;
+  String? _initError;
+  bool _isRetrying = false;
 
   @override
   void initState() {
     super.initState();
     _showOnboarding = !StorageService.isOnboardingComplete();
     _initializeBackgroundServices();
-
-    // Increment launch count for delayed permission requests
     StorageService.incrementAppLaunchCount();
   }
 
@@ -196,23 +187,15 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
 
-      if (kDebugMode) {
-        print('[Main] Loaded ${blockedApps.length} blocked apps from storage');
-        for (var app in blockedApps) {
-          print(
-            '[Main]   - ${app.appName}: ${app.packageName} (enabled=${app.isEnabled})',
-          );
-        }
-      }
+      ErrorHandler.logInfo(
+        'Loaded ${blockedApps.length} blocked apps from storage',
+      );
 
       // CRITICAL FIX: Initialize and Start Monitoring IMMEDIATELY
       // This ensures the service runs as the first thing when the home screen starts loading
       await AppMonitorService().initialize(blockedApps);
 
       if (blockedApps.isNotEmpty) {
-        if (kDebugMode) {
-          print('[Main] Starting monitoring service immediately...');
-        }
         await AppMonitorService().startMonitoring();
       }
 
@@ -238,9 +221,6 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       // CRITICAL FIX: Explicitly ensure settings are synced to native
       // This fixes the race condition where native service starts before SharedPreferences is written
       await StorageService.saveSettings(settings);
-      if (kDebugMode) {
-        print('[Main] ✓ Settings explicitly synced to native');
-      }
 
       perfLogger.endPhase('Background Init');
 
@@ -256,19 +236,64 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         });
       }
 
-      if (kDebugMode) {
-        print('[Main] Background services initialized successfully');
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        print('[Main] Background init error: $e');
-      }
+      if (mounted) setState(() => _initError = null);
+      ErrorHandler.logInfo('Background services initialized successfully');
+    } catch (e, st) {
+      ErrorHandler.logError('Background init failed', error: e, stackTrace: st);
+      if (mounted) setState(() => _initError = e.toString());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Show App IMMEDIATELY
+    if (_initError != null && !_isRetrying) {
+      return MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.error_outline, size: 48, color: Colors.orange),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Something went wrong',
+                    style: Theme.of(context).textTheme.titleLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _initError!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.center,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      setState(() => _isRetrying = true);
+                      await _initializeBackgroundServices();
+                      if (mounted) setState(() => _isRetrying = false);
+                    },
+                    icon: _isRetrying
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: Text(_isRetrying ? 'Retrying...' : 'Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return HesnApp(showOnboarding: _showOnboarding);
   }
 }
@@ -283,14 +308,85 @@ class HesnApp extends StatefulWidget {
   State<HesnApp> createState() => _HesnAppState();
 }
 
-class _HesnAppState extends State<HesnApp> {
+class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   static const platform = MethodChannel('com.hesn.app/monitor');
+  static const _contentNotificationChannel =
+      MethodChannel('com.hesn.app/content_notification');
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _setupMethodChannel();
+    _setupContentNotificationChannel();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      if (Platform.isIOS) _scheduleContentNotificationIfEligible();
+    }
+  }
+
+  void _setupContentNotificationChannel() {
+    _contentNotificationChannel.setMethodCallHandler((call) async {
+      if (call.method == 'contentNotificationDismissed') {
+        await ContentScheduler().scheduleNextContent(force: true);
+        await StorageService.setLastContentNotificationDismissTime(
+            DateTime.now().millisecondsSinceEpoch);
+        await StorageService.setContentNotificationShowing(false);
+        if (kDebugMode) {
+          debugPrint('[Main] Content notification dismissed (iOS tap); progress advanced');
+        }
+      }
+      return null;
+    });
+  }
+
+  Future<void> _scheduleContentNotificationIfEligible() async {
+    try {
+      final settings = StorageService.loadSettings();
+      final intervalMinutes = settings.contentNotificationIntervalMinutes;
+      if (intervalMinutes <= 0) return;
+      if (StorageService.getContentNotificationShowing()) return;
+      final lastDismiss = StorageService.getLastContentNotificationDismissTime();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (lastDismiss > 0 &&
+          now - lastDismiss < intervalMinutes * 60 * 1000) return;
+      var content = StorageService.getNextScheduledContent();
+      if (content == null) {
+        await ContentScheduler().scheduleNextContent();
+        content = StorageService.getNextScheduledContent();
+      }
+      if (content == null) return;
+      final title = 'حِصْن المُسلم';
+      var body = content.arabic;
+      final ref = content.reference ?? '';
+      if (ref.isNotEmpty) body += '\n$ref';
+      var delaySeconds = (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
+      if (delaySeconds < 1) delaySeconds = 1;
+      await _contentNotificationChannel.invokeMethod('scheduleContentNotification', {
+        'title': title,
+        'body': body,
+        'delaySeconds': delaySeconds.round(),
+      });
+      await StorageService.setContentNotificationShowing(true);
+      if (kDebugMode) {
+        debugPrint('[Main] Scheduled content notification (iOS) in ${delaySeconds.round()}s');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[Main] Content notification schedule error: $e');
+      }
+    }
   }
 
   void _setupMethodChannel() {
@@ -303,180 +399,71 @@ class _HesnAppState extends State<HesnApp> {
     // already sets one for the 'com.hesn.app/monitor' channel.
     // Setting another one would overwrite it (or be overwritten).
 
-    // Check for pending navigation (Cold Start)
+    // Check for pending navigation (cold start from overlay "Keep Reading")
     _checkPendingNavigation();
+    // Check for pending INTERRUPT (cold start) and show overlay if needed
+    _checkPendingInterrupt();
   }
+
+  static const int _kPendingNavMaxRetries = 5;
+  static const Duration _kPendingNavRetryDelay = Duration(milliseconds: 50);
 
   Future<void> _checkPendingNavigation() async {
     try {
-      // Small delay to ensure DB is initialized if cold start
-      // Although DatabaseService().initialize() is waited in HesnAppLoader,
-      // extra safety doesn't hurt.
+      // Short delay so first frame is scheduled and navigator key is attached (cold start).
+      await Future.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
       final args = await platform.invokeMethod('checkPendingNavigation');
-      if (args != null && args is Map) {
-        if (kDebugMode) {
-          print('[Main] Found pending navigation args: $args');
-        }
-        final navArgs = Map<String, dynamic>.from(args);
-        // Wait a bit for the navigator to be surely ready if needed,
-        // though 'home' is synchronous.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handleNavigation(navArgs);
+      if (args == null || args is! Map) return;
+      if (kDebugMode) debugPrint('[Main] Found pending navigation args: $args');
+      final navArgs = Map<String, dynamic>.from(args);
+      _schedulePendingNavigation(navArgs, attempt: 0);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[Main] Error checking pending navigation: $e');
+    }
+  }
+
+  void _schedulePendingNavigation(Map<String, dynamic> navArgs, {required int attempt}) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final navigator = _navigatorKey.currentState;
+      if (navigator != null) {
+        _handleNavigation(navArgs);
+        return;
+      }
+      if (attempt < _kPendingNavMaxRetries) {
+        Future.delayed(_kPendingNavRetryDelay, () {
+          if (mounted) _schedulePendingNavigation(navArgs, attempt: attempt + 1);
         });
+      } else if (kDebugMode) {
+        debugPrint('[Main] Pending navigation dropped: navigator not ready after $_kPendingNavMaxRetries retries');
+      }
+    });
+  }
+
+  Future<void> _checkPendingInterrupt() async {
+    try {
+      final hasPending = await platform.invokeMethod<bool>('checkPendingInterrupt');
+      if (hasPending == true && mounted) {
+        await Future.delayed(const Duration(milliseconds: 80));
+        if (!mounted) return;
+        await platform.invokeMethod('triggerInterruptionOverlay');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[Main] Error checking pending navigation: $e');
-      }
+      if (kDebugMode) debugPrint('[Main] Error checking pending interrupt: $e');
     }
   }
 
   Future<void> _handleNavigation(Map<String, dynamic> args) async {
-    // Show debug info
-    if (kDebugMode) {
-      print('[Main] Handling navigation: $args');
-    }
-
-    // Add delay to ensure UI is stable (fix for "just the app" issue)
-    await Future.delayed(const Duration(milliseconds: 100));
-
-    // Ensure we are in a valid state to push
+    if (kDebugMode) debugPrint('[Main] Handling navigation: $args');
+    await Future.delayed(const Duration(milliseconds: 50));
     if (!mounted) return;
-
-    final contentType = args['contentType'] as String?;
-
-    // Safety check - if navigator not ready
-    if (_navigatorKey.currentState == null) {
-      if (kDebugMode) print('[Main] Navigator state is null, cannot navigate');
-      return;
-    }
-
-    if (contentType == 'quran') {
-      final surahId = args['surahId'] as int?;
-      final ayahNum = args['ayahNum'] as int?;
-
-      if (surahId != null && surahId > 0) {
-        try {
-          // Get reliable SurahInfo
-          final surahInfo = await DatabaseService().getSurahInfo(surahId);
-
-          if (surahInfo != null) {
-            // Calculate target page for specific ayah if provided
-            // Calculate target page for specific ayah if provided
-            int targetPage = surahInfo.startPage;
-            int? ayahUniqueId;
-
-            if (ayahNum != null && ayahNum > 0) {
-              final verse = await DatabaseService().getAyah(surahId, ayahNum);
-              if (verse != null) {
-                targetPage = verse.page;
-                ayahUniqueId = verse.id;
-              }
-            }
-
-            'Navigating to Quran: Surah $surahId, Page $targetPage, UQ $ayahUniqueId';
-
-            if (ayahUniqueId != null) {
-              await _navigatorKey.currentState?.push(
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                      SurahScreen(
-                        pageNumber: targetPage,
-                        ayahUQNum: ayahUniqueId! + 1,
-                      ),
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
-                ),
-              );
-            } else {
-              await _navigatorKey.currentState?.push(
-                MaterialPageRoute(
-                  builder: (context) => SurahDetailScreen(
-                    surah: surahInfo,
-                    // If target page found, override surah.startPage
-                    initialPage: targetPage,
-                    initialAyah: ayahNum,
-                    highlightAyah: ayahNum,
-                  ),
-                ),
-              );
-            }
-          } else {
-            if (kDebugMode) print('Could not find SurahInfo for id $surahId');
-            if (_navigatorKey.currentContext != null) {
-              ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-                SnackBar(content: Text('Error: Surah $surahId not found')),
-              );
-            }
-          }
-        } catch (e) {
-          if (kDebugMode) print('Navigation error: $e');
-        }
-      }
-    } else if (contentType == 'supplication' ||
-        contentType == 'adhkar' ||
-        contentType == 'hisn') {
-      // Check for 'hisn' and 'adhkar' too
-      final categoryName = args['categoryName'] as String?;
-      final adhkarId = args['adhkarId'] as int?;
-
-      if (kDebugMode) {
-        print(
-          'Azkar navigation: adhkarId=$adhkarId, categoryName=$categoryName',
-        );
-      }
-
-      try {
-        AdhkarCategory? category;
-
-        // Try to get category by adhkarId first (more precise)
-        if (adhkarId != null && adhkarId > 0) {
-          category = await DatabaseService().getCategoryForAdhkar(adhkarId);
-          if (kDebugMode) {
-            print('Found category by adhkarId: ${category?.nameAr}');
-          }
-        }
-
-        // Fallback to category name lookup
-        if (category == null && categoryName != null) {
-          if (kDebugMode) {
-            print('Falling back to category name lookup: $categoryName');
-          }
-          category = await DatabaseService().getCategoryByName(categoryName);
-        }
-
-        if (category != null && _navigatorKey.currentState != null) {
-          await _navigatorKey.currentState?.push(
-            MaterialPageRoute(
-              builder: (context) => AdhkarDetailScreen(category: category!),
-            ),
-          );
-        } else {
-          if (kDebugMode) print('Category not found');
-          if (_navigatorKey.currentContext != null) {
-            ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-              const SnackBar(
-                content: Text('Category not found'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        if (kDebugMode) print('Navigation error: $e');
-      }
-    } else {
-      // Unknown content type
-      if (kDebugMode) print('Unknown content type: $contentType');
-      if (_navigatorKey.currentContext != null) {
-        ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
-          SnackBar(
-            content: Text('Unknown content type: $contentType'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-    }
+    await OverlayNavigationHandler.handleNavigation(
+      args,
+      navigator: _navigatorKey.currentState,
+      contextForSnackBar: _navigatorKey.currentContext,
+    );
   }
 
   @override

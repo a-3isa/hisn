@@ -48,11 +48,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _notificationGranted = false;
   bool _locationGranted = false;
 
-  // Page-specific gradient colors
+  // Page-specific gradient colors (one per screen for visual variety)
   static const List<List<Color>> _pageGradients = [
-    [Color(0xFF0D7C66), Color(0xFF1B4D3E)], // Green gradient
-    [Color(0xFF2E4057), Color(0xFF1B4D3E)], // Blue-green gradient
-    [Color(0xFF4A5568), Color(0xFF1B4D3E)], // Gray-green gradient
+    [Color(0xFF0D7C66), Color(0xFF1B4D3E)], // Green
+    [Color(0xFF2E4057), Color(0xFF1B4D3E)], // Blue-green
+    [Color(0xFF4A5568), Color(0xFF1B4D3E)], // Gray-green
+    [Color(0xFF1B4D3E), Color(0xFF0D7C66)], // Dark green
+    [Color(0xFF2E4057), Color(0xFF4A5568)], // Slate
   ];
 
   @override
@@ -130,26 +132,38 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
-  /// Build pages with localized content
+  /// Build pages with localized content (one concept per screen, UI/UX standard)
   List<_OnboardingPageData> _buildPages(AppLocalizations l10n) {
     return [
       _OnboardingPageData(
-        icon: Icons.menu_book_rounded,
+        icon: Icons.shield_rounded,
         headline: l10n.onboarding1Headline,
         body: l10n.onboarding1Body,
         gradientColors: _pageGradients[0],
       ),
       _OnboardingPageData(
-        icon: Icons.fork_right_rounded,
+        icon: Icons.touch_app_rounded,
         headline: l10n.onboarding2Headline,
         body: l10n.onboarding2Body,
         gradientColors: _pageGradients[1],
       ),
       _OnboardingPageData(
-        icon: Icons.security_rounded,
+        icon: Icons.menu_book_rounded,
+        headline: l10n.onboarding3Headline,
+        body: l10n.onboarding3Body,
+        gradientColors: _pageGradients[2],
+      ),
+      _OnboardingPageData(
+        icon: Icons.mosque_rounded,
         headline: l10n.onboarding4Headline,
         body: l10n.onboarding4Body,
-        gradientColors: _pageGradients[2],
+        gradientColors: _pageGradients[3],
+      ),
+      _OnboardingPageData(
+        icon: Icons.security_rounded,
+        headline: l10n.onboarding5Headline,
+        body: l10n.onboarding5Body,
+        gradientColors: _pageGradients[4],
         isPermissionPage: true,
       ),
     ];

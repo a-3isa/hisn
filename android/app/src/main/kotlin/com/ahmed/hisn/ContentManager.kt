@@ -47,7 +47,7 @@ object ContentManager {
      */
     fun getLocalizedContext(context: Context): Context {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val langCode = prefs.getString("app_language", "ar") ?: "ar" // Default to Arabic
+        val langCode = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
         val locale = Locale(langCode)
         Locale.setDefault(locale)
         
@@ -74,11 +74,146 @@ object ContentManager {
         }
     }
 
+    /**
+     * Read-only snapshot at current indices for notifications (e.g. ServiceHealthWorker).
+     * Does NOT advance or write any SharedPreferences indices.
+     */
+    fun getContentSnapshotForNotification(context: Context): ContentWithMetadata {
+        return try {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val useQuran = java.util.Random().nextBoolean()
+            if (useQuran) {
+                getQuranContentReadOnly(context, prefs)
+                    ?: getHisnContentReadOnly(context, prefs)
+            } else {
+                getHisnContentReadOnly(context, prefs)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error getting content snapshot", e)
+            ContentWithMetadata(
+                arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                reference = "In the name of Allah",
+                contentType = "hisn"
+            )
+        }
+    }
+
+    private fun getQuranContentReadOnly(context: Context, prefs: SharedPreferences): ContentWithMetadata? {
+        val quranIndex = try {
+            prefs.getLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0L).toInt()
+        } catch (e: ClassCastException) {
+            prefs.getInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0)
+        }
+        val quranDb = context.getDatabasePath("Quraan.sqlite") ?: return null
+        if (!quranDb.exists()) return null
+        val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
+        val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
+        var totalVerses = 0
+        if (countCursor.moveToFirst()) totalVerses = countCursor.getInt(0)
+        countCursor.close()
+        val safeIndex = if (totalVerses > 0) quranIndex.rem(totalVerses).let { if (it < 0) it + totalVerses else it } else 0
+        val cursor = db.rawQuery("SELECT SURA_num, AYA_num, AYA FROM `ALL` LIMIT 1 OFFSET $safeIndex", null)
+        var result: ContentWithMetadata? = null
+        if (cursor.moveToFirst()) {
+            val surahNum = cursor.getInt(0)
+            val ayahNum = cursor.getInt(1)
+            val text = cursor.getString(2)
+            result = ContentWithMetadata(
+                arabicText = text ?: "",
+                reference = "سورة $surahNum : آية $ayahNum",
+                contentType = "quran",
+                surahId = surahNum,
+                ayahNum = ayahNum
+            )
+        }
+        cursor.close()
+        db.close()
+        return result
+    }
+
+    private fun getHisnContentReadOnly(context: Context, prefs: SharedPreferences): ContentWithMetadata {
+        val hisnIndex = prefs.getLong(Constants.PrefKeys.CONTENT_INDEX_HISN, 0L).toInt()
+        val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite") ?: return fallbackHisn()
+        if (!hisnDb.exists()) return fallbackHisn()
+        val db = SQLiteDatabase.openDatabase(hisnDb.path, null, SQLiteDatabase.OPEN_READONLY)
+        val countCursor = db.rawQuery("SELECT COUNT(*) FROM adhkar", null)
+        var total = 0
+        if (countCursor.moveToFirst()) total = countCursor.getInt(0)
+        countCursor.close()
+        val safeIndex = if (total > 0) hisnIndex.rem(total).let { if (it < 0) it + total else it } else 0
+        val cursor = db.rawQuery("SELECT arabic_text FROM adhkar LIMIT 1 OFFSET $safeIndex", null)
+        var result = fallbackHisn()
+        if (cursor.moveToFirst()) {
+            val text = cursor.getString(0)
+            if (!text.isNullOrEmpty()) {
+                result = ContentWithMetadata(
+                    arabicText = text,
+                    reference = getLocalizedContext(context).getString(R.string.hisn_ul_muslim),
+                    contentType = "hisn"
+                )
+            }
+        }
+        cursor.close()
+        db.close()
+        return result
+    }
+
+    private fun fallbackHisn(): ContentWithMetadata = ContentWithMetadata(
+        arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+        reference = "حصن المسلم",
+        contentType = "hisn"
+    )
+
     private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        // Prefer Flutter-scheduled content when available (single source of truth)
+        val scheduledJson = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
+        if (!scheduledJson.isNullOrEmpty()) {
+            try {
+                val obj = org.json.JSONObject(scheduledJson)
+                val type = obj.optString("type", "hisn")
+                val arabic = obj.optString("arabic", "")
+                val reference = obj.optString("reference", "")
+                if (arabic.isNotEmpty()) {
+                    prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
+                    val id = obj.optString("id", "")
+                    var surahId = 0
+                    var ayahNum = 0
+                    var adhkarId = 0
+                    val categoryName = obj.optString("category", "")
+                    if (type.equals("quran", ignoreCase = true)) {
+                        val page = obj.optInt("page", 1)
+                        val ayahUQ = obj.optInt("ayahUQnumber", 0)
+                        if (id.startsWith("quran_")) {
+                            val parts = id.removePrefix("quran_").split("_")
+                            if (parts.size >= 2) {
+                                surahId = parts[0].toIntOrNull() ?: 1
+                                ayahNum = parts[1].toIntOrNull() ?: 1
+                            }
+                        }
+                        return ContentWithMetadata(
+                            arabicText = arabic,
+                            reference = reference,
+                            contentType = "quran",
+                            surahId = surahId,
+                            ayahNum = ayahNum
+                        )
+                    } else {
+                        if (id.startsWith("adhkar_")) adhkarId = id.removePrefix("adhkar_").toIntOrNull() ?: 0
+                        return ContentWithMetadata(
+                            arabicText = arabic,
+                            reference = reference,
+                            contentType = "hisn",
+                            categoryName = categoryName,
+                            adhkarId = adhkarId
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error parsing scheduled content", e)
+            }
+        }
         val random = Random()
-        
-        // Randomly choose between Quran (true) and Hisn (false)
         val useQuran = random.nextBoolean()
         
         if (useQuran) {
@@ -91,7 +226,7 @@ object ContentManager {
     }
 
     private fun fetchHisnContent(context: Context, prefs: SharedPreferences): ContentWithMetadata {
-         val hisnIndex = prefs.getLong("flutter.hisn_content_index", 0L).toInt()
+         val hisnIndex = prefs.getLong(Constants.PrefKeys.CONTENT_INDEX_HISN, 0L).toInt()
          
          val hisnDb = context.getDatabasePath("hisnul_muslim.sqlite")
          if (hisnDb.exists()) {
@@ -128,7 +263,7 @@ object ContentManager {
                           
                           if (hasFavoritesTable) {
                               // Get Favorites Index
-                              val favIndex = prefs.getLong("flutter.favorites_content_index", 0L).toInt()
+                              val favIndex = prefs.getLong(Constants.PrefKeys.FAVORITES_CONTENT_INDEX, 0L).toInt()
                               
                               // Count Favorites
                               val countCursor = db.rawQuery("SELECT COUNT(*) FROM user_favorites", null)
@@ -164,12 +299,12 @@ object ContentManager {
                                       cursor.close()
                                       
                                       if (text.isNotEmpty()) {
-                                          prefs.edit().putLong("flutter.favorites_content_index", (favIndex + 1).toLong()).apply()
+                                          prefs.edit().putLong(Constants.PrefKeys.FAVORITES_CONTENT_INDEX, (favIndex + 1).toLong()).apply()
                                           
                                           // Load current count...
                                           var currentCount = 0
                                           try {
-                                              val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                                              val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
                                               val countersMap = JSONObject(countersJson)
                                               val key = "adhkar_${adhkarId}"
                                               currentCount = countersMap.optInt(key, 0)
@@ -255,11 +390,11 @@ object ContentManager {
                               
                               if (text.isNotEmpty()) {
                                   // Save the NEXT index (currentOffset + 1)
-                                  prefs.edit().putLong("flutter.hisn_content_index", (currentOffset + 1).toLong()).apply()
+                                  prefs.edit().putLong(Constants.PrefKeys.CONTENT_INDEX_HISN, (currentOffset + 1).toLong()).apply()
                                   
                                   var currentCount = 0
                                   try {
-                                      val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                                      val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
                                       val countersMap = JSONObject(countersJson)
                                       val key = "adhkar_${adhkarId}"
                                       currentCount = countersMap.optInt(key, 0)
@@ -330,11 +465,11 @@ object ContentManager {
                           cursor.close()
                           
                           if (text.isNotEmpty()) {
-                              prefs.edit().putLong("flutter.hisn_content_index", (hisnIndex + 1).toLong()).apply()
+                              prefs.edit().putLong(Constants.PrefKeys.CONTENT_INDEX_HISN, (hisnIndex + 1).toLong()).apply()
                               
                               var currentCount = 0
                               try {
-                                  val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                                  val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
                                   val countersMap = JSONObject(countersJson)
                                   val key = "adhkar_${adhkarId}"
                                   currentCount = countersMap.optInt(key, 0)
@@ -375,9 +510,9 @@ object ContentManager {
 
     private fun fetchQuranContent(context: Context, prefs: SharedPreferences): ContentWithMetadata? {
         val quranIndex = try {
-            prefs.getLong("flutter.quran_content_index", 0L).toInt()
+            prefs.getLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0L).toInt()
         } catch (e: ClassCastException) {
-            prefs.getInt("flutter.quran_content_index", 0)
+            prefs.getInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0)
         }
         
         val quranDb = context.getDatabasePath("Quraan.sqlite")
@@ -466,7 +601,7 @@ object ContentManager {
                         // Strip existing numbers like "(1)" or "( ١ )" if present at the end
                         val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
                         
-                        val isArabicList = prefs.getString("app_language", "ar") == "ar"
+                        val isArabicList = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") == "ar"
                         val ayahNum = contentCursor.getInt(1)
                         val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
                         
@@ -494,7 +629,7 @@ object ContentManager {
                             val textRaw = retryCursor.getString(2)
                             val text = textRaw.replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
                             
-                            val isArabicList = prefs.getString("app_language", "ar") == "ar"
+                            val isArabicList = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") == "ar"
                             val ayahNum = retryCursor.getInt(1)
                             val numStr = if (isArabicList) toArabicDigits(ayahNum) else ayahNum.toString()
                             
@@ -519,12 +654,12 @@ object ContentManager {
                          idxCursor.close()
                          checkDb.close()
                          
-                         prefs.edit().putLong("flutter.quran_content_index", newIndex.toLong()).apply()
+                         prefs.edit().putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, newIndex.toLong()).apply()
                          
                          val isArabic = java.util.Locale.getDefault().language == "ar"
                          val surahName = SurahNames.getName(firstSura, isArabic)
                          
-                         val isArabicList = prefs.getString("app_language", "ar") == "ar"
+                         val isArabicList = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") == "ar"
                          
                          val refText = if (firstSura == lastSura) {
                              val firstAyaStr = toArabicDigits(firstAya)

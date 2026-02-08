@@ -359,7 +359,6 @@ class _QuranScreenState extends State<QuranScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SurahScreen(surahNumber: surah.id)),
     );
-    // ).push(MaterialPageRoute(builder: (_) => SurahDetailScreen(surah: surah)));
   }
 }
 

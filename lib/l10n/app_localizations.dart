@@ -125,74 +125,92 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding1Headline.
   ///
   /// In en, this message translates to:
-  /// **'Let\'s Build a New Habit'**
+  /// **'Your Spiritual Fortress'**
   String get onboarding1Headline;
 
   /// No description provided for @onboarding1Body.
   ///
   /// In en, this message translates to:
-  /// **'Make every time you hold your phone a chance to remember Allah, filling your day with peace.'**
+  /// **'Hisn turns screen time into remembrance. When you open apps you mark as distracting, a verse or dhikr appears—read it, then continue or open the app.'**
   String get onboarding1Body;
 
   /// No description provided for @onboarding1Arabic.
   ///
   /// In en, this message translates to:
-  /// **'دعنا نبني عادة جديدة'**
+  /// **'حصنك الروحي'**
   String get onboarding1Arabic;
 
   /// No description provided for @onboarding2Headline.
   ///
   /// In en, this message translates to:
-  /// **'We Are Here to Remind'**
+  /// **'How It Works'**
   String get onboarding2Headline;
 
   /// No description provided for @onboarding2Body.
   ///
   /// In en, this message translates to:
-  /// **'Simple interface: Read to gain reward, or continue slightly. The goal is keeping your heart connected.'**
+  /// **'Choose which apps trigger the reminder (e.g. social, games). Open one and a verse or adhkar appears over the app. Swipe to dismiss or tap \"Keep Reading\" to open Hesn at that verse.'**
   String get onboarding2Body;
 
   /// No description provided for @onboarding2Arabic.
   ///
   /// In en, this message translates to:
-  /// **'نحن هنا للتذكير'**
+  /// **'كيف يعمل'**
   String get onboarding2Arabic;
 
   /// No description provided for @onboarding3Headline.
   ///
   /// In en, this message translates to:
-  /// **'We Grow With You'**
+  /// **'Quran & Tilawat'**
   String get onboarding3Headline;
 
   /// No description provided for @onboarding3Body.
   ///
   /// In en, this message translates to:
-  /// **'Consistency is key. Start with small steps to strengthen your connection with Allah.'**
+  /// **'Full Quran with sound recitation (tilawat), last-read ayah, and progress tracking.'**
   String get onboarding3Body;
 
   /// No description provided for @onboarding3Arabic.
   ///
   /// In en, this message translates to:
-  /// **'ننمو معك'**
+  /// **'القرآن والتلاوة'**
   String get onboarding3Arabic;
 
   /// No description provided for @onboarding4Headline.
   ///
   /// In en, this message translates to:
-  /// **'Enable Protection'**
+  /// **'Adhkar, Adhan & Prayer'**
   String get onboarding4Headline;
 
   /// No description provided for @onboarding4Body.
   ///
   /// In en, this message translates to:
-  /// **'Grant permissions to let Hesn protect you when you open distracting apps.'**
+  /// **'Hisnul Muslim adhkar, adhan, prayer times, and bookmarks.'**
   String get onboarding4Body;
 
   /// No description provided for @onboarding4Arabic.
   ///
   /// In en, this message translates to:
-  /// **'فعّل الحماية'**
+  /// **'الأذكار والأذان والصلاة'**
   String get onboarding4Arabic;
+
+  /// No description provided for @onboarding5Headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Reminders'**
+  String get onboarding5Headline;
+
+  /// No description provided for @onboarding5Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow overlay and usage access so Hesn can show you a verse or dhikr when you open those apps. Optional: notifications and location for prayer times.'**
+  String get onboarding5Body;
+
+  /// No description provided for @onboarding5Arabic.
+  ///
+  /// In en, this message translates to:
+  /// **'فعّل التذكير'**
+  String get onboarding5Arabic;
 
   /// No description provided for @permissionOverlay.
   ///
@@ -379,6 +397,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'English'**
   String get languageEnglish;
+
+  /// No description provided for @contentNotificationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CONTENT NOTIFICATION'**
+  String get contentNotificationTitle;
+
+  /// No description provided for @contentNotificationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get contentNotificationOff;
+
+  /// No description provided for @contentNotification30Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 30 minutes'**
+  String get contentNotification30Min;
+
+  /// No description provided for @contentNotification60Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 1 hour'**
+  String get contentNotification60Min;
+
+  /// No description provided for @contentNotification120Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 2 hours'**
+  String get contentNotification120Min;
+
+  /// No description provided for @contentNotificationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a verse or dhikr in a notification when you haven\'t opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next.'**
+  String get contentNotificationHint;
 }
 
 class _AppLocalizationsDelegate

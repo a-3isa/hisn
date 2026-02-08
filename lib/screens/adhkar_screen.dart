@@ -336,42 +336,48 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    const Spacer(),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 14,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
                     const SizedBox(height: 4),
                     // Count badge
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppConstants.secondaryGold.withValues(
-                              alpha: 0.2,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            LocaleHelper.isArabic
-                                ? '${category.adhkarCount} أذكار'
-                                : '${category.adhkarCount} items',
-                            style: TextStyle(
-                              fontFamily: LocaleHelper.isArabic
-                                  ? 'Amiri'
-                                  : 'Inter',
-                              fontSize: 12,
-                              color: AppConstants.secondaryGold,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 14,
-                          color: Theme.of(context).textTheme.bodySmall?.color,
-                        ),
-                      ],
-                    ),
+                    // Row(
+                    //   children: [
+                    //     // Container(
+                    //     //   padding: const EdgeInsets.symmetric(
+                    //     //     horizontal: 8,
+                    //     //     vertical: 4,
+                    //     //   ),
+                    //     //   decoration: BoxDecoration(
+                    //     //     color: AppConstants.secondaryGold.withValues(
+                    //     //       alpha: 0.2,
+                    //     //     ),
+                    //     //     borderRadius: BorderRadius.circular(8),
+                    //     //   ),
+                    //     //   child: Text(
+                    //     //     LocaleHelper.isArabic
+                    //     //         ? '${category.adhkarCount} أذكار'
+                    //     //         : '${category.adhkarCount} items',
+                    //     //     style: TextStyle(
+                    //     //       fontFamily: LocaleHelper.isArabic
+                    //     //           ? 'Amiri'
+                    //     //           : 'Inter',
+                    //     //       fontSize: 12,
+                    //     //       color: AppConstants.secondaryGold,
+                    //     //     ),
+                    //     //   ),
+                    //     // ),
+                    //     const Spacer(),
+                    //     Icon(
+                    //       Icons.arrow_forward_ios_rounded,
+                    //       size: 14,
+                    //       color: Theme.of(context).textTheme.bodySmall?.color,
+                    //     ),
+                    //   ],
+                    // ),
                   ],
                 ),
               ),

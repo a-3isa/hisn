@@ -130,6 +130,12 @@
             android:name=".ServiceRestartReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Content notification dismiss (swipe away) -->
+        <receiver
+            android:name=".ContentNotificationDismissReceiver"
+            android:enabled="true"
+            android:exported="false" />
             
     </application>
     

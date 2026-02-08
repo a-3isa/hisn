@@ -113,6 +113,8 @@ class _SettingsScreenState extends State<SettingsScreen>
         children: [
           _buildFrequencySection(),
           const SizedBox(height: 24),
+          _buildContentNotificationSection(),
+          const SizedBox(height: 24),
           _buildPermissionsSection(),
           const SizedBox(height: 24),
           _buildLanguageSection(),
@@ -453,6 +455,68 @@ class _SettingsScreenState extends State<SettingsScreen>
         return l10n.frequencyEvery30Min;
       case 60:
         return l10n.frequencyEvery60Min;
+      default:
+        return '$interval min';
+    }
+  }
+
+  Widget _buildContentNotificationSection() {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('📬', l10n.contentNotificationTitle),
+        ...AppConstants.contentNotificationIntervals.map((interval) {
+          return _buildRadioOption(
+            _getContentNotificationLabel(interval, l10n),
+            _settings.contentNotificationIntervalMinutes == interval,
+            () => _updateSettings(
+              (s) => s.copyWith(contentNotificationIntervalMinutes: interval),
+            ),
+          );
+        }),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline,
+                size: 16,
+                color: AppConstants.primaryGreen,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.contentNotificationHint,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: AppConstants.primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _getContentNotificationLabel(int interval, AppLocalizations l10n) {
+    switch (interval) {
+      case 0:
+        return l10n.contentNotificationOff;
+      case 30:
+        return l10n.contentNotification30Min;
+      case 60:
+        return l10n.contentNotification60Min;
+      case 120:
+        return l10n.contentNotification120Min;
       default:
         return '$interval min';
     }

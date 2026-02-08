@@ -29,9 +29,16 @@ import UIKit
       binaryMessenger: controller.binaryMessenger
     )
     
+    // Content notification channel (verse/dhikr when user hasn't opened blocked app for a while)
+    let contentNotificationChannel = FlutterMethodChannel(
+      name: "com.hesn.app/content_notification",
+      binaryMessenger: controller.binaryMessenger
+    )
+    
     // Initialize Managers
     let notifManager = NotificationManager(flutterChannel: iosShieldChannel)
     self.notificationManager = notifManager
+    notifManager.contentNotificationChannel = contentNotificationChannel
     
     self.screenTimeManager = ScreenTimeManager(channel: iosShieldChannel)
     self.unlockCoordinator = UnlockCoordinator(flutterChannel: iosShieldChannel, notificationManager: notifManager)
@@ -42,6 +49,21 @@ import UIKit
     // Set Handlers
     if let handle = self.screenTimeManager?.handle {
         iosShieldChannel.setMethodCallHandler(handle)
+    }
+    contentNotificationChannel.setMethodCallHandler { call, result in
+        if call.method == "scheduleContentNotification" {
+            guard let args = call.arguments as? [String: Any],
+                  let title = args["title"] as? String,
+                  let body = args["body"] as? String,
+                  let delaySeconds = args["delaySeconds"] as? Int else {
+                result(FlutterError(code: "INVALID_ARGS", message: "title, body, delaySeconds required", details: nil))
+                return
+            }
+            notifManager.scheduleContentNotification(title: title, body: body, delaySeconds: delaySeconds)
+            result(nil)
+        } else {
+            result(FlutterMethodNotImplemented)
+        }
     }
     
     UNUserNotificationCenter.current().delegate = notifManager

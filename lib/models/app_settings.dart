@@ -15,6 +15,9 @@ class AppSettings {
   /// Interruption interval in minutes (0 = always interrupt)
   final int interruptionIntervalMinutes;
 
+  /// Content notification interval in minutes (0 = off). Show verse/dhikr notification when user hasn't opened a blocked app for this long. Separate from overlay interval.
+  final int contentNotificationIntervalMinutes;
+
   /// List of enabled content types (e.g., ['quran', 'hadith', 'wisdom'])
   final List<String> contentPreferences;
 
@@ -50,6 +53,7 @@ class AppSettings {
   const AppSettings({
     this.displayDuration = 10,
     this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
+    this.contentNotificationIntervalMinutes = 0,
     this.contentPreferences = const ['quran'],
     this.language = 'ar_en',
     this.appLanguage = 'ar', // Default to Arabic for UI
@@ -67,6 +71,7 @@ class AppSettings {
     return AppSettings(
       displayDuration: 10,
       interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
+      contentNotificationIntervalMinutes: 0,
       contentPreferences: const ['quran'],
       language: 'ar_en',
       appLanguage: 'ar',
@@ -87,6 +92,8 @@ class AppSettings {
       interruptionIntervalMinutes:
           json['interruptionIntervalMinutes'] as int? ??
           (json['dailyInterruptionLimit'] != null ? 15 : 10),
+      contentNotificationIntervalMinutes:
+          json['contentNotificationIntervalMinutes'] as int? ?? 0,
       contentPreferences:
           (json['contentPreferences'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -118,6 +125,7 @@ class AppSettings {
     return {
       'displayDuration': displayDuration,
       'interruptionIntervalMinutes': interruptionIntervalMinutes,
+      'contentNotificationIntervalMinutes': contentNotificationIntervalMinutes,
       'contentPreferences': contentPreferences,
       'language': language,
       'appLanguage': appLanguage,
@@ -138,6 +146,7 @@ class AppSettings {
   AppSettings copyWith({
     int? displayDuration,
     int? interruptionIntervalMinutes,
+    int? contentNotificationIntervalMinutes,
     List<String>? contentPreferences,
     String? language,
     String? appLanguage,
@@ -153,6 +162,8 @@ class AppSettings {
       displayDuration: displayDuration ?? this.displayDuration,
       interruptionIntervalMinutes:
           interruptionIntervalMinutes ?? this.interruptionIntervalMinutes,
+      contentNotificationIntervalMinutes: contentNotificationIntervalMinutes ??
+          this.contentNotificationIntervalMinutes,
       contentPreferences: contentPreferences ?? this.contentPreferences,
       language: language ?? this.language,
       appLanguage: appLanguage ?? this.appLanguage,
@@ -230,6 +241,7 @@ class AppSettings {
     return other is AppSettings &&
         other.displayDuration == displayDuration &&
         other.interruptionIntervalMinutes == interruptionIntervalMinutes &&
+        other.contentNotificationIntervalMinutes == contentNotificationIntervalMinutes &&
         other.contentPreferences.length ==
             contentPreferences.length && // Simple list check
         other.language == language &&

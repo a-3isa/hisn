@@ -315,19 +315,29 @@ class OverlayService : Service() {
             }
 
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                // Intercept on ACTION_DOWN for instant response, dismiss on ACTION_UP
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                     if (event.action == KeyEvent.ACTION_DOWN) {
-                        Log.d(TAG, "Back button down - preparing dismiss")
-                        // Consume the down event
-                        return true
-                    } else if (event.action == KeyEvent.ACTION_UP) {
-                        Log.d(TAG, "Back button up - dismissing immediately")
+                        // Hide instantly on Back down so no flash on dismiss
+                        alpha = 0f
+                        visibility = android.view.View.GONE
+                        Log.d(TAG, "Back button down - dismissing immediately")
                         dismiss()
                         return true
                     }
+                    return true // Consume entire Back key
                 }
                 return super.dispatchKeyEvent(event)
+            }
+
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                super.onWindowFocusChanged(hasFocus)
+                // Home or Recents: overlay loses focus -> dismiss instantly (no flash)
+                if (!hasFocus && visibility == android.view.View.VISIBLE && overlayView == this) {
+                    alpha = 0f
+                    visibility = android.view.View.GONE
+                    Log.d(TAG, "Window focus lost (e.g. Home) - dismissing overlay")
+                    dismiss()
+                }
             }
             
             override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -366,15 +376,17 @@ class OverlayService : Service() {
                             val deltaX = startX - ev.rawX
                             
                             if (ev.action == android.view.MotionEvent.ACTION_UP && deltaX > swipeThreshold) {
-                                // Successful swipe
+                                // Successful swipe - hide immediately in this frame to avoid flash
+                                alpha = 0f
+                                visibility = android.view.View.GONE
                                 Log.d(TAG, "Global swipe committed: delta=$deltaX")
                                 try {
-                                    // SWAP: Swipe now means "Continue to App" (Dismiss overlay)
-                                    // Run background task asynchronously
                                     Thread { recordInteraction(closedApp = false) }.start()
                                     dismiss()
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Error processing swipe action", e)
+                                    alpha = 1f
+                                    visibility = android.view.View.VISIBLE
                                     animate().translationX(0f).setDuration(200).start()
                                 }
                             } else {
@@ -516,6 +528,15 @@ class OverlayService : Service() {
         }
         dismissInProgress = true
         
+        val view = overlayView
+        overlayView = null
+        
+        // Hide immediately so no flash on removal
+        if (view != null) {
+            view.alpha = 0f
+            view.visibility = android.view.View.GONE
+        }
+        
         // Notify HesnMonitorService IMMEDIATELY to prevent re-trigger
         try {
             val dismissIntent = Intent(ACTION_OVERLAY_DISMISSED)
@@ -526,21 +547,21 @@ class OverlayService : Service() {
             Log.e(TAG, "Error sending dismiss broadcast", e)
         }
         
-        // Instant removal - no animation to prevent flicker
-        try {
-            val view = overlayView
-            overlayView = null
-            
-            if (view != null) {
-                view.alpha = 0f  // Make invisible instantly before removal
-                windowManager?.removeView(view)
+        // Remove view on next frame so alpha=0 is drawn first (avoids flash)
+        if (view != null && windowManager != null) {
+            view.post {
+                try {
+                    windowManager?.removeView(view)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error removing overlay view", e)
+                }
+                dismissInProgress = false
+                stopSelf()
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error removing overlay view", e)
+        } else {
+            dismissInProgress = false
+            stopSelf()
         }
-        
-        dismissInProgress = false
-        stopSelf()
     }
     
     // Instant dismiss for navigation to prevent any visible flicker
@@ -550,31 +571,36 @@ class OverlayService : Service() {
         }
         dismissInProgress = true
         
-        // Notify HesnMonitorService IMMEDIATELY
+        val view = overlayView
+        overlayView = null
+        if (view != null) {
+            view.alpha = 0f
+            view.visibility = android.view.View.GONE
+        }
+        
         try {
             val dismissIntent = Intent(ACTION_OVERLAY_DISMISSED)
-            dismissIntent.setPackage(packageName)  // Ensure broadcast goes to our app
+            dismissIntent.setPackage(packageName)
             sendBroadcast(dismissIntent)
             Log.d(TAG, "Sent overlay dismissed broadcast (instant)")
         } catch (e: Exception) {
             Log.e(TAG, "Error sending dismiss broadcast", e)
         }
         
-        try {
-            val view = overlayView
-            overlayView = null
-            
-            if (view != null) {
-                view.alpha = 0f  // Make invisible instantly before removal
-                // No animation - instant removal
-                windowManager?.removeView(view)
+        if (view != null && windowManager != null) {
+            view.post {
+                try {
+                    windowManager?.removeView(view)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error removing overlay instantly", e)
+                }
+                dismissInProgress = false
+                stopSelf()
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error removing overlay instantly", e)
+        } else {
+            dismissInProgress = false
+            stopSelf()
         }
-        
-        dismissInProgress = false
-        stopSelf()
     }
 
 
@@ -641,7 +667,7 @@ class OverlayService : Service() {
         
         // Use the preference-based locale logic
         val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val appLang = prefs.getString("app_language", "ar") ?: "ar"
+        val appLang = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
         val isArabic = appLang == "ar"
         
         // ===== PREMIUM COLOR PALETTE =====
@@ -949,10 +975,10 @@ class OverlayService : Service() {
                     Thread {
                         try {
                             val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-                            val countersJson = prefs.getString("flutter.adhkar_counters_json", "{}") ?: "{}"
+                            val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
                             val countersMap = JSONObject(countersJson)
                             countersMap.put("adhkar_${contentData.adhkarId}", currentCount)
-                            prefs.edit().putString("flutter.adhkar_counters_json", countersMap.toString()).apply()
+                            prefs.edit().putString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, countersMap.toString()).apply()
                             Log.d(TAG, "Adhkar progress updated: adhkar_${contentData.adhkarId} = $currentCount")
                             
                             // Also update legacy/stats if needed (but we have separate stats for that)
@@ -1098,7 +1124,7 @@ class OverlayService : Service() {
                     setOnCheckedChangeListener { _, isChecked ->
                         if (isChecked) {
                             try {
-                                prefs.edit().putBoolean("flutter.prayer_completed_${today}_${pName.lowercase()}", true).apply()
+                                prefs.edit().putBoolean(Constants.PrayerKeys.getCompletedKey(today, pName), true).apply()
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
                             } catch (e: Exception) {

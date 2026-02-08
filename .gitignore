@@ -17,6 +17,13 @@ migrate_working_dir/
 *.ipr
 *.iws
 .idea/
+*.p8
+*.jks
+*.cer
+*.mobileprovision
+*.keystore
+*.p12
+*.certSigningRequest
 
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
