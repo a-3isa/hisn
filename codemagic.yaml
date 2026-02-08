@@ -43,6 +43,19 @@ workflows:
         script: |
           flutter packages pub get
 
+      - name: Generate iOS Flutter config
+        script: |
+          mkdir -p ios/Flutter
+          FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NUMBER=1" >> ios/Flutter/Generated.xcconfig
+          echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
+          echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
+
       - name: Strip Shield extensions for no-FC build
         script: |
           ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
@@ -100,6 +113,19 @@ workflows:
       - name: Get Flutter packages
         script: |
           flutter packages pub get
+
+      - name: Generate iOS Flutter config
+        script: |
+          mkdir -p ios/Flutter
+          FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NUMBER=1" >> ios/Flutter/Generated.xcconfig
+          echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
+          echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
       - name: Install CocoaPods
         script: |
