@@ -49,6 +49,10 @@
 		<string>Hisn uses Screen Time to help you pause and reflect with Quranic verses when opening selected apps.</string>
 		<key>NSUserNotificationsUsageDescription</key>
 		<string>Hisn sends gentle reminders to reflect on the verses you've read.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Hisn may use your location to provide accurate prayer times and local reminders.</string>
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>Hisn may use your location to provide accurate prayer times and local reminders.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
 	</dict>
