@@ -56,13 +56,13 @@ workflows:
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
-      - name: Strip Shield extensions for no-FC build
-        script: |
-          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
-
       - name: Install CocoaPods
         script: |
           cd ios && pod install
+
+      - name: Strip Shield extensions for no-FC build
+        script: |
+          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
 
       - name: Flutter build IPA (notification-only)
         script: |

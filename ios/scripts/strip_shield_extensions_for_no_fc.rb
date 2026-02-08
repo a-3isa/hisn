@@ -29,16 +29,14 @@ content.gsub!(/\s*D0C20002000000000000000E \/\* ShieldConfiguration\.appex in Em
 content.gsub!(/\s*D0C200010000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 content.gsub!(/\s*D0C200020000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 
-# Make Runner's "Release" configuration use no-FC entitlements and Swift flag, so CI building
-# with -configuration Release (e.g. Codemagic/Flutter default) still produces a no-FC build.
+# Override Runner's "Release" to use no-FC entitlements and Swift flag only (do NOT change
+# baseConfigurationReference, or Pods xcconfig is lost and PODS_ROOT is unset → xcfilelist errors).
+# Run this script AFTER "pod install" so CocoaPods has already set baseConfigurationReference to
+# Pods-Runner.release.xcconfig; we only override buildSettings.
 content.sub!(
-  /97C147071CF9000F007C117D \/\* Release \*\/ = \{\s*\n\s*isa = XCBuildConfiguration;\s*\n\s*baseConfigurationReference = 7AFA3C8E1D35360C0083082E \/\* Release\.xcconfig \*\/;/,
-  "97C147071CF9000F007C117D /* Release */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbaseConfigurationReference = E81FC0A01E5F678900000001 /* ReleaseNoFC.xcconfig */;"
-)
-content.sub!(
-  /(E81FC0A01E5F678900000001 \/\* ReleaseNoFC\.xcconfig \*\/;\s*\n.*?)CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/m,
-  '\1CODE_SIGN_ENTITLEMENTS = Runner/RunnerNoFamilyControls.entitlements;'
+  /(97C147071CF9000F007C117D \/\* Release \*\/ = \{\n.*?)CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/m,
+  "\\1CODE_SIGN_ENTITLEMENTS = Runner/RunnerNoFamilyControls.entitlements;\n\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = HESN_NO_FAMILY_CONTROLS;"
 )
 
 File.write(pbxproj, content)
-puts "Stripped Shield extensions and set Runner Release to no-FC (entitlements + Swift). Use main app profile only (no Family Controls)."
+puts "Stripped Shield extensions and set Runner Release to no-FC (entitlements + Swift). Run after pod install. Use main app profile only (no Family Controls)."
