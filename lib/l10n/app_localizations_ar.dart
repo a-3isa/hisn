@@ -184,4 +184,19 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get contentNotificationHint =>
       'عرض آية أو ذكر في إشعار عندما لا تفتح تطبيقاً محظوراً لهذه المدة. إشعار واحد فقط—اقرأه أو احذفه للسماح بالتالي.';
+
+  @override
+  String get adhanSectionTitle => 'الأذان';
+
+  @override
+  String get adhanMuteLabel => 'كتم صوت الأذان';
+
+  @override
+  String get adhanMuteHint => 'إظهار إشعار وقت الصلاة دون تشغيل صوت الأذان';
+
+  @override
+  String get adhanVibrateLabel => 'اهتزاز عند الأذان';
+
+  @override
+  String get adhanVibrateHint => 'اهتزاز الجهاز عند ظهور إشعار الأذان';
 }

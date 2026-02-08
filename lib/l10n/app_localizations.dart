@@ -433,6 +433,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show a verse or dhikr in a notification when you haven\'t opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next.'**
   String get contentNotificationHint;
+
+  /// No description provided for @adhanSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'ADHAN'**
+  String get adhanSectionTitle;
+
+  /// No description provided for @adhanMuteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute adhan sound'**
+  String get adhanMuteLabel;
+
+  /// No description provided for @adhanMuteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show prayer time notification without playing adhan audio'**
+  String get adhanMuteHint;
+
+  /// No description provided for @adhanVibrateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate for adhan'**
+  String get adhanVibrateLabel;
+
+  /// No description provided for @adhanVibrateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate when adhan notification is shown'**
+  String get adhanVibrateHint;
 }
 
 class _AppLocalizationsDelegate

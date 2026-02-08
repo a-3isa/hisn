@@ -183,4 +183,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get contentNotificationHint =>
       'Show a verse or dhikr in a notification when you haven\'t opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next.';
+
+  @override
+  String get adhanSectionTitle => 'ADHAN';
+
+  @override
+  String get adhanMuteLabel => 'Mute adhan sound';
+
+  @override
+  String get adhanMuteHint =>
+      'Show prayer time notification without playing adhan audio';
+
+  @override
+  String get adhanVibrateLabel => 'Vibrate for adhan';
+
+  @override
+  String get adhanVibrateHint => 'Vibrate when adhan notification is shown';
 }

@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/constants.dart';
 
+import '../utils/constants.dart';
 import '../services/app_monitor_service.dart';
 import '../services/analytics_service.dart';
 import '../services/prayer_service.dart';
@@ -16,6 +17,7 @@ import '../services/prayer_service_helper.dart';
 import '../services/storage_service.dart';
 import '../models/prayer_time_settings.dart';
 import 'app_selection_screen.dart';
+import 'home_screen.dart';
 // import '../widgets/prominent_disclosure_dialog.dart';
 
 /// OnboardingScreen shows a premium 4-page introduction to the app.
@@ -63,8 +65,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     WidgetsBinding.instance.addObserver(this);
     _initAnimations();
     _checkPermissions();
-    // Start preloading apps to reduce waiting in AppSelectionScreen
-    AppMonitorService().preloadInstalledApps();
+    // Preload apps only when Family Controls build (for AppSelectionScreen)
+    if (AppConstants.useFamilyControls) {
+      AppMonitorService().preloadInstalledApps();
+    }
   }
 
   void _initAnimations() {
@@ -193,6 +197,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     AnalyticsService().logOnboardingComplete();
 
     if (mounted) {
+      // Without Family Controls (iOS notification-only build), skip app selection and go home
+      if (!AppConstants.useFamilyControls) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+        return;
+      }
       await Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>

@@ -1,3 +1,4 @@
+#if !HESN_NO_FAMILY_CONTROLS
 import Foundation
 import FamilyControls
 import ManagedSettings
@@ -68,3 +69,4 @@ class ScreenTimeService {
         }
     }
 }
+#endif

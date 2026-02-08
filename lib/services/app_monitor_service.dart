@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
 
 import '../models/blocked_app.dart';
+import '../utils/constants.dart';
 import 'storage_service.dart';
 import 'dart:io';
 import '../models/content_item.dart';
@@ -683,6 +684,7 @@ class AppMonitorService extends ChangeNotifier {
   /// Check Screen Time authorization status (iOS only)
   Future<String> checkScreenTimeAuthorizationStatus() async {
     if (!Platform.isIOS) return "notApplicable";
+    if (!AppConstants.useFamilyControls) return "notApplicable";
 
     try {
       final String status = await _iosShieldChannel.invokeMethod(
@@ -700,6 +702,7 @@ class AppMonitorService extends ChangeNotifier {
   /// Request Screen Time authorization (iOS only)
   Future<bool> requestScreenTimeAuthorization() async {
     if (!Platform.isIOS) return false;
+    if (!AppConstants.useFamilyControls) return false;
 
     try {
       final bool granted =

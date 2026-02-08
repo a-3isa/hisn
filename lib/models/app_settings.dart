@@ -46,6 +46,12 @@ class AppSettings {
   /// Whether prayer tracking is enabled
   final bool prayerTrackingEnabled;
 
+  /// If true, adhan notification plays no sound (notification still shown)
+  final bool adhanMuted;
+
+  /// If true, device vibrates when adhan notification is shown
+  final bool adhanVibrate;
+
   /// Last time settings were updated
   final DateTime? lastUpdated;
 
@@ -63,6 +69,8 @@ class AppSettings {
     this.hasDonated = false,
     this.onboardingCompleted = false,
     this.prayerTrackingEnabled = false,
+    this.adhanMuted = false,
+    this.adhanVibrate = false,
     this.lastUpdated,
   });
 
@@ -81,6 +89,8 @@ class AppSettings {
       hasDonated: false,
       onboardingCompleted: false,
       prayerTrackingEnabled: false,
+      adhanMuted: false,
+      adhanVibrate: false,
       lastUpdated: DateTime.now(),
     );
   }
@@ -107,6 +117,8 @@ class AppSettings {
       hasDonated: json['hasDonated'] as bool? ?? false,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
       prayerTrackingEnabled: json['prayerTrackingEnabled'] as bool? ?? false,
+      adhanMuted: json['adhanMuted'] as bool? ?? false,
+      adhanVibrate: json['adhanVibrate'] as bool? ?? false,
       lastUpdated: json['lastUpdated'] != null
           ? DateTime.tryParse(json['lastUpdated'] as String)
           : null,
@@ -135,6 +147,8 @@ class AppSettings {
       'hasDonated': hasDonated,
       'onboardingCompleted': onboardingCompleted,
       'prayerTrackingEnabled': prayerTrackingEnabled,
+      'adhanMuted': adhanMuted,
+      'adhanVibrate': adhanVibrate,
       'lastUpdated': lastUpdated?.toIso8601String(),
     };
   }
@@ -156,6 +170,8 @@ class AppSettings {
     bool? hasDonated,
     bool? onboardingCompleted,
     bool? prayerTrackingEnabled,
+    bool? adhanMuted,
+    bool? adhanVibrate,
     DateTime? lastUpdated,
   }) {
     return AppSettings(
@@ -174,6 +190,8 @@ class AppSettings {
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       prayerTrackingEnabled:
           prayerTrackingEnabled ?? this.prayerTrackingEnabled,
+      adhanMuted: adhanMuted ?? this.adhanMuted,
+      adhanVibrate: adhanVibrate ?? this.adhanVibrate,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );
   }

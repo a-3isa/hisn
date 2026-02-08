@@ -18,6 +18,12 @@ class AppConstants {
   static const String appTagline = 'Your Spiritual Fortress';
   static const String appTaglineArabic = 'حصنك الروحي';
 
+  /// When false, build is for "notification content only" (no Family Controls on iOS).
+  /// App selection screen is hidden; use content notifications only.
+  /// Set via: flutter build ios --dart-define=HESN_USE_FAMILY_CONTROLS=false
+  static bool get useFamilyControls =>
+      bool.fromEnvironment('HESN_USE_FAMILY_CONTROLS', defaultValue: true);
+
   // ========== Colors ==========
 
   /// Primary brand color - Islamic green

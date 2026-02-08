@@ -115,6 +115,8 @@ class _SettingsScreenState extends State<SettingsScreen>
           const SizedBox(height: 24),
           _buildContentNotificationSection(),
           const SizedBox(height: 24),
+          _buildAdhanSection(),
+          const SizedBox(height: 24),
           _buildPermissionsSection(),
           const SizedBox(height: 24),
           _buildLanguageSection(),
@@ -520,6 +522,63 @@ class _SettingsScreenState extends State<SettingsScreen>
       default:
         return '$interval min';
     }
+  }
+
+  Widget _buildAdhanSection() {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('🕌', l10n.adhanSectionTitle),
+        Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: Text(
+                  l10n.adhanMuteLabel,
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 15,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.adhanMuteHint,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+                value: _settings.adhanMuted,
+                onChanged: (value) =>
+                    _updateSettings((s) => s.copyWith(adhanMuted: value)),
+                activeColor: AppConstants.primaryGreen,
+              ),
+              SwitchListTile(
+                title: Text(
+                  l10n.adhanVibrateLabel,
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 15,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.adhanVibrateHint,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+                value: _settings.adhanVibrate,
+                onChanged: (value) =>
+                    _updateSettings((s) => s.copyWith(adhanVibrate: value)),
+                activeColor: AppConstants.primaryGreen,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   String _getFrequencyStatus(AppLocalizations l10n) {

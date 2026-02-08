@@ -117,6 +117,8 @@ class StorageService {
           'content_notification_interval_minutes',
           settings.contentNotificationIntervalMinutes,
         );
+        await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
+        await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(
@@ -195,6 +197,8 @@ class StorageService {
           'content_notification_interval_minutes',
           settings.contentNotificationIntervalMinutes,
         );
+        await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
+        await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(

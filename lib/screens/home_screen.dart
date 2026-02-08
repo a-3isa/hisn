@@ -377,11 +377,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             SizedBox(
               height: MediaQuery.of(context).size.height * spaceConstant,
             ),
-
-            _buildProtectedAppsSection(),
-            SizedBox(
-              height: MediaQuery.of(context).size.height * spaceConstant,
-            ),
+            if (AppConstants.useFamilyControls) ...[
+              _buildProtectedAppsSection(),
+              SizedBox(
+                height: MediaQuery.of(context).size.height * spaceConstant,
+              ),
+            ],
             if (_lastReadVerse != null) ...[
               _buildLastReadCard(),
               SizedBox(

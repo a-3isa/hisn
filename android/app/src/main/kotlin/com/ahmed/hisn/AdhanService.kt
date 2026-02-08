@@ -16,6 +16,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
@@ -147,7 +150,18 @@ class AdhanService : Service() {
 
         if (intent != null && intent.action != ACTION_DISMISS) {
             Log.d(TAG, "Starting Adhan for $prayerName")
-            playAdhan()
+            val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val muted = prefs.getBoolean(Constants.PrefKeys.ADHAN_MUTED, false)
+            val vibrate = prefs.getBoolean(Constants.PrefKeys.ADHAN_VIBRATE, false)
+            if (vibrate) triggerAdhanVibration()
+            if (muted) {
+                Log.d(TAG, "Adhan muted - showing notification only")
+                handler.postDelayed({
+                    updateNotificationToPersistent()
+                }, 1500)
+            } else {
+                playAdhan()
+            }
         }
 
         return START_NOT_STICKY
@@ -338,6 +352,26 @@ class AdhanService : Service() {
         handler.removeCallbacks(stopAudioRunnable)
         stopAudio()
         super.onDestroy()
+    }
+
+    private fun triggerAdhanVibration() {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                vm.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(longArrayOf(0, 400, 200, 400))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Vibration failed", e)
+        }
     }
 
     private fun createNotificationChannel() {

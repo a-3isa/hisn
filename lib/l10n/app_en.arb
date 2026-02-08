@@ -63,5 +63,10 @@
   "contentNotification30Min": "Every 30 minutes",
   "contentNotification60Min": "Every 1 hour",
   "contentNotification120Min": "Every 2 hours",
-  "contentNotificationHint": "Show a verse or dhikr in a notification when you haven't opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next."
+  "contentNotificationHint": "Show a verse or dhikr in a notification when you haven't opened a blocked app for this long. Only one at a time—dismiss (tap or swipe) to allow the next.",
+  "adhanSectionTitle": "ADHAN",
+  "adhanMuteLabel": "Mute adhan sound",
+  "adhanMuteHint": "Show prayer time notification without playing adhan audio",
+  "adhanVibrateLabel": "Vibrate for adhan",
+  "adhanVibrateHint": "Vibrate when adhan notification is shown"
 }

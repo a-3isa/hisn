@@ -56,5 +56,10 @@
   "contentNotification30Min": "كل 30 دقيقة",
   "contentNotification60Min": "كل ساعة",
   "contentNotification120Min": "كل ساعتين",
-  "contentNotificationHint": "عرض آية أو ذكر في إشعار عندما لا تفتح تطبيقاً محظوراً لهذه المدة. إشعار واحد فقط—اقرأه أو احذفه للسماح بالتالي."
+  "contentNotificationHint": "عرض آية أو ذكر في إشعار عندما لا تفتح تطبيقاً محظوراً لهذه المدة. إشعار واحد فقط—اقرأه أو احذفه للسماح بالتالي.",
+  "adhanSectionTitle": "الأذان",
+  "adhanMuteLabel": "كتم صوت الأذان",
+  "adhanMuteHint": "إظهار إشعار وقت الصلاة دون تشغيل صوت الأذان",
+  "adhanVibrateLabel": "اهتزاز عند الأذان",
+  "adhanVibrateHint": "اهتزاز الجهاز عند ظهور إشعار الأذان"
 }
