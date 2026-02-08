@@ -2,6 +2,7 @@
 <resources>
     <string name="continue_anyway">المتابعة  →</string>
     <string name="keep_reading">📖  تابـع القراءة</string>
+    <string name="tap_to_keep_reading">اضغط لمتابعة القراءة</string>
     <string name="close_and_return">🏠  إغلاق والعودة</string>
 
     <!-- Adhan Notifications -->

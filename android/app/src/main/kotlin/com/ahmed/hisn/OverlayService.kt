@@ -640,7 +640,12 @@ class OverlayService : Service() {
         // ContentManager now handles cleaning the text (removing numbers/parentheses)
         val arabicText = contentData.arabicText.replace("(", "").replace(")", "")
         
-        val referenceText = contentData.reference.replace("(", "").replace(")", "") // Keep reference clean if needed, or remove suppression here too checks
+        // Reference: for Quran always show Arabic surah name at bottom
+        val referenceText = if (contentData.contentType == "quran") {
+            "سورة ${SurahNames.getName(contentData.surahId, true)} : آية ${toArabicDigits(contentData.ayahNum)}"
+        } else {
+            contentData.reference.replace("(", "").replace(")", "")
+        }
         currentContentType = contentData.contentType
         currentSurahId = contentData.surahId
         currentAyahNum = contentData.ayahNum
@@ -669,6 +674,23 @@ class OverlayService : Service() {
         val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         val appLang = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
         val isArabic = appLang == "ar"
+        
+        // Whether "Keep Reading" (navigate to content) is available — used for tappable content and hint
+        var showKeepReading = false
+        if (isQuran) {
+            showKeepReading = true
+        } else {
+            val catId = contentData.categoryId
+            if (catId == 1 || catId == 2) {
+                val pFajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
+                val pDhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
+                val pAsr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
+                val pMaghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+                val now = System.currentTimeMillis()
+                if (catId == 1 && pFajr > 0 && pDhuhr > 0 && now >= pFajr && now < pDhuhr) showKeepReading = true
+                if (catId == 2 && pAsr > 0 && pMaghrib > 0 && now >= pAsr && now < pMaghrib) showKeepReading = true
+            }
+        }
         
         // ===== PREMIUM COLOR PALETTE =====
         val primaryGradientStart = if (isQuran) "#0D1B2A" else "#071210"
@@ -892,15 +914,47 @@ class OverlayService : Service() {
             )
         })
         
-        // Reference text
+        // Reference text (Quran: always Arabic surah name; adhkar: as from content)
         cardContainer.addView(android.widget.TextView(applicationContext).apply {
             text = referenceText
             setTextColor(android.graphics.Color.parseColor(accentColor))
             textSize = 11f * textScaleFactor
             gravity = Gravity.CENTER
+            textDirection = if (isQuran) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
             letterSpacing = 0.06f
         })
+        
+        // Hint at bottom of content: tap to keep reading (Arabic)
+        if (showKeepReading) {
+            cardContainer.addView(android.view.View(applicationContext).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(1)
+                ).apply {
+                    topMargin = dp(14)
+                    bottomMargin = dp(6)
+                }
+                setBackgroundColor(android.graphics.Color.parseColor("#30FFFFFF"))
+            })
+            cardContainer.addView(android.widget.TextView(applicationContext).apply {
+                text = localizedContext.getString(R.string.tap_to_keep_reading)
+                setTextColor(android.graphics.Color.parseColor("#D0FFFFFF"))
+                textSize = 12f * textScaleFactor
+                gravity = Gravity.CENTER
+                textDirection = if (isArabic) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
+                typeface = android.graphics.Typeface.SERIF
+                setPadding(dp(8), dp(6), dp(8), dp(4))
+            })
+            cardContainer.isClickable = true
+            cardContainer.isFocusable = true
+            cardContainer.setOnClickListener {
+                Thread { recordInteraction(closedApp = true) }.start()
+                Log.d(TAG, "Overlay content tapped: Navigating to content")
+                navigateToContent()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ dismiss() }, 100)
+            }
+        }
         
         // ===== PROGRESS TRACKER (NEW FEATURE) =====
         if (!isQuran && contentData.repeatCount > 1) {
@@ -1193,79 +1247,6 @@ class OverlayService : Service() {
         
         scrollView.addView(content)
         container.addView(scrollView)
-        
-        // ===== KEEP READING BUTTON (Top Right) =====
-        // STRICT LOGIC:
-        // 1. Quran -> Always Visible
-        // 2. Morning Adhkar (Cat 1) -> Visible ONLY between Fajr and Dhuhr
-        // 3. Evening Adhkar (Cat 2) -> Visible ONLY between Asr and Maghrib
-        // 4. Others -> Hidden
-        
-        var showKeepReading = false
-        
-        if (isQuran) {
-            showKeepReading = true
-        } else {
-            // Check Adhkar Category Time constraints
-            val catId = contentData.categoryId
-            if (catId == 1 || catId == 2) {
-                // Get Prayer Times
-                val pFajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
-                val pDhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
-                val pAsr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
-                val pMaghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
-                
-                val now = System.currentTimeMillis()
-                
-                if (catId == 1) {
-                    // Morning: Fajr <= Now < Dhuhr
-                    if (pFajr > 0 && pDhuhr > 0 && now >= pFajr && now < pDhuhr) {
-                        showKeepReading = true
-                    }
-                } else if (catId == 2) {
-                    // Evening: Asr <= Now < Maghrib
-                    if (pAsr > 0 && pMaghrib > 0 && now >= pAsr && now < pMaghrib) {
-                        showKeepReading = true
-                    }
-                }
-            }
-        }
-        
-        if (showKeepReading) {
-            container.addView(android.widget.TextView(applicationContext).apply {
-                text = ContentManager.getLocalizedContext(applicationContext).getString(R.string.keep_reading)
-                setTextColor(android.graphics.Color.parseColor("#ffffffff"))
-                textSize = 16f * textScaleFactor
-                isClickable = true
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.END
-                    topMargin = dp(30)
-                    marginEnd = dp(8)
-                }
-                
-                setOnClickListener {
-                    // SWAP: Button now means "Keep Reading Content" (Navigate to app)
-
-                    // [FIX] Run DB/Stats updates in BACKGROUND to avoid main thread hang
-                    Thread {
-                        recordInteraction(closedApp = true)
-                    }.start()
-                    
-                    // Fix navigation flicker: Navigate IMMEDIATELY
-                    Log.d(TAG, "Keep Reading clicked: Navigating immediately")
-                    navigateToContent()
-                    
-                    // Delay dismiss slightly to allow intent to fire and app to resume
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        dismiss()
-                    }, 300) // Reduced from 500ms to 300ms
-                }
-            })
-        }
     } // End of renderOverlayContent
     
     // Old content loading methods removed in favor of ContentManager
