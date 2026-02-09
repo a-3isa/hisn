@@ -199,4 +199,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adhanVibrateHint => 'Vibrate when adhan notification is shown';
+
+  @override
+  String get showOverlayDuringUsageLabel => 'Show overlay during app usage';
+
+  @override
+  String get showOverlayDuringUsageHint =>
+      'Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)';
 }

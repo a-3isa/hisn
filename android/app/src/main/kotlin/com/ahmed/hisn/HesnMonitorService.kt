@@ -79,6 +79,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val KEY_LAST_CONTENT_NOTIFICATION_DISMISS = Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME
         const val KEY_CONTENT_NOTIFICATION_SHOWING = Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING
         const val KEY_LAST_BLOCKED_APP_OPEN = Constants.PrefKeys.LAST_BLOCKED_APP_OPEN_TIME
+        const val KEY_SHOW_OVERLAY_DURING_USAGE = Constants.PrefKeys.SHOW_OVERLAY_DURING_USAGE
         const val DISMISS_COOLDOWN_MS = 20 * 1000L  // 20 second cooldown after dismiss
         
         const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel"
@@ -298,9 +299,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     // Session Logic: Did we already show for THIS specific app session?
                     val sameSession = overlayShownThisSession && (lastBlockedPackageName == foregroundApp)
                     
-                    // Show overlay only if:
-                    // - Not already showing AND
-                    // - Not already shown for THIS session
+                    // Show overlay on app enter: not already showing AND not already shown for this session
                     if (!overlayShowing && !sameSession) {
                         Log.d(TAG, "Triggering overlay for: $foregroundApp")
                         showOverlay(isNewAppTransition = true)
@@ -315,6 +314,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                             .apply()
                             
                         // Note: overlayShownThisSession will be set to true when overlay is dismissed
+                    }
+                    // Show overlay during usage: same app session but interval elapsed (uses same interruption interval)
+                    else if (!overlayShowing && sameSession) {
+                        val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                        val showDuringUsage = prefs.getBoolean(KEY_SHOW_OVERLAY_DURING_USAGE, true)
+                        if (showDuringUsage && shouldShowOverlay(isNewAppTransition = false)) {
+                            Log.d(TAG, "Triggering overlay during usage for: $foregroundApp")
+                            showOverlay(isNewAppTransition = false)
+                        }
                     }
                 }
                 // Case 2: Overlay is showing and user switched apps - keep overlay visible

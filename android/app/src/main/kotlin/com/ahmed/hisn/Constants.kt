@@ -21,6 +21,7 @@ object Constants {
         const val SCHEDULED_CONTENT = "flutter.scheduled_content"
         const val ADHAN_MUTED = "flutter.adhan_muted"
         const val ADHAN_VIBRATE = "flutter.adhan_vibrate"
+        const val SHOW_OVERLAY_DURING_USAGE = "flutter.show_overlay_during_usage"
     }
 
     object PrayerKeys {

@@ -68,5 +68,7 @@
   "adhanMuteLabel": "Mute adhan sound",
   "adhanMuteHint": "Show prayer time notification without playing adhan audio",
   "adhanVibrateLabel": "Vibrate for adhan",
-  "adhanVibrateHint": "Vibrate when adhan notification is shown"
+  "adhanVibrateHint": "Vibrate when adhan notification is shown",
+  "showOverlayDuringUsageLabel": "Show overlay during app usage",
+  "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)"
 }

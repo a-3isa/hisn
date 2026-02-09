@@ -192,6 +192,30 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        Material(
+          color: Colors.transparent,
+          child: SwitchListTile(
+            title: Text(
+              l10n.showOverlayDuringUsageLabel,
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 15,
+              ),
+            ),
+            subtitle: Text(
+              l10n.showOverlayDuringUsageHint,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).textTheme.bodySmall?.color,
+              ),
+            ),
+            value: _settings.showOverlayDuringUsage,
+            onChanged: (value) =>
+                _updateSettings((s) => s.copyWith(showOverlayDuringUsage: value)),
+            activeColor: AppConstants.primaryGreen,
+          ),
+        ),
       ],
     );
   }

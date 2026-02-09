@@ -52,6 +52,9 @@ class AppSettings {
   /// If true, device vibrates when adhan notification is shown
   final bool adhanVibrate;
 
+  /// If true, show the overlay again during blocked app usage at the same interruption interval (not only when opening the app)
+  final bool showOverlayDuringUsage;
+
   /// Last time settings were updated
   final DateTime? lastUpdated;
 
@@ -71,6 +74,7 @@ class AppSettings {
     this.prayerTrackingEnabled = false,
     this.adhanMuted = false,
     this.adhanVibrate = false,
+    this.showOverlayDuringUsage = true,
     this.lastUpdated,
   });
 
@@ -91,6 +95,7 @@ class AppSettings {
       prayerTrackingEnabled: false,
       adhanMuted: false,
       adhanVibrate: false,
+      showOverlayDuringUsage: true,
       lastUpdated: DateTime.now(),
     );
   }
@@ -119,6 +124,7 @@ class AppSettings {
       prayerTrackingEnabled: json['prayerTrackingEnabled'] as bool? ?? false,
       adhanMuted: json['adhanMuted'] as bool? ?? false,
       adhanVibrate: json['adhanVibrate'] as bool? ?? false,
+      showOverlayDuringUsage: json['showOverlayDuringUsage'] as bool? ?? true,
       lastUpdated: json['lastUpdated'] != null
           ? DateTime.tryParse(json['lastUpdated'] as String)
           : null,
@@ -149,6 +155,7 @@ class AppSettings {
       'prayerTrackingEnabled': prayerTrackingEnabled,
       'adhanMuted': adhanMuted,
       'adhanVibrate': adhanVibrate,
+      'showOverlayDuringUsage': showOverlayDuringUsage,
       'lastUpdated': lastUpdated?.toIso8601String(),
     };
   }
@@ -172,6 +179,7 @@ class AppSettings {
     bool? prayerTrackingEnabled,
     bool? adhanMuted,
     bool? adhanVibrate,
+    bool? showOverlayDuringUsage,
     DateTime? lastUpdated,
   }) {
     return AppSettings(
@@ -192,6 +200,7 @@ class AppSettings {
           prayerTrackingEnabled ?? this.prayerTrackingEnabled,
       adhanMuted: adhanMuted ?? this.adhanMuted,
       adhanVibrate: adhanVibrate ?? this.adhanVibrate,
+      showOverlayDuringUsage: showOverlayDuringUsage ?? this.showOverlayDuringUsage,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );
   }

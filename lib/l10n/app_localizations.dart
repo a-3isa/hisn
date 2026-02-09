@@ -463,6 +463,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Vibrate when adhan notification is shown'**
   String get adhanVibrateHint;
+
+  /// No description provided for @showOverlayDuringUsageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Show overlay during app usage'**
+  String get showOverlayDuringUsageLabel;
+
+  /// No description provided for @showOverlayDuringUsageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)'**
+  String get showOverlayDuringUsageHint;
 }
 
 class _AppLocalizationsDelegate

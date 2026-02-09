@@ -199,4 +199,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get adhanVibrateHint => 'اهتزاز الجهاز عند ظهور إشعار الأذان';
+
+  @override
+  String get showOverlayDuringUsageLabel =>
+      'إظهار الشاشة أثناء استخدام التطبيق';
+
+  @override
+  String get showOverlayDuringUsageHint =>
+      'إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)';
 }

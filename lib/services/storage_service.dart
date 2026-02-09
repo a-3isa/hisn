@@ -119,6 +119,7 @@ class StorageService {
         );
         await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
         await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
+        await _nativePrefs!.setBool('show_overlay_during_usage', settings.showOverlayDuringUsage);
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(
@@ -199,6 +200,7 @@ class StorageService {
         );
         await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
         await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
+        await _nativePrefs!.setBool('show_overlay_during_usage', settings.showOverlayDuringUsage);
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(

@@ -61,5 +61,7 @@
   "adhanMuteLabel": "كتم صوت الأذان",
   "adhanMuteHint": "إظهار إشعار وقت الصلاة دون تشغيل صوت الأذان",
   "adhanVibrateLabel": "اهتزاز عند الأذان",
-  "adhanVibrateHint": "اهتزاز الجهاز عند ظهور إشعار الأذان"
+  "adhanVibrateHint": "اهتزاز الجهاز عند ظهور إشعار الأذان",
+  "showOverlayDuringUsageLabel": "إظهار الشاشة أثناء استخدام التطبيق",
+  "showOverlayDuringUsageHint": "إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)"
 }
