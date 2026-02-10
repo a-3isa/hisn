@@ -13,6 +13,8 @@ object Constants {
         const val LAST_BLOCKED_APP_OPEN_TIME = "flutter.last_blocked_app_open_time"
         const val USER_STATS = "flutter.user_stats"
         const val CONTENT_INDEX_QURAN = "flutter.quran_content_index"
+        /** Last ayah actually displayed (overlay/notification). Home "last read" reads this so all systems show same position. */
+        const val QURAN_LAST_DISPLAYED_INDEX = "flutter.quran_last_displayed_index"
         const val CONTENT_INDEX_HISN = "flutter.hisn_content_index"
         const val FAVORITES_CONTENT_INDEX = "flutter.favorites_content_index"
         const val ADHKAR_COUNTERS_JSON = "flutter.adhkar_counters_json"

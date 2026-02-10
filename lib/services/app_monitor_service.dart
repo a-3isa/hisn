@@ -51,11 +51,11 @@ class AppMonitorService extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
 
   /// Platform channel for native communication
-  static const MethodChannel _channel = MethodChannel('com.hesn.app/monitor');
+  static const MethodChannel _channel = MethodChannel('com.ahmed.app/monitor');
 
   /// iOS Shield Channel
   static const MethodChannel _iosShieldChannel = MethodChannel(
-    'com.hesn.app/ios_shield',
+    'com.ahmed.app/ios_shield',
   );
 
   /// List of blocked apps
@@ -494,6 +494,23 @@ class AppMonitorService extends ChangeNotifier {
         } else {
           if (kDebugMode) {
             print('[AppMonitorService] Navigation callback not set yet');
+          }
+        }
+        break;
+      case 'scheduleNextOverlayContent':
+        // Native overlay was dismissed; schedule next content so next overlay can show Quran or Adhkar (50/50)
+        if (kDebugMode) {
+          print('[AppMonitorService] Scheduling next overlay content (requested from native)');
+        }
+        try {
+          await ContentScheduler().scheduleNextContent(force: true);
+          if (kDebugMode) {
+            final content = ContentScheduler().getScheduledContent();
+            print('[AppMonitorService] Next content scheduled: ${content?.type} ${content?.id}');
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            print('[AppMonitorService] Error scheduling next content: $e');
           }
         }
         break;

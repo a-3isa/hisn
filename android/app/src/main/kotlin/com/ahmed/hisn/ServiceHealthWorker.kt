@@ -84,9 +84,14 @@ class ServiceHealthWorker(context: Context, workerParams: WorkerParameters) : Wo
                 notificationManager.createNotificationChannel(channel)
             }
             
-            // Get read-only content snapshot (does not advance indices)
+            // Get content snapshot at current index
             val contentWithMeta = ContentManager.getContentSnapshotForNotification(applicationContext)
             val content = SimpleContent(contentWithMeta.arabicText, contentWithMeta.reference)
+            // Advance index so overlay does not show the same content (Quran ayah or Hisn adhkar)
+            when (contentWithMeta.contentType) {
+                "quran" -> ContentManager.advanceQuranIndexAfterDisplay(applicationContext)
+                "hisn" -> ContentManager.advanceHisnIndexAfterDisplay(applicationContext)
+            }
             
             // Create intent to open app (and restart service)
             val openAppIntent = android.content.Intent(applicationContext, MainActivity::class.java).apply {

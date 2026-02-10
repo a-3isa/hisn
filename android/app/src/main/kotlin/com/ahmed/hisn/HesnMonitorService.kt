@@ -731,7 +731,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             serviceHandler?.removeCallbacks(overlayRecoveryRunnable)
             serviceHandler?.postDelayed(overlayRecoveryRunnable, OVERLAY_STATE_RECOVERY_MS)
             
-            // Invalidate used content and prefetch NEXT one
+            // Invalidate used content; prefetch NEXT (clears scheduled_content then uses native 50/50 so content changes every time)
             nextOverlayContent = null
             prefetchContent()
             
@@ -797,15 +797,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     }
     
     /**
-     * Load next content in background so it's ready when needed
+     * Load next content in background so it's ready when needed.
+     * We clear Flutter scheduled_content first so we don't keep reusing the same item:
+     * then getContentWithMetadata() falls back to native 50/50 (Quran/Adhkar) and advances indices.
      */
     private fun prefetchContent() {
         Log.d(TAG, "Prefetching next content...")
         Thread {
             try {
-                // Use the shared ContentManager to get data
+                val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
                 nextOverlayContent = ContentManager.getContentWithMetadata(applicationContext)
-                Log.d(TAG, "Prefetch complete: ${nextOverlayContent?.reference}")
+                Log.d(TAG, "Prefetch complete: type=${nextOverlayContent?.contentType} ref=${nextOverlayContent?.reference}")
             } catch (e: Exception) {
                 Log.e(TAG, "Error prefetching content", e)
             }

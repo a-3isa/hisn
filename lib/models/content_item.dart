@@ -114,7 +114,7 @@ class ContentItem extends HiveObject {
 
   /// Converts ContentItem to JSON map
   Map<String, dynamic> toJson() {
-    return {
+    final json = {
       'id': id,
       'type': type,
       'category': category,
@@ -129,6 +129,20 @@ class ContentItem extends HiveObject {
       'categoryId': categoryId,
       'endAyahNum': endAyahNum,
     };
+    
+    // Add surahId and ayahNum explicitly for Android overlay to read
+    if (isQuran) {
+      json['surahId'] = surahId;
+      json['ayahNum'] = ayahNum;
+    }
+    
+    // Add adhkarId and categoryName for Adhkar content
+    if (isSupplication) {
+      json['adhkarId'] = adhkarId;
+      json['categoryName'] = categoryName; // Explicit for Android
+    }
+    
+    return json;
   }
 
   /// Creates a copy of this ContentItem with the given fields replaced

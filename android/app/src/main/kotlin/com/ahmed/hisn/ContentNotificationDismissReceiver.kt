@@ -24,9 +24,8 @@ class ContentNotificationDismissReceiver : BroadcastReceiver() {
                 .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
                 .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
                 .apply()
-            // Advance content progress (same as overlay dismiss) so next overlay/notification shows next item
-            ContentManager.getContentWithMetadata(context)
-            Log.d(TAG, "Content notification dismissed (swipe); progress advanced")
+            // Do NOT call getContentWithMetadata - content was already advanced when notification was scheduled
+            Log.d(TAG, "Content notification dismissed (swipe)")
         } catch (e: Exception) {
             Log.e(TAG, "Error on content notification dismiss", e)
         }

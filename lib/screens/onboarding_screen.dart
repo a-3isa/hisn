@@ -205,9 +205,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (mounted) {
       // Without Family Controls (iOS notification-only build), skip app selection and go home
       if (!AppConstants.useFamilyControls) {
-        unawaited(Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        ));
+        unawaited(
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => const HomeScreen()),
+          ),
+        );
         return;
       }
       await Navigator.of(context).push(
@@ -559,7 +561,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Future<void> _requestUsageStatsPermission() async {
     if (!Platform.isAndroid) return; // Usage stats is Android-only
     await PermissionExplanationDialog.showUsageStats(context, () async {
-      const channel = MethodChannel('com.hesn.app/monitor');
+      const channel = MethodChannel('com.ahmed.app/monitor');
       try {
         await channel.invokeMethod('requestUsageStatsPermission');
         await _checkPermissions();

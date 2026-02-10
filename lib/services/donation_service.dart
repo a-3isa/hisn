@@ -74,11 +74,14 @@ class DonationService {
   }
 
   /// Start Paymob donation flow. Returns URL to open in WebView, or error.
-  /// UI should show loading, then open URL; on redirect, call parseCallback with gateway paymob.
+  /// When DonationConfig.paymobComingSoon is true, returns "Soon" (no checkout).
   Future<DonationCheckoutResult> donateWithPaymob(int amountEgp) async {
     if (!DonationConfig.paymobEnabled) {
       ErrorHandler.logWarning('DonationService: Paymob is disabled in config');
       return DonationCheckoutResult.failure('Payment method not available', DonationGateway.paymob);
+    }
+    if (DonationConfig.paymobComingSoon) {
+      return DonationCheckoutResult.failure('Soon', DonationGateway.paymob);
     }
     try {
       final result = await _paymob.getCheckoutUrl(

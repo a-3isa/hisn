@@ -233,7 +233,7 @@ class AyahMenuDialog extends StatelessWidget {
                               if (QuranCtrl.instance.onSaveLastRead != null) {
                                 await QuranCtrl.instance.onSaveLastRead!(
                                   surah: ayah!.surahNumber ?? 0,
-                                  ayah: ayah!.ayahNumber - 1,
+                                  ayah: ayah!.ayahNumber, // 1-based: last read position
                                   page: pageIndex + 1,
                                 );
                                 close();

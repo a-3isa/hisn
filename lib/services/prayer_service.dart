@@ -44,7 +44,7 @@ class PrayerService {
   PrayerService._internal();
 
   /// Platform channel for native communication
-  static const MethodChannel _channel = MethodChannel('com.hesn.app/prayer');
+  static const MethodChannel _channel = MethodChannel('com.ahmed.app/prayer');
 
   /// Get today's prayer times based on user settings
   Future<PrayerTimes?> getTodayPrayerTimes() async {
@@ -63,7 +63,10 @@ class PrayerService {
       return prayerTimes;
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error calculating prayer times', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error calculating prayer times',
+          error: e,
+        );
       }
       return null;
     }
@@ -86,7 +89,10 @@ class PrayerService {
       return prayerTimes;
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error calculating prayer times for date', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error calculating prayer times for date',
+          error: e,
+        );
       }
       return null;
     }
@@ -190,11 +196,16 @@ class PrayerService {
       await StorageService.savePrayerRecord(completedRecord);
 
       if (kDebugMode) {
-        ErrorHandler.logInfo('PrayerService: Prayer marked as completed: ${prayerName.displayName}');
+        ErrorHandler.logInfo(
+          'PrayerService: Prayer marked as completed: ${prayerName.displayName}',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error marking prayer as completed', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error marking prayer as completed',
+          error: e,
+        );
       }
     }
   }
@@ -216,7 +227,9 @@ class PrayerService {
       final record = StorageService.loadPrayerRecord(key);
       if (record == null || !record.completed) {
         if (kDebugMode) {
-          ErrorHandler.logInfo('PrayerService: Syncing native completion to local Hive: ${prayerName.name}');
+          ErrorHandler.logInfo(
+            'PrayerService: Syncing native completion to local Hive: ${prayerName.name}',
+          );
         }
         // Mark as completed in Hive (without re-triggering native write if possible,
         // but markPrayerCompleted does write to native. Redundant write is safe.)
@@ -315,11 +328,16 @@ class PrayerService {
       });
 
       if (kDebugMode) {
-        ErrorHandler.logInfo('PrayerService: Prayer times synced to native storage (Next Occurrences)');
+        ErrorHandler.logInfo(
+          'PrayerService: Prayer times synced to native storage (Next Occurrences)',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error syncing prayer times to native', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error syncing prayer times to native',
+          error: e,
+        );
       }
     }
   }
@@ -333,7 +351,10 @@ class PrayerService {
       return isRunning;
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error checking service status', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error checking service status',
+          error: e,
+        );
       }
       return false;
     }
@@ -358,7 +379,10 @@ class PrayerService {
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error starting prayer scheduler', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error starting prayer scheduler',
+          error: e,
+        );
       }
     }
   }
@@ -372,7 +396,10 @@ class PrayerService {
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('PrayerService: Error triggering test Adhan', error: e);
+        ErrorHandler.logError(
+          'PrayerService: Error triggering test Adhan',
+          error: e,
+        );
       }
     }
   }

@@ -74,7 +74,7 @@ class _DonationScreenState extends State<DonationScreen> {
 
   Widget _buildDonationContent(bool isArabic) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -83,7 +83,7 @@ class _DonationScreenState extends State<DonationScreen> {
             child: Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(
                     color: AppConstants.primaryGreen.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
@@ -94,7 +94,7 @@ class _DonationScreenState extends State<DonationScreen> {
                     size: 48,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
                 Text(
                   isArabic ? 'دعم تطوير التطبيق' : 'Support App Development',
                   style: TextStyle(
@@ -105,7 +105,7 @@ class _DonationScreenState extends State<DonationScreen> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -131,7 +131,7 @@ class _DonationScreenState extends State<DonationScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 14),
 
           // Donation amounts
           Text(
@@ -143,13 +143,13 @@ class _DonationScreenState extends State<DonationScreen> {
               color: AppConstants.textPrimary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           _buildAmountGrid(isArabic),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
 
           // Payment method: Paymob (Card / Wallet) and Fawry (Online)
           _buildPaymentMethodSection(isArabic),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
 
           // Donate button
           SizedBox(
@@ -186,7 +186,7 @@ class _DonationScreenState extends State<DonationScreen> {
                     ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           // Security note
           Container(
@@ -228,12 +228,19 @@ class _DonationScreenState extends State<DonationScreen> {
     final gateways = _donationService.enabledGateways;
     if (gateways.isEmpty) return false;
     if (gateways.length == 1) {
-      return gateways.first != DonationGateway.fawry ||
-          !DonationConfig.fawryComingSoon;
+      final g = gateways.first;
+      final soon =
+          (g == DonationGateway.fawry && DonationConfig.fawryComingSoon) ||
+          (g == DonationGateway.paymob && DonationConfig.paymobComingSoon);
+      return !soon;
     }
     if (_selectedGateway == null) return false;
     if (_selectedGateway == DonationGateway.fawry &&
         DonationConfig.fawryComingSoon) {
+      return false;
+    }
+    if (_selectedGateway == DonationGateway.paymob &&
+        DonationConfig.paymobComingSoon) {
       return false;
     }
     return true;
@@ -272,7 +279,8 @@ class _DonationScreenState extends State<DonationScreen> {
 
   Widget _buildPaymentMethodTile(bool isArabic, DonationGateway gateway) {
     final isSoon =
-        gateway == DonationGateway.fawry && DonationConfig.fawryComingSoon;
+        (gateway == DonationGateway.fawry && DonationConfig.fawryComingSoon) ||
+        (gateway == DonationGateway.paymob && DonationConfig.paymobComingSoon);
     final isSelected = _selectedGateway == gateway && !isSoon;
     String label;
     String subtitle;
@@ -683,6 +691,24 @@ class _DonationScreenState extends State<DonationScreen> {
     );
   }
 
+  String _soonDialogMessage(bool isArabic) {
+    final paymobSoon = DonationConfig.paymobComingSoon;
+    final fawrySoon = DonationConfig.fawryComingSoon;
+    if (paymobSoon && fawrySoon) {
+      return isArabic
+          ? 'خيارات التبرع ستكون متاحة قريباً.'
+          : 'Donation payment options will be available soon.';
+    }
+    if (paymobSoon) {
+      return isArabic
+          ? 'الدفع عبر بطاقة/محفظة (Paymob) سيكون متاحاً قريباً. استخدم فوري أونلاين للتبرع الآن.'
+          : 'Card / Wallet (Paymob) will be available soon. Use Fawry (Online) to donate now.';
+    }
+    return isArabic
+        ? 'الدفع عبر فوري سيكون متاحاً قريباً. استخدم بطاقة أو محفظة (Paymob) للتبرع الآن.'
+        : 'Fawry (Online) payment will be available soon. Use Card / Wallet (Paymob) to donate now.';
+  }
+
   void _showSoonDialog() {
     final isArabic = LocaleHelper.isArabic;
     showDialog(
@@ -708,9 +734,7 @@ class _DonationScreenState extends State<DonationScreen> {
           ],
         ),
         content: Text(
-          isArabic
-              ? 'الدفع عبر فوري سيكون متاحاً قريباً. استخدم بطاقة أو محفظة (Paymob) للتبرع الآن.'
-              : 'Fawry (Online) payment will be available soon. Use Card / Wallet (Paymob) to donate now.',
+          _soonDialogMessage(isArabic),
           style: TextStyle(
             fontFamily: isArabic ? 'Amiri' : 'Inter',
             color: AppConstants.textSecondary,

@@ -403,9 +403,9 @@ class HesnApp extends StatefulWidget {
 
 class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-  static const platform = MethodChannel('com.hesn.app/monitor');
+  static const platform = MethodChannel('com.ahmed.app/monitor');
   static const _contentNotificationChannel = MethodChannel(
-    'com.hesn.app/content_notification',
+    'com.ahmed.app/content_notification',
   );
 
   @override
@@ -439,14 +439,28 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
   void _setupContentNotificationChannel() {
     _contentNotificationChannel.setMethodCallHandler((call) async {
       if (call.method == 'contentNotificationDismissed') {
-        await ContentScheduler().scheduleNextContent(force: true);
+        // Native (MainActivity) already wrote dismiss time and showing=false to SharedPreferences.
+        // Refill scheduled content so overlay and next notification use the same source of truth.
+        if (!StorageService.hasScheduledContent()) {
+          await ContentScheduler().scheduleNextContent(
+            force: true,
+            refillOnly: true,
+            refillOnlyAfterQuran: false,
+          );
+        }
         await StorageService.setLastContentNotificationDismissTime(
           DateTime.now().millisecondsSinceEpoch,
         );
         await StorageService.setContentNotificationShowing(false);
+        // Navigate to the content that was shown in notification
+        final navArgs = StorageService.getContentNotificationNavigationArgs();
+        if (navArgs != null) {
+          await StorageService.clearContentNotificationNavigationArgs();
+          _handleNavigation(navArgs);
+        }
         if (kDebugMode) {
           debugPrint(
-            '[Main] Content notification dismissed (iOS tap); progress advanced',
+            '[Main] Content notification dismissed; navigated to content',
           );
         }
       }
@@ -472,15 +486,48 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         content = StorageService.getNextScheduledContent();
       }
       if (content == null) return;
-      final title = 'حِصْن المُسلم';
-      var body = content.arabic ?? '';
-      final ref = content.reference;
-      if (ref.isNotEmpty) {
-        body += '\n$ref';
+
+      // Store the content ID and navigation info that will be shown in notification
+      final notificationContentId = content.id;
+      final navigationArgs = <String, dynamic>{
+        'contentType': content.isQuran ? 'quran' : 'hisn',
+      };
+      if (content.isQuran && content.surahId != null) {
+        navigationArgs['surahId'] = content.surahId;
+        if (content.ayahNum != null) {
+          navigationArgs['ayahNum'] = content.ayahNum;
+        }
+      } else if (content.isSupplication) {
+        navigationArgs['categoryName'] = content.categoryName;
+        if (content.adhkarId > 0) {
+          navigationArgs['adhkarId'] = content.adhkarId;
+        }
       }
+
+      final title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var body = (content.arabic ?? '') + (content.reference.isNotEmpty ? '\n${content.reference}' : '');
+      body = body.replaceAll(RegExp(r'[()]'), '');
+
+      // Clear and refill; for Quran, refill does exactly one advance
+      await StorageService.clearScheduledContent();
+      await StorageService.addToRecentlyShownIds(notificationContentId);
+      await StorageService.setContentNotificationNavigationArgs(navigationArgs);
+      await ContentScheduler().scheduleNextContent(
+        force: true,
+        refillOnly: true,
+        refillOnlyAfterQuran: content.isQuran,
+      );
+
       var delaySeconds =
           (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
       if (delaySeconds < 1) delaySeconds = 1;
+      // In debug mode, cap delay so you can test without waiting (e.g. 5 seconds)
+      if (kDebugMode && delaySeconds > 5) {
+        delaySeconds = 5;
+        debugPrint(
+          '[Main] Debug: content notification delay capped to 5s for testing',
+        );
+      }
       await _contentNotificationChannel.invokeMethod(
         'scheduleContentNotification',
         {'title': title, 'body': body, 'delaySeconds': delaySeconds.round()},
@@ -505,7 +552,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     };
 
     // Note: We don't set a separate handler here because AppMonitorService
-    // already sets one for the 'com.hesn.app/monitor' channel.
+    // already sets one for the 'com.ahmed.app/monitor' channel.
     // Setting another one would overwrite it (or be overwritten).
 
     // Check for pending navigation (cold start from overlay "Keep Reading")

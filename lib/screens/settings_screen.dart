@@ -1,7 +1,9 @@
 // lib/screens/settings_screen.dart
 // Settings screen for app configuration
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -13,6 +15,7 @@ import '../utils/constants.dart';
 import '../models/app_settings.dart';
 import '../services/services.dart';
 import '../utils/locale_helper.dart';
+import '../services/content_scheduler.dart';
 import 'help_screen.dart';
 import 'donation_screen.dart';
 
@@ -28,8 +31,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   late AppSettings _settings;
   bool _isLoading = true;
-  bool _showPermissionsSection = true;
-  final Set<String> _dismissedSections = {};
+  bool _showPermissionsSection = false;
+  final Set<String> _expandedSections = {};
 
   @override
   void initState() {
@@ -126,94 +129,148 @@ class _SettingsScreenState extends State<SettingsScreen>
           20 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
-          _buildDismissibleWrapper('frequency', _buildFrequencySection(l10n)),
-          _buildDismissibleWrapper(
+          _buildFoldableSection(
+            'frequency',
+            '⚙️',
+            l10n.settingsFrequencyTitle,
+            _buildFrequencySection(l10n),
+          ),
+          _buildFoldableSection(
             'content',
+            '📬',
+            l10n.contentNotificationTitle,
             _buildContentNotificationSection(l10n),
           ),
-          _buildDismissibleWrapper('adhan', _buildAdhanSection(l10n)),
-          _buildDismissibleWrapper('privacy', _buildPrivacySection(l10n)),
-          _buildDismissibleWrapper('permissions', _buildPermissionsSection(l10n)),
-          _buildDismissibleWrapper('language', _buildLanguageSection(l10n)),
-          _buildDismissibleWrapper('theme', _buildThemeSection(l10n)),
-          _buildDismissibleWrapper('support', _buildSupportSection(l10n)),
-          _buildDismissibleWrapper('other', _buildOtherSection(l10n)),
-          if (_dismissedSections.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: Center(
-                child: TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _dismissedSections.clear();
-                      _showPermissionsSection = true;
-                    });
-                  },
-                  icon: const Icon(Icons.refresh),
-                  label: Text(
-                    l10n.restoreHiddenSections,
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppConstants.textSecondary,
-                  ),
-                ),
-              ),
-            ),
+          _buildFoldableSection(
+            'adhan',
+            '🕌',
+            l10n.adhanSectionTitle,
+            _buildAdhanSection(l10n),
+          ),
+          _buildFoldableSection(
+            'privacy',
+            '🛡️',
+            l10n.privacyAndData,
+            _buildPrivacySection(l10n),
+          ),
+          FutureBuilder<Map<String, bool>>(
+            future: _checkAllPermissions(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) return const SizedBox.shrink();
+              final data = snapshot.data!;
+              final allGranted = data.values.every((granted) => granted);
+              if (allGranted) return const SizedBox.shrink();
+
+              return _buildFoldableSection(
+                'permissions',
+                '🔒',
+                l10n.requiredPermissions,
+                _buildPermissionsSection(l10n, data),
+              );
+            },
+          ),
+          _buildFoldableSection(
+            'language',
+            '🌐',
+            l10n.languageSectionTitle,
+            _buildLanguageSection(l10n),
+          ),
+          _buildFoldableSection(
+            'theme',
+            '🎨',
+            l10n.themeSectionTitle,
+            _buildThemeSection(l10n),
+          ),
+          _buildFoldableSection(
+            'support',
+            '💰',
+            l10n.supportSectionTitle,
+            _buildSupportSection(l10n),
+          ),
+          _buildFoldableSection(
+            'other',
+            '📋',
+            l10n.otherSectionTitle,
+            _buildOtherSection(l10n),
+          ),
           const SizedBox(height: 40),
         ],
       ),
     );
   }
 
-  Widget _buildDismissibleWrapper(String id, Widget child) {
-    if (_dismissedSections.contains(id)) {
+  Widget _buildFoldableSection(
+    String id,
+    String icon,
+    String title,
+    Widget content,
+  ) {
+    if (id == 'permissions' && content is SizedBox) {
       return const SizedBox.shrink();
     }
 
-    // Special case for permissions section which manages its own visibility internally
-    // but we can also dismiss it permanently for the session
-    if (id == 'permissions' && !_showPermissionsSection) {
-      return const SizedBox.shrink();
-    }
+    final isCollapsed = !_expandedSections.contains(id);
 
-    return Dismissible(
-      key: Key(id),
-      direction: DismissDirection.horizontal,
-      onDismissed: (direction) {
-        setState(() {
-          _dismissedSections.add(id);
-          if (id == 'permissions') {
-            _showPermissionsSection = false;
-          }
-        });
-      },
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 20),
-        color: AppConstants.error.withValues(alpha: 0.1),
-        child: const Icon(Icons.visibility_off, color: AppConstants.error),
-      ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        color: AppConstants.error.withValues(alpha: 0.1),
-        child: const Icon(Icons.visibility_off, color: AppConstants.error),
-      ),
-      child: Column(children: [child, const SizedBox(height: 24)]),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: _buildSectionHeader(icon, title, id, isCollapsed),
+        ),
+        AnimatedCrossFade(
+          firstChild: content,
+          secondChild: const SizedBox(width: double.infinity),
+          crossFadeState: isCollapsed
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 100),
+          sizeCurve: Curves.easeInOut,
+        ),
+        const SizedBox(height: 24),
+      ],
     );
   }
 
-  Widget _buildSectionHeader(String icon, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        '$icon $title',
-        style: TextStyle(
-          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).textTheme.bodySmall?.color,
-          letterSpacing: 0.5,
+  Widget _buildSectionHeader(
+    String icon,
+    String title,
+    String id,
+    bool isCollapsed,
+  ) {
+    return InkWell(
+      onTap: () {
+        setState(() {
+          if (isCollapsed) {
+            _expandedSections.add(id);
+          } else {
+            _expandedSections.remove(id);
+          }
+        });
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                '$icon $title',
+                style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            Icon(
+              isCollapsed ? Icons.chevron_right : Icons.expand_more,
+              size: 20,
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ],
         ),
       ),
     );
@@ -223,7 +280,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('⚙️', l10n.settingsFrequencyTitle),
         ...AppConstants.interruptionIntervals.map((interval) {
           return _buildRadioOption(
             _getFrequencyLabel(interval, l10n),
@@ -264,6 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         const SizedBox(height: 16),
         Material(
           color: Colors.transparent,
+          // surfaceTintColor: AppConstants.secondaryGold,
           child: SwitchListTile(
             title: Text(
               l10n.showOverlayDuringUsageLabel,
@@ -283,7 +340,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             onChanged: (value) => _updateSettings(
               (s) => s.copyWith(showOverlayDuringUsage: value),
             ),
-            activeThumbColor: AppConstants.primaryGreen,
+            activeThumbColor: Colors.black,
           ),
         ),
       ],
@@ -294,7 +351,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('📬', l10n.contentNotificationTitle),
         ...AppConstants.contentNotificationIntervals.map((interval) {
           return _buildRadioOption(
             _getContentNotificationLabel(interval, l10n),
@@ -332,6 +388,26 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
         ),
+        if (kDebugMode) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _settings.contentNotificationIntervalMinutes <= 0
+                ? null
+                : _scheduleTestContentNotification,
+            icon: const Icon(Icons.notifications_active_outlined, size: 18),
+            label: Text(
+              'Test notification (in 3s)',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 13,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppConstants.primaryGreen,
+              side: const BorderSide(color: AppConstants.primaryGreen),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -340,7 +416,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🕌', l10n.adhanSectionTitle),
         Material(
           color: Colors.transparent,
           child: Column(
@@ -392,111 +467,144 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildPermissionsSection(AppLocalizations l10n) {
-    return FutureBuilder<Map<String, bool>>(
-      future: _checkAllPermissions(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox.shrink();
+  Widget _buildPermissionsSection(
+    AppLocalizations l10n,
+    Map<String, bool> permissionStatus,
+  ) {
+    if (!_showPermissionsSection) return const SizedBox.shrink();
 
-        final usageGranted = snapshot.data?['usage'] ?? false;
-        final overlayGranted = snapshot.data?['overlay'] ?? false;
-        final notificationGranted = snapshot.data?['notification'] ?? false;
-        final locationGranted = snapshot.data?['location'] ?? false;
-        final allGranted =
-            usageGranted &&
-            overlayGranted &&
-            notificationGranted &&
-            locationGranted;
+    final usageGranted = permissionStatus['usage'] ?? false;
+    final overlayGranted = permissionStatus['overlay'] ?? false;
+    final notificationGranted = permissionStatus['notification'] ?? false;
+    final locationGranted = permissionStatus['location'] ?? false;
 
-        if (allGranted) return const SizedBox.shrink();
-
-        if (!_showPermissionsSection) return const SizedBox.shrink();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _buildSectionHeader('🔒', l10n.requiredPermissions),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                  onPressed: () =>
-                      setState(() => _showPermissionsSection = false),
-                ),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppConstants.error.withValues(alpha: 0.3),
             ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppConstants.error.withValues(alpha: 0.3),
+          ),
+          child: Column(
+            children: [
+              if (!usageGranted)
+                _buildPermissionTile(
+                  l10n: l10n,
+                  icon: Icons.data_usage_rounded,
+                  title: l10n.usageAccessLabel,
+                  subtitle: l10n.usageAccessHint,
+                  isGranted: usageGranted,
+                  onTap: _openUsageAccessSettings,
                 ),
-              ),
-              child: Column(
-                children: [
-                  if (!usageGranted)
-                    _buildPermissionTile(
-                      l10n: l10n,
-                      icon: Icons.data_usage_rounded,
-                      title: l10n.usageAccessLabel,
-                      subtitle: l10n.usageAccessHint,
-                      isGranted: usageGranted,
-                      onTap: _openUsageAccessSettings,
-                    ),
-                  if (!usageGranted &&
-                      (!overlayGranted || !notificationGranted))
-                    const SizedBox(height: 8),
-
-                  if (!overlayGranted)
-                    _buildPermissionTile(
-                      l10n: l10n,
-                      icon: Icons.layers_rounded,
-                      title: l10n.overlayPermissionLabel,
-                      subtitle: l10n.overlayPermissionHint,
-                      isGranted: overlayGranted,
-                      onTap: _openOverlaySettings,
-                    ),
-                  if (!overlayGranted && !notificationGranted)
-                    const SizedBox(height: 8),
-
-                  if (!notificationGranted)
-                    _buildPermissionTile(
-                      l10n: l10n,
-                      icon: Icons.notifications_active_rounded,
-                      title: l10n.notificationPermissionLabel,
-                      subtitle: l10n.notificationPermissionHint,
-                      isGranted: notificationGranted,
-                      onTap: _requestNotificationPermission,
-                    ),
-                  if (!notificationGranted && !locationGranted)
-                    const SizedBox(height: 8),
-
-                  if (!locationGranted)
-                    _buildPermissionTile(
-                      l10n: l10n,
-                      icon: Icons.location_on_rounded,
-                      title: l10n.locationPermissionLabel,
-                      subtitle: l10n.locationPermissionHint,
-                      isGranted: locationGranted,
-                      onTap: _requestLocationPermission,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+              if (!usageGranted && (!overlayGranted || !notificationGranted))
+                const SizedBox(height: 8),
+              if (!overlayGranted)
+                _buildPermissionTile(
+                  l10n: l10n,
+                  icon: Icons.layers_rounded,
+                  title: l10n.overlayPermissionLabel,
+                  subtitle: l10n.overlayPermissionHint,
+                  isGranted: overlayGranted,
+                  onTap: _openOverlaySettings,
+                ),
+              if (!overlayGranted && !notificationGranted)
+                const SizedBox(height: 8),
+              if (!notificationGranted)
+                _buildPermissionTile(
+                  l10n: l10n,
+                  icon: Icons.notifications_active_rounded,
+                  title: l10n.notificationPermissionLabel,
+                  subtitle: l10n.notificationPermissionHint,
+                  isGranted: notificationGranted,
+                  onTap: _requestNotificationPermission,
+                ),
+              if (!notificationGranted && !locationGranted)
+                const SizedBox(height: 8),
+              if (!locationGranted)
+                _buildPermissionTile(
+                  l10n: l10n,
+                  icon: Icons.location_on_rounded,
+                  title: l10n.locationPermissionLabel,
+                  subtitle: l10n.locationPermissionHint,
+                  isGranted: locationGranted,
+                  onTap: _requestLocationPermission,
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   // Note: Localized helpers for permissions are above
+
+  static const _contentNotificationChannel = MethodChannel(
+    'com.ahmed.app/content_notification',
+  );
+
+  Future<void> _scheduleTestContentNotification() async {
+    try {
+      var content = StorageService.getNextScheduledContent();
+      if (content == null) {
+        await ContentScheduler().scheduleNextContent();
+        content = StorageService.getNextScheduledContent();
+      }
+      if (content == null || !mounted) return;
+      final notificationContentId = content.id;
+      final navigationArgs = <String, dynamic>{
+        'contentType': content.isQuran ? 'quran' : 'hisn',
+      };
+      if (content.isQuran && content.surahId != null) {
+        navigationArgs['surahId'] = content.surahId;
+        if (content.ayahNum != null) {
+          navigationArgs['ayahNum'] = content.ayahNum;
+        }
+      } else if (content.isSupplication) {
+        navigationArgs['categoryName'] = content.categoryName;
+        if (content.adhkarId > 0) {
+          navigationArgs['adhkarId'] = content.adhkarId;
+        }
+      }
+      final title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var body =
+          (content.arabic ?? '') +
+          (content.reference.isNotEmpty ? '\n${content.reference}' : '');
+      body = body.replaceAll(RegExp(r'[()]'), '');
+      await StorageService.clearScheduledContent();
+      await StorageService.addToRecentlyShownIds(notificationContentId);
+      await StorageService.setContentNotificationNavigationArgs(navigationArgs);
+      await ContentScheduler().scheduleNextContent(
+        force: true,
+        refillOnly: true,
+        refillOnlyAfterQuran: content.isQuran,
+      );
+      await _contentNotificationChannel.invokeMethod(
+        'scheduleContentNotification',
+        {'title': title, 'body': body, 'delaySeconds': 3},
+      );
+      await StorageService.setContentNotificationShowing(true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Content notification in 3 seconds'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      }
+    }
+  }
 
   Future<Map<String, bool>> _checkAllPermissions() async {
     final notificationStatus = await Permission.notification.status;
@@ -685,7 +793,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🌐', l10n.languageSectionTitle),
         _buildRadioOption(
           l10n.languageArabic,
           _settings.appLanguage == 'ar',
@@ -704,7 +811,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🎨', l10n.themeSectionTitle),
         Row(
           children: [
             _buildThemeButton(l10n, l10n.themeDark, 'dark', true),
@@ -718,7 +824,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildThemeButton(AppLocalizations l10n, String label, String value, bool enabled) {
+  Widget _buildThemeButton(
+    AppLocalizations l10n,
+    String label,
+    String value,
+    bool enabled,
+  ) {
     final isSelected = _settings.theme == value;
     return Expanded(
       child: GestureDetector(
@@ -771,7 +882,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('💰', l10n.supportSectionTitle),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -833,7 +943,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('📋', l10n.otherSectionTitle),
         _buildListTile(
           '🔄 ${l10n.resetAllDataLabel}',
           Icons.chevron_right,
@@ -1049,7 +1158,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🔒', l10n.privacyAndData),
         ListTile(
           leading: const Icon(
             Icons.privacy_tip_outlined,

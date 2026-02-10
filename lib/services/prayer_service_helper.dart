@@ -11,7 +11,7 @@ import 'storage_service.dart';
 
 /// Helper class for prayer service integration with native code
 class PrayerServiceHelper {
-  static const MethodChannel _channel = MethodChannel('com.hesn.app/prayer');
+  static const MethodChannel _channel = MethodChannel('com.ahmed.app/prayer');
 
   /// Initialize prayer tracking
   static Future<void> initialize() async {

@@ -81,10 +81,13 @@ class ContentScheduler {
   /// Should be called after each overlay display or during app initialization.
   ///
   /// [force] - If true, schedules new content even if content already exists.
-  ///
-  /// This method writes to SharedPreferences which native ContentManager reads,
-  /// making Flutter the single source of truth for content scheduling.
-  Future<void> scheduleNextContent({bool force = false}) async {
+  /// [refillOnly] - If true, fill scheduled slot (e.g. after notification).
+  /// [refillOnlyAfterQuran] - When refillOnly and true, advance Quran by one then save (exactly one advance). When false, do not advance Quran.
+  Future<void> scheduleNextContent({
+    bool force = false,
+    bool refillOnly = false,
+    bool refillOnlyAfterQuran = false,
+  }) async {
     // Skip if content already scheduled (unless forced)
     if (!force && hasScheduledContent()) {
       if (kDebugMode) {
@@ -101,17 +104,33 @@ class ContentScheduler {
     _recentlyShown ??= _loadRecentlyShown();
 
     try {
-      // 50/50 Coin Flip Logic
-      // True = Prefer Adhkar Path
-      // False = Prefer Quran Path
+      // 50/50 Coin Flip: True = prefer Adhkar first, False = prefer Quran first
       final bool preferAdhkar = DateTime.now().millisecond % 2 == 0;
+      
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Coin flip: preferAdhkar=$preferAdhkar',
+        );
+      }
+
+      if (refillOnly) {
+        final Future<bool> Function() tryQuran = refillOnlyAfterQuran
+            ? _scheduleQuranContentRefillOnly
+            : () => _scheduleQuranContentAtCurrent(skipAdvance: true);
+        if (preferAdhkar) {
+          if (await _scheduleAdhkarContent()) return;
+          if (await tryQuran()) return;
+        } else {
+          if (await tryQuran()) return;
+          if (await _scheduleAdhkarContent()) return;
+        }
+        return;
+      }
 
       if (preferAdhkar) {
-        // Path A: Try Adhkar (Smart or Favorite) -> Fallback to Quran
         if (await _scheduleAdhkarContent()) return;
         if (await _scheduleQuranContent()) return;
       } else {
-        // Path B: Try Quran -> Fallback to Adhkar
         if (await _scheduleQuranContent()) return;
         if (await _scheduleAdhkarContent()) return;
       }
@@ -216,17 +235,178 @@ class ContentScheduler {
       return true;
     }
 
+    // 3. Fallback to General Adhkar (sequential)
+    final generalContent = await _getGeneralAdhkarContent();
+    if (generalContent != null) {
+      await StorageService.saveNextScheduledContent(generalContent);
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled General Adhkar: ${generalContent.id}',
+        );
+      }
+      return true;
+    }
+
+    if (kDebugMode) {
+      ErrorHandler.logWarning(
+        'ContentScheduler: ❌ Failed to schedule Adhkar content (all sources empty)',
+      );
+    }
     return false;
   }
 
-  /// Attempt to schedule Quran content from last read position
-  Future<bool> _scheduleQuranContent() async {
-    final lastReadContent = await _getLastReadQuranContent();
-    if (lastReadContent != null) {
-      await StorageService.saveNextScheduledContent(lastReadContent);
+  /// Get General Adhkar content sequentially
+  /// Uses index to rotate through all Adhkar
+  Future<ContentItem?> _getGeneralAdhkarContent() async {
+    try {
+      final dbService = DatabaseService();
+      final allAdhkar = await dbService.getAllSupplications();
+      
+      if (allAdhkar.isEmpty) return null;
+
+      // Get current index and select sequentially
+      int currentIndex = StorageService.getGeneralAdhkarIndex();
+      if (currentIndex >= allAdhkar.length) {
+        currentIndex = 0; // Wrap around
+      }
+
+      final selectedItem = allAdhkar[currentIndex];
+      
+      // Advance index for next time
+      final nextIndex = (currentIndex + 1) % allAdhkar.length;
+      await StorageService.saveGeneralAdhkarIndex(nextIndex);
+
       if (kDebugMode) {
         ErrorHandler.logInfo(
-          'ContentScheduler: ✅ Scheduled from last read: ${lastReadContent.id}',
+          'ContentScheduler: Selected general adhkar at index $currentIndex: ${selectedItem.id}',
+        );
+      }
+
+      return selectedItem;
+    } catch (e) {
+      if (kDebugMode) {
+        ErrorHandler.logError(
+          'ContentScheduler: Error fetching general adhkar',
+          error: e,
+        );
+      }
+      return null;
+    }
+  }
+
+  /// Attempt to schedule Quran content from last read position.
+  /// If no last-read position exists, uses default (1:1) so Quran can still appear in overlay.
+  Future<bool> _scheduleQuranContent() async {
+    ContentItem? content = await _getLastReadQuranContent();
+    if (content == null) {
+      // No last-read position (e.g. user never opened Quran) – use default so Quran still shows
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: No last-read position, using default Quran (1:1)',
+        );
+      }
+      content = await _getDefaultQuranContent();
+    }
+    if (content != null) {
+      await StorageService.saveNextScheduledContent(content);
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled Quran: ${content.id} (surah: ${content.surahId}, ayah: ${content.ayahNum})',
+        );
+      }
+      return true;
+    }
+    if (kDebugMode) {
+      ErrorHandler.logWarning(
+        'ContentScheduler: ❌ Failed to schedule Quran content',
+      );
+    }
+    return false;
+  }
+
+  /// Get default Quran content (verse 1:1) when no last-read position is set.
+  /// Initializes last-read to 1:1 so overlay and app stay in sync.
+  Future<ContentItem?> _getDefaultQuranContent() async {
+    try {
+      const surah = 1;
+      const ayah = 1;
+      final verse = await DatabaseService().getAyah(surah, ayah);
+      if (verse == null) return null;
+
+      await StorageService.saveLastReadPosition(
+        surah: surah,
+        ayah: ayah,
+        page: verse.page,
+      );
+
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Using default Quran position 1:1 (no last-read set)',
+        );
+      }
+
+      return ContentItem(
+        ayahUQnumber: verse.id,
+        id: 'quran_${verse.surahNumber}_${verse.ayaNumber}',
+        type: 'quran',
+        category: 'quran_reading',
+        arabic: verse.text,
+        reference: '${verse.surahName} ${verse.surahNumber}:${verse.ayaNumber}',
+        length: verse.text.length > 200
+            ? 'long'
+            : (verse.text.length > 100 ? 'medium' : 'short'),
+        tone: 'peaceful',
+        page: verse.page,
+        endAyahNum: verse.ayaNumber,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        ErrorHandler.logError(
+          'ContentScheduler: Error getting default Quran content',
+          error: e,
+        );
+      }
+      return null;
+    }
+  }
+
+  /// Advance Quran last-read position by one (e.g. after showing a verse in notification).
+  Future<void> advanceQuranPositionOnce(int surah, int ayah) async {
+    await _advanceLastReadPosition(surah, ayah);
+  }
+
+  /// Refill after Quran notification: advance by one, then save verse at new position (exactly one advance).
+  Future<bool> _scheduleQuranContentRefillOnly() async {
+    final lastRead = StorageService.loadLastReadPosition();
+    if (lastRead == null) return false;
+    final surah = lastRead['surah'] as int;
+    final ayah = lastRead['ayah'] as int;
+    await _advanceLastReadPosition(surah, ayah);
+    final content = await _getLastReadQuranContent(skipAdvance: true);
+    if (content != null) {
+      await StorageService.saveNextScheduledContent(content);
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Refill only (one advance): ${content.id}',
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// Schedule Quran at current last-read position without advancing.
+  /// If no last-read position, uses default (1:1) so Quran can still show.
+  Future<bool> _scheduleQuranContentAtCurrent({bool skipAdvance = true}) async {
+    ContentItem? content = await _getLastReadQuranContent(skipAdvance: skipAdvance);
+    if (content == null) {
+      content = await _getDefaultQuranContent();
+    }
+    if (content != null) {
+      await StorageService.saveNextScheduledContent(content);
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled at current: ${content.id}',
         );
       }
       return true;
@@ -235,6 +415,7 @@ class ContentScheduler {
   }
 
   /// Get Favorite Adhkar content (Off-peak fallback)
+  /// Uses sequential selection to rotate through favorites
   Future<ContentItem?> _getFavoriteAdhkarContent() async {
     try {
       final adhkarService = AdhkarService();
@@ -242,24 +423,32 @@ class ContentScheduler {
 
       if (favorites.isEmpty) return null;
 
-      // Pick a random favorite
-      final randomItem = (favorites..shuffle()).first;
+      // Get current index and select sequentially
+      int currentIndex = StorageService.getFavoriteAdhkarIndex();
+      if (currentIndex >= favorites.length) {
+        currentIndex = 0; // Wrap around
+      }
 
-      // We need to fetch the category name for this item if possible, or use generic
-      // Since AdhkarItem doesn't hold category name directly (only ID), we might need a lookup
-      // But for overlay, generic name is acceptable if we can't easily get it.
-      // However, let's try to get it if we can in future optimizations.
-      // For now, use "Favorite Adhkar" or Arabic equivalent.
+      final selectedItem = favorites[currentIndex];
+      
+      // Advance index for next time
+      final nextIndex = (currentIndex + 1) % favorites.length;
+      await StorageService.saveFavoriteAdhkarIndex(nextIndex);
+
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Selected favorite adhkar at index $currentIndex: ${selectedItem.id}',
+        );
+      }
 
       return ContentItem(
-        id: randomItem.id,
+        id: selectedItem.id,
         type: 'adhkar',
         category: 'المفضلات',
-        // categoryName: 'Mufaddalat', // Not supported in ContentItem constructor
-        arabic: randomItem.arabic,
-        transliteration: randomItem.transliteration,
-        reference: randomItem.reference ?? 'Hisnul Muslim',
-        length: randomItem.arabic.length > 100 ? 'medium' : 'short',
+        arabic: selectedItem.arabic,
+        transliteration: selectedItem.transliteration,
+        reference: selectedItem.reference ?? 'Hisnul Muslim',
+        length: selectedItem.arabic.length > 100 ? 'medium' : 'short',
         tone: 'peaceful',
       );
     } catch (e) {
@@ -275,6 +464,7 @@ class ContentScheduler {
 
   /// Get Smart Adhkar (Morning/Evening) if applicable.
   /// Returns null if not in a special time window or no adhkar found.
+  /// Uses sequential selection to rotate through smart adhkar
   Future<ContentItem?> _getSmartAdhkarContent() async {
     try {
       final adhkarService = AdhkarService();
@@ -294,23 +484,34 @@ class ContentScheduler {
       );
       if (adhkarList.isEmpty) return null;
 
-      // Select an item that hasn't been shown recently if possible
-      // For now, we can pick randomly or sequentially from this specific list
-      // Let's use a simple randomization for variety in morning/evening
-      // TODO: Implement cleaner sequential matching for adhkar if needed
-      final randomItem = (adhkarList..shuffle()).first;
+      // Get current index for this category and select sequentially
+      int currentIndex = StorageService.getSmartAdhkarIndex(smartCategory.id);
+      if (currentIndex >= adhkarList.length) {
+        currentIndex = 0; // Wrap around
+      }
+
+      final selectedItem = adhkarList[currentIndex];
+      
+      // Advance index for next time
+      final nextIndex = (currentIndex + 1) % adhkarList.length;
+      await StorageService.saveSmartAdhkarIndex(smartCategory.id, nextIndex);
+
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Selected smart adhkar (cat ${smartCategory.id}) at index $currentIndex: ${selectedItem.id}',
+        );
+      }
 
       return ContentItem(
-        id: randomItem.id, // e.g. 'adhkar_123'
+        id: selectedItem.id, // e.g. 'adhkar_123'
         type: 'adhkar',
         category:
             smartCategory.nameEn ??
             smartCategory.nameAr, // Use English name if available, else Arabic
-        arabic: randomItem.arabic,
-        transliteration: randomItem.transliteration,
-        // translation: randomItem.translation, // Not supported in ContentItem yet
-        reference: randomItem.reference ?? 'Hisnul Muslim',
-        length: randomItem.arabic.length > 100 ? 'medium' : 'short',
+        arabic: selectedItem.arabic,
+        transliteration: selectedItem.transliteration,
+        reference: selectedItem.reference ?? 'Hisnul Muslim',
+        length: selectedItem.arabic.length > 100 ? 'medium' : 'short',
         tone: 'peaceful',
         categoryId: smartCategory.id, // Pass the ID for visibility logic
       );
@@ -326,9 +527,8 @@ class ContentScheduler {
   }
 
   /// Get content from the user's last-read Quran position.
-  /// This syncs the overlay with the home screen's "Continue Reading" card.
-  /// Returns null if no last-read position is set.
-  Future<ContentItem?> _getLastReadQuranContent() async {
+  /// [skipAdvance] - If true, do not advance position (used when refilling after notification).
+  Future<ContentItem?> _getLastReadQuranContent({bool skipAdvance = false}) async {
     try {
       final lastRead = StorageService.loadLastReadPosition();
       if (lastRead == null) {
@@ -374,8 +574,10 @@ class ContentScheduler {
         endAyahNum: verse.ayaNumber, // Single verse for now, so start == end
       );
 
-      // Advance to the next ayah for the next overlay display
-      await _advanceLastReadPosition(surah, ayah);
+      // Advance to the next ayah for the next overlay display (unless refillOnly)
+      if (!skipAdvance) {
+        await _advanceLastReadPosition(surah, ayah);
+      }
 
       return contentItem;
     } catch (e) {

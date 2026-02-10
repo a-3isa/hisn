@@ -31,6 +31,8 @@ class OverlayService : Service() {
         
         // Broadcast action to notify HesnMonitorService that overlay was dismissed
         const val ACTION_OVERLAY_DISMISSED = "com.ahmed.hisn.OVERLAY_DISMISSED"
+        // Broadcast when overlay content is displayed so Flutter can schedule NEXT content (for prefetch)
+        const val ACTION_OVERLAY_SHOWN = "com.ahmed.hisn.OVERLAY_SHOWN"
                 
         fun show(context: Context, packageName: String) {
             val intent = Intent(context, OverlayService::class.java).apply {
@@ -192,7 +194,7 @@ class OverlayService : Service() {
      */
     private fun notifyFlutterStatsUpdated() {
         try {
-            val intent = Intent("com.hesn.app.STATS_UPDATED")
+            val intent = Intent("com.ahmed.app.STATS_UPDATED")
             applicationContext.sendBroadcast(intent)
             Log.d(TAG, "Sent stats update broadcast")
         } catch (e: Exception) {
@@ -437,6 +439,7 @@ class OverlayService : Service() {
         if (prefetchedContent != null) {
             Log.d(TAG, "Using PREFETCHED content! Instant show.")
             renderOverlayContent(container, prefetchedContent)
+            sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
             container.post { container.requestFocus() }
             return
         }
@@ -455,6 +458,7 @@ class OverlayService : Service() {
                     
                     // Render the actual content using our helper
                     renderOverlayContent(container, contentData)
+                    sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
                     
                     container.post {
                         container.requestFocus()

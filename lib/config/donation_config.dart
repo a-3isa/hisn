@@ -10,6 +10,9 @@ class DonationConfig {
   static const bool paymobEnabled = true;
   static const bool fawryEnabled = true;
 
+  /// When true, Paymob is shown in the UI with "Soon" and checkout is disabled.
+  static const bool paymobComingSoon = true;
+
   /// When true, Fawry is shown in the UI with "Soon" and checkout is disabled.
   static const bool fawryComingSoon = true;
 

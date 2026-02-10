@@ -1,11 +1,17 @@
 package com.ahmed.hisn
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationCompat
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,15 +23,32 @@ class MainActivity: FlutterActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         PeriodicReminderReceiver.schedule(this)
+        // Register overlay dismiss receiver so we receive when app is in background (user in WhatsApp, overlay dismissed)
+        val overlayFilter = IntentFilter(OverlayService.ACTION_OVERLAY_DISMISSED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(overlayDismissReceiver, overlayFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(overlayDismissReceiver, overlayFilter)
+        }
+        // When overlay is shown, ask Flutter to schedule next content so next prefetch gets new content (Quran/Adhkar)
+        val overlayShownFilter = IntentFilter(OverlayService.ACTION_OVERLAY_SHOWN)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(overlayShownReceiver, overlayShownFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(overlayShownReceiver, overlayShownFilter)
+        }
     }
 
-    private val CHANNEL = "com.hesn.app/monitor"
-    private val PRAYER_CHANNEL = "com.hesn.app/prayer"
-    private val STATS_CHANNEL = "com.hesn.app/stats"
+    private val CHANNEL = "com.ahmed.app/monitor"
+    private val PRAYER_CHANNEL = "com.ahmed.app/prayer"
+    private val STATS_CHANNEL = "com.ahmed.app/stats"
+    private val CONTENT_NOTIFICATION_CHANNEL = "com.ahmed.app/content_notification"
 
     private var methodChannel: MethodChannel? = null
     private var prayerMethodChannel: MethodChannel? = null
     private var statsMethodChannel: MethodChannel? = null
+    private var contentNotificationMethodChannel: MethodChannel? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var pendingInterruptAction = false
     private var pendingNavigationArgs: Map<String, Any?>? = null
@@ -35,10 +58,46 @@ class MainActivity: FlutterActivity() {
     // BroadcastReceiver for statistics updates from OverlayService
     private val statsUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == "com.hesn.app.STATS_UPDATED") {
+            if (intent?.action == "com.ahmed.app.STATS_UPDATED") {
                 android.util.Log.d("MainActivity", "Stats update broadcast received")
                 // Notify Flutter to refresh stats UI
                 statsMethodChannel?.invokeMethod("onStatsUpdated", null)
+            }
+        }
+    }
+
+    // When native overlay is dismissed, ask Flutter to schedule next content (50/50 Quran/Adhkar)
+    private val overlayDismissReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == OverlayService.ACTION_OVERLAY_DISMISSED) {
+                android.util.Log.d("MainActivity", "Overlay dismissed - requesting Flutter to schedule next content")
+                mainHandler.post {
+                    methodChannel?.invokeMethod("scheduleNextOverlayContent", null, object : MethodChannel.Result {
+                        override fun success(result: Any?) {
+                            android.util.Log.d("MainActivity", "scheduleNextOverlayContent completed")
+                        }
+                        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+                        override fun notImplemented() {}
+                    })
+                }
+            }
+        }
+    }
+
+    // When overlay is SHOWN, ask Flutter to schedule NEXT content so next prefetch gets Quran/Adhkar variety
+    private val overlayShownReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == OverlayService.ACTION_OVERLAY_SHOWN) {
+                android.util.Log.d("MainActivity", "Overlay shown - requesting Flutter to schedule next content for prefetch")
+                mainHandler.post {
+                    methodChannel?.invokeMethod("scheduleNextOverlayContent", null, object : MethodChannel.Result {
+                        override fun success(result: Any?) {
+                            android.util.Log.d("MainActivity", "scheduleNextOverlayContent (after show) completed")
+                        }
+                        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+                        override fun notImplemented() {}
+                    })
+                }
             }
         }
     }
@@ -97,7 +156,7 @@ class MainActivity: FlutterActivity() {
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(9999)
         } else if (intent.action == HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED) {
-            // User tapped content notification: dismiss, advance progress, allow next after interval
+            // User tapped content notification: dismiss, navigate to content, allow next after interval
             android.util.Log.d("MainActivity", "Content notification tapped")
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(HesnMonitorService.CONTENT_NOTIFICATION_ID)
@@ -107,8 +166,10 @@ class MainActivity: FlutterActivity() {
                 .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
                 .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
                 .apply()
-            ContentManager.getContentWithMetadata(this)
-            android.util.Log.d("MainActivity", "Content notification dismissed (tap); progress advanced")
+            // DON'T call getContentWithMetadata - content was already advanced when notification was scheduled
+            // Just notify Flutter so it can navigate and update state
+            contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", null)
+            android.util.Log.d("MainActivity", "Content notification dismissed (tap); Flutter will navigate")
         }
     }
 
@@ -183,6 +244,16 @@ class MainActivity: FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "setQuranContentIndex" -> {
+                    // Sync last-read ayah index from Flutter so overlay and home "last read" match
+                    val index = (call.arguments as? Number)?.toInt() ?: 0
+                    getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, index.toLong())
+                        .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index.toLong())
+                        .apply()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -237,12 +308,92 @@ class MainActivity: FlutterActivity() {
         
         // Setup stats method channel
         statsMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATS_CHANNEL)
+
+        // Content notification channel (Flutter schedules verse/dhikr notification with delay)
+        contentNotificationMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTENT_NOTIFICATION_CHANNEL)
+        contentNotificationMethodChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "scheduleContentNotification") {
+                @Suppress("UNCHECKED_CAST")
+                val args = call.arguments as? Map<String, Any?>
+                    ?: run {
+                        result.error("INVALID_ARGS", "title, body, delaySeconds required", null)
+                        return@setMethodCallHandler
+                    }
+                val title = args["title"] as? String ?: run {
+                    result.error("INVALID_ARGS", "title required", null)
+                    return@setMethodCallHandler
+                }
+                val body = args["body"] as? String ?: run {
+                    result.error("INVALID_ARGS", "body required", null)
+                    return@setMethodCallHandler
+                }
+                val delaySeconds = (args["delaySeconds"] as? Number)?.toInt() ?: 3
+                ensureContentNotificationChannel()
+                mainHandler.postDelayed({
+                    showContentNotificationFromFlutter(title, body)
+                }, (delaySeconds * 1000L).coerceAtLeast(1000L))
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         
         // Initialize location client
         fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)
         
         // Handle initial intent (Cold Start) - pass isNewIntent=false
         handleIntent(intent, false)
+    }
+
+    private fun ensureContentNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
+                "Content reminder",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                enableLights(true)
+                enableVibration(true)
+            }
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+        }
+    }
+
+    private fun showContentNotificationFromFlutter(title: String, body: String) {
+        val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java)
+        val deletePending = PendingIntent.getBroadcast(
+            this,
+            HesnMonitorService.CONTENT_NOTIFICATION_ID,
+            deleteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPending = PendingIntent.getActivity(
+            this,
+            HesnMonitorService.CONTENT_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_shield)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(contentPending)
+            .setDeleteIntent(deletePending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)
+        getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, true)
+            .apply()
     }
     
     override fun onResume() {
@@ -286,7 +437,7 @@ class MainActivity: FlutterActivity() {
         scheduleServiceHealthCheck()
         
         // Register stats update receiver
-        val filter = IntentFilter("com.hesn.app.STATS_UPDATED")
+        val filter = IntentFilter("com.ahmed.app.STATS_UPDATED")
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(statsUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -302,6 +453,20 @@ class MainActivity: FlutterActivity() {
         } catch (e: Exception) {
             // Already unregistered or never registered
         }
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(overlayDismissReceiver)
+        } catch (e: Exception) {
+            // Already unregistered or never registered
+        }
+        try {
+            unregisterReceiver(overlayShownReceiver)
+        } catch (e: Exception) {
+            // Already unregistered or never registered
+        }
+        super.onDestroy()
     }
     
     

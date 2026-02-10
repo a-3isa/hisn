@@ -2,10 +2,11 @@
 // Storage service for persisting app data using Hive (Flutter) and SharedPreferences (native bridge)
 
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:io';
 import 'app_monitor_service.dart';
 
 import '../data/surah_static_data.dart';
@@ -85,6 +86,9 @@ class StorageService {
   static const String _keyScheduledContent = 'scheduled_content';
   static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
   static const String _keyAppLaunchCount = 'app_launch_count';
+  static const String _keySmartAdhkarIndex = 'smart_adhkar_index'; // Category ID -> index map
+  static const String _keyFavoriteAdhkarIndex = 'favorite_adhkar_index';
+  static const String _keyGeneralAdhkarIndex = 'general_adhkar_index';
 
   static const String _keyAdhkarCounters = 'adhkar_counters';
   static const String _keyAdhkarLastReset = 'adhkar_last_reset';
@@ -99,6 +103,8 @@ class StorageService {
       'last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
       'content_notification_showing';
+  static const String _keyContentNotificationNavigationArgs =
+      'content_notification_navigation_args';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -166,7 +172,7 @@ class StorageService {
           'interruption_interval_minutes',
         );
         if (kDebugMode) {
-          ErrorHandler.logError(
+          ErrorHandler.logInfo(
             '[StorageService] ✓ Synced interval ${settings.interruptionIntervalMinutes} '
             'to native (verified: $writtenValue)',
           );
@@ -247,7 +253,7 @@ class StorageService {
           'interruption_interval_minutes',
         );
         if (kDebugMode) {
-          ErrorHandler.logError(
+          ErrorHandler.logInfo(
             '[StorageService] ✓ Synced interval to native: ${settings.interruptionIntervalMinutes} '
             '(verified: $writtenValue)',
           );
@@ -618,6 +624,76 @@ class StorageService {
     return (_settingsBox!.get(_keyContentIndex) as int?) ?? 0;
   }
 
+  // ================== Adhkar Sequential Indices ==================
+
+  /// Get Adhkar index for a specific category (for Smart Adhkar)
+  static int getSmartAdhkarIndex(int categoryId) {
+    _ensureInitialized();
+    try {
+      final indices = _settingsBox!.get(_keySmartAdhkarIndex) as Map?;
+      if (indices == null) return 0;
+      return (indices[categoryId.toString()] as int?) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Save Adhkar index for a specific category
+  static Future<void> saveSmartAdhkarIndex(int categoryId, int index) async {
+    _ensureInitialized();
+    try {
+      final indices = Map<String, dynamic>.from(
+        (_settingsBox!.get(_keySmartAdhkarIndex) as Map?) ?? {},
+      );
+      indices[categoryId.toString()] = index;
+      await _settingsBox!.put(_keySmartAdhkarIndex, indices);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving smart adhkar index: $e');
+      }
+    }
+  }
+
+  /// Get Favorite Adhkar index
+  static int getFavoriteAdhkarIndex() {
+    _ensureInitialized();
+    return (_settingsBox!.get(_keyFavoriteAdhkarIndex) as int?) ?? 0;
+  }
+
+  /// Save Favorite Adhkar index
+  static Future<void> saveFavoriteAdhkarIndex(int index) async {
+    _ensureInitialized();
+    try {
+      await _settingsBox!.put(_keyFavoriteAdhkarIndex, index);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving favorite adhkar index: $e');
+      }
+    }
+  }
+
+  /// Get General Adhkar index
+  static int getGeneralAdhkarIndex() {
+    _ensureInitialized();
+    return (_settingsBox!.get(_keyGeneralAdhkarIndex) as int?) ?? 0;
+  }
+
+  /// Save General Adhkar index
+  static Future<void> saveGeneralAdhkarIndex(int index) async {
+    _ensureInitialized();
+    try {
+      await _settingsBox!.put(_keyGeneralAdhkarIndex, index);
+      // Also sync to native for overlay
+      if (_nativePrefs != null) {
+        await _nativePrefs!.setInt('hisn_content_index', index);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving general adhkar index: $e');
+      }
+    }
+  }
+
   // ================== Pre-Cached Content (Stay & Still) ==================
 
   /// Save pre-selected content for the next overlay display.
@@ -628,8 +704,9 @@ class StorageService {
       final jsonString = json.encode(content.toJson());
       await _settingsBox!.put(_keyScheduledContent, jsonString);
       // Sync to native (Android) so overlay can use Flutter-scheduled content
+      // Android reads from "flutter.scheduled_content" (see Constants.PrefKeys.SCHEDULED_CONTENT)
       if (_nativePrefs != null) {
-        await _nativePrefs!.setString('scheduled_content', jsonString);
+        await _nativePrefs!.setString('flutter.scheduled_content', jsonString);
       }
       if (kDebugMode) {
         print('[StorageService] ✅ Scheduled content saved: ${content.id}');
@@ -679,10 +756,14 @@ class StorageService {
     }
   }
 
-  /// Last time the user dismissed the content notification (tap or swipe). Used for iOS and for cross-platform state.
+  /// Last time the user dismissed the content notification (tap or swipe). Synced with native for eligibility.
   static int getLastContentNotificationDismissTime() {
     _ensureInitialized();
     try {
+      if (_nativePrefs != null) {
+        final native = _nativePrefs!.getInt('flutter.last_content_notification_dismiss_time');
+        if (native != null && native > 0) return native;
+      }
       final v = _settingsBox!.get(_keyLastContentNotificationDismissTime);
       if (v == null) return 0;
       if (v is int) return v;
@@ -696,14 +777,21 @@ class StorageService {
   static Future<void> setLastContentNotificationDismissTime(int millis) async {
     _ensureInitialized();
     await _settingsBox!.put(_keyLastContentNotificationDismissTime, millis);
+    if (_nativePrefs != null) {
+      await _nativePrefs!.setInt('flutter.last_content_notification_dismiss_time', millis);
+    }
   }
 
-  /// Whether a content notification is currently showing (don't send another until dismissed). Used for iOS.
+  /// Whether a content notification is currently showing (don't send another until dismissed).
+  /// Used by Flutter and native (Android) for eligibility.
   static bool getContentNotificationShowing() {
     _ensureInitialized();
     try {
-      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ??
-          false;
+      if (_nativePrefs != null) {
+        final native = _nativePrefs!.getBool('flutter.content_notification_showing');
+        if (native != null) return native;
+      }
+      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ?? false;
     } catch (_) {
       return false;
     }
@@ -712,6 +800,38 @@ class StorageService {
   static Future<void> setContentNotificationShowing(bool showing) async {
     _ensureInitialized();
     await _settingsBox!.put(_keyContentNotificationShowing, showing);
+    if (_nativePrefs != null) {
+      await _nativePrefs!.setBool('flutter.content_notification_showing', showing);
+    }
+  }
+
+  /// Store navigation args for content notification (so we can navigate when tapped)
+  static Future<void> setContentNotificationNavigationArgs(
+      Map<String, dynamic> args) async {
+    _ensureInitialized();
+    await _settingsBox!.put(
+      _keyContentNotificationNavigationArgs,
+      json.encode(args),
+    );
+  }
+
+  /// Get navigation args for content notification (returns null if none stored)
+  static Map<String, dynamic>? getContentNotificationNavigationArgs() {
+    _ensureInitialized();
+    try {
+      final jsonString =
+          _settingsBox!.get(_keyContentNotificationNavigationArgs) as String?;
+      if (jsonString == null || jsonString.isEmpty) return null;
+      return json.decode(jsonString) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Clear navigation args after notification is handled
+  static Future<void> clearContentNotificationNavigationArgs() async {
+    _ensureInitialized();
+    await _settingsBox!.delete(_keyContentNotificationNavigationArgs);
   }
 
   /// Check if there is scheduled content available (sync check).
@@ -724,11 +844,15 @@ class StorageService {
   }
 
   /// Clear scheduled content after it's been displayed.
+  /// Also clears native prefs so overlay/notification use the same source of truth.
   static Future<void> clearScheduledContent() async {
     _ensureInitialized();
     await _settingsBox!.delete(_keyScheduledContent);
+    if (_nativePrefs != null) {
+      await _nativePrefs!.remove('flutter.scheduled_content');
+    }
     if (kDebugMode) {
-      print('[StorageService] Scheduled content cleared');
+      print('[StorageService] Scheduled content cleared (Hive + native)');
     }
   }
 
@@ -1201,6 +1325,12 @@ class StorageService {
   }
 
   // ================== Quran Last Read Position (Unified System) ==================
+  //
+  // Two keys keep overlay, notification, and home "last read" in sync:
+  // - flutter.quran_content_index: next verse to show (overlay/notification); advances after each display.
+  // - flutter.quran_last_displayed_index: last verse actually shown (home reads this so it matches overlay/notification).
+  // When user sets "last read", both are set. Overlay/notification set last_displayed when they show content.
+  // Flutter reloads native prefs (loadLastReadPositionFresh) before reading so it sees native updates.
 
   /// Calculate Surah and Ayah from global linear index (0-based)
   /// Uses surahStaticData to reverse engineer the position
@@ -1243,10 +1373,9 @@ class StorageService {
       await _settingsBox!.put(_keyLastReadAyah, ayah);
       await _settingsBox!.put(_keyLastReadPage, page);
 
-      // 2. Calculate global verse index for Native Overlay
-      // Overlay uses a single 0-based index for the entire Quran.
-      // logic: we want the Overlay to show the NEXT ayah (Ayah X+1).
-      // So we calculate index of CURRENT ayah X, then add 1.
+      // 2. Calculate global verse index for Native Overlay (0-based)
+      // Native reads this index and shows the verse AT that index.
+      // Store the index of the CURRENT ayah so Flutter and native stay in sync (no +1).
 
       int globalIndex = 0;
 
@@ -1265,16 +1394,33 @@ class StorageService {
       // Add current ayah (1-based), converting to 0-based index of this ayah
       globalIndex += (ayah - 1);
 
-      // Now increment by 1 to set the POINTER to the NEXT ayah
-      final nextIndex = globalIndex + 1;
+      // 3. Save to SharedPreferences for Native (content index + last displayed so home/overlay/notification unified)
+      await _nativePrefs!.setInt('flutter.quran_content_index', globalIndex);
+      await _nativePrefs!.setInt('flutter.quran_last_displayed_index', globalIndex);
+      await _nativePrefs!.setInt(_keyQuranContentIndex, globalIndex);
 
-      // 3. Save to SharedPreferences for Native Overlay
-      // The key expected by OverlayService.kt is "flutter.quran_content_index"
-      await _nativePrefs!.setInt(_keyQuranContentIndex, nextIndex);
+      // 4. Sync to native via MethodChannel so overlay/system always sees the same index
+      if (Platform.isAndroid) {
+        try {
+          const channel = MethodChannel('com.ahmed.app/monitor');
+          await channel.invokeMethod<void>('setQuranContentIndex', globalIndex);
+          if (kDebugMode) {
+            print(
+              '[StorageService] Synced last read to native: index=$globalIndex',
+            );
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            print(
+              '[StorageService] Native sync failed (overlay may use stale index): $e',
+            );
+          }
+        }
+      }
 
       if (kDebugMode) {
         print(
-          '[StorageService] Saved last read: Surah $surah, Ayah $ayah. Next Overlay Index: $nextIndex',
+          '[StorageService] Saved last read: Surah $surah, Ayah $ayah. Overlay index: $globalIndex',
         );
       }
     } catch (e) {
@@ -1284,27 +1430,36 @@ class StorageService {
     }
   }
 
-  /// Load the last read position
-  /// Returns null if not set
-  /// Load the last read position
-  /// Returns null if not set
-  /// PRIORITIZES Native Shared Prefs (Source of Truth) to sync with Overlay
+  /// Reload native SharedPreferences so Flutter sees values written by overlay/notification.
+  /// Call before loading last read when you need the same position as overlay/notification.
+  static Future<void> reloadNativePrefsForLastRead() async {
+    if (_nativePrefs == null) return;
+    try {
+      await _nativePrefs!.reload();
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] reloadNativePrefsForLastRead failed: $e');
+      }
+    }
+  }
+
+  /// Load the last read position (cached - may be stale if native overlay/notification updated).
   static Map<String, int>? loadLastReadPosition() {
     _ensureInitialized();
     try {
-      // 1. Try to read from Native Prefs (Master Source)
-      if (_nativePrefs?.containsKey(_keyQuranContentIndex) == true) {
-        try {
-          // Get the pointer index (0-based)
-          final index = _nativePrefs!.getInt(_keyQuranContentIndex) ?? 0;
-
-          if (index >= 0) {
-            // Convert to Surah/Ayah directly
-            return getSurahAyahFromLinearIndex(index);
-          }
-        } catch (e) {
-          // Fallback to Hive
-        }
+      // 1. Prefer "last displayed" (what overlay/notification just showed) so home matches them
+      final lastDisplayedKey = 'flutter.quran_last_displayed_index';
+      final nativeContentKey = 'flutter.quran_content_index';
+      int? index = _nativePrefs?.getInt(lastDisplayedKey);
+      if (index == null) {
+        index = _nativePrefs?.getInt(nativeContentKey) ?? _nativePrefs?.getInt(_keyQuranContentIndex);
+      }
+      if (index != null && index >= 0) {
+        final position = getSurahAyahFromLinearIndex(index);
+        _settingsBox?.put(_keyLastReadSurah, position['surah']);
+        _settingsBox?.put(_keyLastReadAyah, position['ayah']);
+        _settingsBox?.put(_keyLastReadPage, position['page'] ?? 1);
+        return position;
       }
 
       // 2. Fallback to Hive (Legacy or if native key missing)
@@ -1323,6 +1478,12 @@ class StorageService {
       }
       return null;
     }
+  }
+
+  /// Load last read position after reloading native prefs (unified with overlay/notification).
+  static Future<Map<String, int>?> loadLastReadPositionFresh() async {
+    await reloadNativePrefsForLastRead();
+    return loadLastReadPosition();
   }
 
   // ================== Clear Data ==================

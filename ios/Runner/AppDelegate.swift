@@ -24,13 +24,13 @@ import UIKit
     // Register iOS Shield MethodChannel (used for Screen Time when FC enabled; no-op when HESN_NO_FAMILY_CONTROLS)
     let controller = window?.rootViewController as! FlutterViewController
     let iosShieldChannel = FlutterMethodChannel(
-      name: "com.hesn.app/ios_shield",
+      name: "com.ahmed.app/ios_shield",
       binaryMessenger: controller.binaryMessenger
     )
 
     // Content notification channel (verse/dhikr when user hasn't opened blocked app for a while)
     let contentNotificationChannel = FlutterMethodChannel(
-      name: "com.hesn.app/content_notification",
+      name: "com.ahmed.app/content_notification",
       binaryMessenger: controller.binaryMessenger
     )
 

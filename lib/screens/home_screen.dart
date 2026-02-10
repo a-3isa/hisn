@@ -45,7 +45,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const MethodChannel _statsChannel = MethodChannel(
-    'com.hesn.app/stats',
+    'com.ahmed.app/stats',
   );
 
   // ignore: unused_field
@@ -259,16 +259,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       automaticallyImplyLeading: false,
       title: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppConstants.primaryGreen.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.shield_rounded,
-              color: AppConstants.primaryGreen,
-              size: 24,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Tooltip(
+              message: LocaleHelper.isArabic ? 'تبرع' : 'Donate',
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const DonationScreen(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.shield_rounded,
+                        color: AppConstants.primaryGreen,
+                        size: 20,
+                      ),
+                      // const SizedBox(height: 1),
+                      Text(
+                        LocaleHelper.isArabic ? 'تبرع' : 'Donate',
+                        style: TextStyle(
+                          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppConstants.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -316,18 +352,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontWeight: FontWeight.bold,
             ),
           ),
-        ),
-        // Donate button
-        IconButton(
-          icon: const Icon(Icons.favorite),
-          color: AppConstants.primaryGreen,
-          tooltip: LocaleHelper.isArabic ? 'تبرع' : 'Donate',
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const DonationScreen()),
-            );
-          },
         ),
         IconButton(
           icon: const Icon(Icons.settings_outlined),
@@ -416,7 +440,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadLastReadVerse() async {
-    final lastRead = StorageService.loadLastReadPosition();
+    // Use fresh data so we show same position as overlay/notification (reload native prefs first)
+    final lastRead = await StorageService.loadLastReadPositionFresh();
     if (lastRead != null) {
       try {
         final verse = await DatabaseService().getAyah(
@@ -800,10 +825,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               if (cached != null) {
                 return ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.memory(
-                    cached.icon,
-                    fit: BoxFit.cover,
-                  ),
+                  child: Image.memory(cached.icon, fit: BoxFit.cover),
                 );
               }
               return const Icon(
@@ -926,8 +948,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     }
 
-    // 2. Fallback to Storage (Legacy/Approximate)
-    final lastRead = StorageService.loadLastReadPosition();
+    // 2. Fallback to Storage (unified with overlay/notification)
+    final lastRead = await StorageService.loadLastReadPositionFresh();
 
     if (lastRead != null) {
       try {
