@@ -787,6 +787,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore Hidden Sections'**
   String get restoreHiddenSections;
+
+  /// No description provided for @helpTopic1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How do overlays work?'**
+  String get helpTopic1Title;
+
+  /// No description provided for @helpTopic1Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlays appear when you open a blocked app. They show a verse or dhikr that you can read. Swipe down to dismiss and continue using the app, or tap \"Keep Reading\" to open Hesn at that content.'**
+  String get helpTopic1Content;
+
+  /// No description provided for @helpTopic2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How to block apps?'**
+  String get helpTopic2Title;
+
+  /// No description provided for @helpTopic2Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Settings > Blocked Apps and select the apps you want to block. When you open these apps, an overlay will appear with content.'**
+  String get helpTopic2Content;
+
+  /// No description provided for @helpTopic3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Why isn\'t the overlay appearing?'**
+  String get helpTopic3Title;
+
+  /// No description provided for @helpTopic3Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure you have:\n1. Granted Usage Access permission\n2. Granted Overlay permission\n3. Selected at least one blocked app\n4. The monitoring service is running\n\nCheck Settings > Permissions to verify all permissions are granted.'**
+  String get helpTopic3Content;
+
+  /// No description provided for @helpTopic4Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How does content scheduling work?'**
+  String get helpTopic4Title;
+
+  /// No description provided for @helpTopic4Content.
+  ///
+  /// In en, this message translates to:
+  /// **'The app automatically schedules content for overlays. It alternates between Quran verses and adhkar (remembrances), following your reading progress. Content advances each time you see an overlay.'**
+  String get helpTopic4Content;
+
+  /// No description provided for @helpTopic5Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How to use prayer times?'**
+  String get helpTopic5Title;
+
+  /// No description provided for @helpTopic5Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Prayer times are calculated based on your location. Make sure Location permission is granted. You can mark prayers as completed in the overlay or in the app. Prayer notifications will remind you at prayer times.'**
+  String get helpTopic5Content;
+
+  /// No description provided for @helpTopic6Title.
+  ///
+  /// In en, this message translates to:
+  /// **'What are content notifications?'**
+  String get helpTopic6Title;
+
+  /// No description provided for @helpTopic6Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Content notifications show verses or adhkar when you haven\'t opened a blocked app for a certain time. This helps you stay connected even when not using blocked apps. You can configure the interval in Settings.'**
+  String get helpTopic6Content;
+
+  /// No description provided for @helpTopic7Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How to reset counters?'**
+  String get helpTopic7Title;
+
+  /// No description provided for @helpTopic7Content.
+  ///
+  /// In en, this message translates to:
+  /// **'Adhkar counters can be reset from the Adhkar screen. Tap the reset button to start counting from zero again.'**
+  String get helpTopic7Content;
+
+  /// No description provided for @helpTopic8Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How to bookmark verses?'**
+  String get helpTopic8Title;
+
+  /// No description provided for @helpTopic8Content.
+  ///
+  /// In en, this message translates to:
+  /// **'While reading Quran, tap the bookmark icon to save a verse. Access your bookmarks from the Bookmarks screen in the main menu.'**
+  String get helpTopic8Content;
 }
 
 class _AppLocalizationsDelegate

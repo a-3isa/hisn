@@ -147,12 +147,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             l10n.adhanSectionTitle,
             _buildAdhanSection(l10n),
           ),
-          _buildFoldableSection(
-            'privacy',
-            '🛡️',
-            l10n.privacyAndData,
-            _buildPrivacySection(l10n),
-          ),
+          // _buildFoldableSection(
+          //   'privacy',
+          //   '🛡️',
+          //   l10n.privacyAndData,
+          //   _buildPrivacySection(l10n),
+          // ),
           FutureBuilder<Map<String, bool>>(
             future: _checkAllPermissions(),
             builder: (context, snapshot) {
@@ -953,21 +953,12 @@ class _SettingsScreenState extends State<SettingsScreen>
           Icons.chevron_right,
           () => _showInfoDialog(l10n.privacyPolicy, l10n.comingSoon),
         ),
-        ListTile(
-          leading: const Icon(
-            Icons.help_outline,
-            color: AppConstants.primaryGreen,
-          ),
-          title: Text(l10n.helpAndFaq),
-          subtitle: Text(l10n.helpAndFaqSubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const HelpScreen()),
-            );
-          },
-        ),
+        _buildListTile('❓ ${l10n.helpAndFaq}', Icons.chevron_right, () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const HelpScreen()),
+          );
+        }),
         _buildListTile(
           'ℹ️ ${l10n.aboutHesn}',
           Icons.chevron_right,
@@ -1154,145 +1145,145 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildPrivacySection(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          leading: const Icon(
-            Icons.privacy_tip_outlined,
-            color: AppConstants.primaryGreen,
-          ),
-          title: Text(l10n.privacyPolicy),
-          subtitle: Text(l10n.privacyPolicySubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () {
-            _showInfoDialog(l10n.privacyPolicy, l10n.privacyPolicyContent);
-          },
-        ),
-        ListTile(
-          leading: const Icon(
-            Icons.download_outlined,
-            color: AppConstants.primaryGreen,
-          ),
-          title: Text(l10n.exportData),
-          subtitle: Text(l10n.exportDataSubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _exportUserData(),
-        ),
-        ListTile(
-          leading: const Icon(
-            Icons.delete_forever_outlined,
-            color: AppConstants.error,
-          ),
-          title: Text(l10n.clearAllDataButton),
-          subtitle: Text(l10n.clearDataSubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _showClearDataDialog(),
-        ),
-      ],
-    );
-  }
+  //   Widget _buildPrivacySection(AppLocalizations l10n) {
+  //     return Column(
+  //       crossAxisAlignment: CrossAxisAlignment.start,
+  //       children: [
+  //         ListTile(
+  //           leading: const Icon(
+  //             Icons.privacy_tip_outlined,
+  //             color: AppConstants.primaryGreen,
+  //           ),
+  //           title: Text(l10n.privacyPolicy),
+  //           subtitle: Text(l10n.privacyPolicySubtitle),
+  //           trailing: const Icon(Icons.chevron_right),
+  //           onTap: () {
+  //             _showInfoDialog(l10n.privacyPolicy, l10n.privacyPolicyContent);
+  //           },
+  //         ),
+  //         ListTile(
+  //           leading: const Icon(
+  //             Icons.download_outlined,
+  //             color: AppConstants.primaryGreen,
+  //           ),
+  //           title: Text(l10n.exportData),
+  //           subtitle: Text(l10n.exportDataSubtitle),
+  //           trailing: const Icon(Icons.chevron_right),
+  //           onTap: () => _exportUserData(),
+  //         ),
+  //         ListTile(
+  //           leading: const Icon(
+  //             Icons.delete_forever_outlined,
+  //             color: AppConstants.error,
+  //           ),
+  //           title: Text(l10n.clearAllDataButton),
+  //           subtitle: Text(l10n.clearDataSubtitle),
+  //           trailing: const Icon(Icons.chevron_right),
+  //           onTap: () => _showClearDataDialog(),
+  //         ),
+  //       ],
+  //     );
+  //   }
 
-  Future<void> _exportUserData() async {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
-    try {
-      final data = {
-        'settings': StorageService.loadSettings().toJson(),
-        'statistics': StorageService.loadStatistics().toJson(),
-        'bookmarks': StorageService.loadBookmarks()
-            .map((b) => b.toJson())
-            .toList(),
-        'blockedApps': StorageService.loadBlockedApps()
-            .map((a) => a.toJson())
-            .toList(),
-        'exportDate': DateTime.now().toIso8601String(),
-      };
+  //   Future<void> _exportUserData() async {
+  //     final l10n = AppLocalizations.of(context);
+  //     if (l10n == null) return;
+  //     try {
+  //       final data = {
+  //         'settings': StorageService.loadSettings().toJson(),
+  //         'statistics': StorageService.loadStatistics().toJson(),
+  //         'bookmarks': StorageService.loadBookmarks()
+  //             .map((b) => b.toJson())
+  //             .toList(),
+  //         'blockedApps': StorageService.loadBlockedApps()
+  //             .map((a) => a.toJson())
+  //             .toList(),
+  //         'exportDate': DateTime.now().toIso8601String(),
+  //       };
 
-      final jsonString = const JsonEncoder.withIndent('  ').convert(data);
+  //       final jsonString = const JsonEncoder.withIndent('  ').convert(data);
 
-      // Show data in dialog (in production, could save to file or share)
-      _showInfoDialog(
-        l10n.exportedDataTitle,
-        l10n.exportedDataContent(
-          jsonString.substring(
-            0,
-            jsonString.length > 500 ? 500 : jsonString.length,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.errorExportingData(e.toString()))),
-      );
-    }
-  }
+  //       // Show data in dialog (in production, could save to file or share)
+  //       _showInfoDialog(
+  //         l10n.exportedDataTitle,
+  //         l10n.exportedDataContent(
+  //           jsonString.substring(
+  //             0,
+  //             jsonString.length > 500 ? 500 : jsonString.length,
+  //           ),
+  //         ),
+  //       );
+  //     } catch (e) {
+  //       if (!mounted) return;
+  //       ScaffoldMessenger.of(context).showSnackBar(
+  //         SnackBar(content: Text(l10n.errorExportingData(e.toString()))),
+  //       );
+  //     }
+  //   }
 
-  void _showClearDataDialog() {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppConstants.backgroundDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          l10n.clearDataConfirmationTitle,
-          style: const TextStyle(color: AppConstants.textPrimary),
-        ),
-        content: Text(
-          l10n.clearDataConfirmationContent,
-          style: const TextStyle(color: AppConstants.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _clearAllData();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppConstants.error,
-            ),
-            child: Text(l10n.clearAllDataButton),
-          ),
-        ],
-      ),
-    );
-  }
+  //   void _showClearDataDialog() {
+  //     final l10n = AppLocalizations.of(context);
+  //     if (l10n == null) return;
+  //     showDialog(
+  //       context: context,
+  //       builder: (context) => AlertDialog(
+  //         backgroundColor: AppConstants.backgroundDark,
+  //         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+  //         title: Text(
+  //           l10n.clearDataConfirmationTitle,
+  //           style: const TextStyle(color: AppConstants.textPrimary),
+  //         ),
+  //         content: Text(
+  //           l10n.clearDataConfirmationContent,
+  //           style: const TextStyle(color: AppConstants.textSecondary),
+  //         ),
+  //         actions: [
+  //           TextButton(
+  //             onPressed: () => Navigator.pop(context),
+  //             child: Text(l10n.cancel),
+  //           ),
+  //           ElevatedButton(
+  //             onPressed: () {
+  //               Navigator.pop(context);
+  //               _clearAllData();
+  //             },
+  //             style: ElevatedButton.styleFrom(
+  //               backgroundColor: AppConstants.error,
+  //             ),
+  //             child: Text(l10n.clearAllDataButton),
+  //           ),
+  //         ],
+  //       ),
+  //     );
+  //   }
 
-  Future<void> _clearAllData() async {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
-    try {
-      await StorageService.clearAll();
-      // Also clear SharedPreferences
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
+  //   Future<void> _clearAllData() async {
+  //     final l10n = AppLocalizations.of(context);
+  //     if (l10n == null) return;
+  //     try {
+  //       await StorageService.clearAll();
+  //       // Also clear SharedPreferences
+  //       final prefs = await SharedPreferences.getInstance();
+  //       await prefs.clear();
 
-      if (!mounted) return;
+  //       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.allDataClearedSuccess),
-          backgroundColor: AppConstants.success,
-        ),
-      );
-      // Reload settings
-      _loadSettings();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.errorClearingData(e.toString())),
-          backgroundColor: AppConstants.error,
-        ),
-      );
-    }
-  }
+  //       ScaffoldMessenger.of(context).showSnackBar(
+  //         SnackBar(
+  //           content: Text(l10n.allDataClearedSuccess),
+  //           backgroundColor: AppConstants.success,
+  //         ),
+  //       );
+  //       // Reload settings
+  //       _loadSettings();
+  //     } catch (e) {
+  //       if (!mounted) return;
+  //       ScaffoldMessenger.of(context).showSnackBar(
+  //         SnackBar(
+  //           content: Text(l10n.errorClearingData(e.toString())),
+  //           backgroundColor: AppConstants.error,
+  //         ),
+  //       );
+  //     }
+  //   }
 }

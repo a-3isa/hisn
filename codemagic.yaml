@@ -83,7 +83,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        submit_to_testflight: true  # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
         # submit_to_app_store: false
 
   # ---------------------------------------------------------------------------
@@ -153,7 +153,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        submit_to_testflight: true  # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
 
   # ---------------------------------------------------------------------------
   # Android – optional

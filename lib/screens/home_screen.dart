@@ -1,6 +1,8 @@
 // lib/screens/home_screen.dart
 // Main dashboard screen showing stats, protected apps, and quick actions
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
@@ -76,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkSecondLaunchBattery() async {
+    if (!Platform.isAndroid) return;
     final launchCount = StorageService.getAppLaunchCount();
     if (launchCount == 2) {
       final status = await Permission.ignoreBatteryOptimizations.status;
@@ -210,8 +213,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _preloadAppIcons(blockedApps);
   }
 
-  // OPTIMIZATION: Batch load all icons, then single setState
+  // OPTIMIZATION: Batch load all icons, then single setState (Android only)
   Future<void> _preloadAppIcons(List<BlockedApp> apps) async {
+    if (!Platform.isAndroid || apps.isEmpty) return;
     final Map<String, ApplicationWithIcon> newIcons = {};
 
     await Future.wait(
@@ -1080,29 +1084,30 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
   Future<void> _checkPermissions() async {
     // Check Notification
     final notificationStatus = await Permission.notification.status;
-    final overlayStatus = await Permission.systemAlertWindow.status;
-
-    // Check Usage stats via AppMonitorService
-    // Check Usage stats via AppMonitorService
-    final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+    // Android-only: overlay, usage, battery; on iOS skip to avoid crashes
+    bool overlayGranted = true;
+    bool usageGranted = true;
+    bool batteryGranted = true;
+    bool showBatteryRow = false;
+    if (Platform.isAndroid) {
+      final overlayStatus = await Permission.systemAlertWindow.status;
+      overlayGranted = overlayStatus.isGranted;
+      usageGranted = await AppMonitorService().hasUsageStatsPermission();
+      final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
+      batteryGranted = batteryStatus.isGranted;
+      showBatteryRow = StorageService.getAppLaunchCount() >= 2;
+    }
 
     // Check Location
     final locationStatus = await Permission.location.status;
 
-    // Check Battery Optimization
-    final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
-
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
-      _overlayGranted = overlayStatus.isGranted;
-      _usageGranted = usageStatus;
-      // _accessibilityGranted = accessibilityStatus;
+      _overlayGranted = overlayGranted;
+      _usageGranted = usageGranted;
       _locationGranted = locationStatus.isGranted;
-      _batteryGranted = batteryStatus.isGranted;
-
-      // Only show battery row on 2nd launch onwards
-      _showBatteryRow = StorageService.getAppLaunchCount() >= 2;
-
+      _batteryGranted = batteryGranted;
+      _showBatteryRow = showBatteryRow;
       _isChecking = false;
     });
 
@@ -1241,23 +1246,25 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       }
     }
 
-    // Usage Access
-    addRow(
-      icon: Icons.data_usage_rounded,
-      label: LocaleHelper.isArabic ? 'إذن الوصول للاستخدام' : 'Usage Access',
-      isGranted: _usageGranted,
-      onTap: () => _openUsageAccessSettings(),
-    );
+    // Usage Access (Android only)
+    if (Platform.isAndroid) {
+      addRow(
+        icon: Icons.data_usage_rounded,
+        label: LocaleHelper.isArabic ? 'إذن الوصول للاستخدام' : 'Usage Access',
+        isGranted: _usageGranted,
+        onTap: () => _openUsageAccessSettings(),
+      );
 
-    // Display Over Apps
-    addRow(
-      icon: Icons.layers_rounded,
-      label: LocaleHelper.isArabic
-          ? 'العرض فوق التطبيقات'
-          : 'Display Over Apps',
-      isGranted: _overlayGranted,
-      onTap: () => _openOverlaySettings(),
-    );
+      // Display Over Apps
+      addRow(
+        icon: Icons.layers_rounded,
+        label: LocaleHelper.isArabic
+            ? 'العرض فوق التطبيقات'
+            : 'Display Over Apps',
+        isGranted: _overlayGranted,
+        onTap: () => _openOverlaySettings(),
+      );
+    }
 
     // Accessibility Service - REMOVED
     /*
@@ -1309,8 +1316,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       },
     );
 
-    // Battery Optimization (New)
-    if (_showBatteryRow) {
+    // Battery Optimization (Android only)
+    if (Platform.isAndroid && _showBatteryRow) {
       addRow(
         icon: Icons.battery_alert_rounded,
         label: LocaleHelper.isArabic

@@ -104,15 +104,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Future<void> _checkPermissions() async {
     final notificationStatus = await Permission.notification.status;
     final locationStatus = await Permission.location.status;
-    final overlayStatus = await AppMonitorService().canDrawOverlays();
-    final usageStatus = await AppMonitorService().hasUsageStatsPermission();
+    // Android-only: overlay and usage permissions; on iOS treat as granted
+    bool overlayGranted = true;
+    bool usageGranted = true;
+    if (Platform.isAndroid) {
+      overlayGranted = await AppMonitorService().canDrawOverlays();
+      usageGranted = await AppMonitorService().hasUsageStatsPermission();
+    }
 
     if (mounted) {
       setState(() {
         _notificationGranted = notificationStatus.isGranted;
         _locationGranted = locationStatus.isGranted;
-        _overlayGranted = overlayStatus;
-        _usageGranted = usageStatus;
+        _overlayGranted = overlayGranted;
+        _usageGranted = usageGranted;
       });
     }
   }
@@ -442,7 +447,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               ),
             ),
 
-            // Permission buttons (only on permission page)
+            // Permission buttons (only on permission page, Android only for overlay/usage)
             if (page.isPermissionPage) ...[
               const SizedBox(height: 24),
               Transform.translate(
@@ -452,15 +457,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     l10n: l10n,
                     overlayGranted: _overlayGranted,
                     usageGranted: _usageGranted,
-                    onOverlayTap: () async {
-                      await PermissionExplanationDialog.showOverlay(
-                        context,
-                        () async {
-                          await AppMonitorService().requestOverlayPermission();
-                          // Status will be updated via didChangeAppLifecycleState
-                        },
-                      );
-                    },
+                    onOverlayTap: Platform.isAndroid
+                        ? () async {
+                            await PermissionExplanationDialog.showOverlay(
+                              context,
+                              () async {
+                                await AppMonitorService()
+                                    .requestOverlayPermission();
+                                // Status will be updated via didChangeAppLifecycleState
+                              },
+                            );
+                          }
+                        : () {},
                     onUsageTap: () => _requestUsageStatsPermission(),
                   ),
                 ),
@@ -788,21 +796,24 @@ class PermissionButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _buildGlassPermissionButton(
-          icon: Icons.layers_rounded,
-          label: l10n.permissionOverlay,
-          subtitle: l10n.permissionOverlaySubtitle,
-          isGranted: overlayGranted,
-          onTap: onOverlayTap,
-        ),
-        const SizedBox(height: 10),
-        _buildGlassPermissionButton(
-          icon: Icons.bar_chart_rounded,
-          label: l10n.permissionUsage,
-          subtitle: l10n.permissionUsageSubtitle,
-          isGranted: usageGranted,
-          onTap: onUsageTap,
-        ),
+        // Android-only: overlay and usage permissions
+        if (Platform.isAndroid) ...[
+          _buildGlassPermissionButton(
+            icon: Icons.layers_rounded,
+            label: l10n.permissionOverlay,
+            subtitle: l10n.permissionOverlaySubtitle,
+            isGranted: overlayGranted,
+            onTap: onOverlayTap,
+          ),
+          const SizedBox(height: 10),
+          _buildGlassPermissionButton(
+            icon: Icons.bar_chart_rounded,
+            label: l10n.permissionUsage,
+            subtitle: l10n.permissionUsageSubtitle,
+            isGranted: usageGranted,
+            onTap: onUsageTap,
+          ),
+        ],
       ],
     );
   }

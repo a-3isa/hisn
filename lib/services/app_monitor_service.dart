@@ -89,8 +89,8 @@ class AppMonitorService extends ChangeNotifier {
     // showInterruptionOverlay calls from the AccessibilityService at any time
     _channel.setMethodCallHandler(_handleMethodCall);
 
-    // Set up iOS Method Channel handler
-    if (Platform.isIOS) {
+    // Set up iOS Method Channel handler only when Family Controls are used
+    if (Platform.isIOS && AppConstants.useFamilyControls) {
       _iosShieldChannel.setMethodCallHandler(_handleIOSMethodCall);
     }
 
@@ -98,10 +98,11 @@ class AppMonitorService extends ChangeNotifier {
       print('[AppMonitorService] Method call handler set up');
     }
 
+    // Sync blocked apps to native (Android uses this; iOS notification-only does not)
     await _syncToNative();
 
-    // [NEW] Proactive Sync: Ensure App Group has latest ayah data on launch
-    if (Platform.isIOS) {
+    // [NEW] Proactive Sync: Ensure App Group has latest ayah data on launch (iOS Family Controls only)
+    if (Platform.isIOS && AppConstants.useFamilyControls) {
       try {
         final content = ContentScheduler().getScheduledContent();
         if (content != null) {
@@ -117,8 +118,8 @@ class AppMonitorService extends ChangeNotifier {
       }
     }
 
-    // [NEW] Proactive Sync: Ensure App Group has latest unlock duration on launch
-    if (Platform.isIOS) {
+    // [NEW] Proactive Sync: Ensure App Group has latest unlock duration on launch (iOS Family Controls only)
+    if (Platform.isIOS && AppConstants.useFamilyControls) {
       try {
         final settings = StorageService.loadSettings();
         await syncUnlockDuration(settings.interruptionIntervalMinutes);
@@ -189,6 +190,7 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Check if usage stats permission is granted
   Future<bool> hasUsageStatsPermission() async {
+    if (!Platform.isAndroid) return false; // Android-only permission
     try {
       final bool hasPermission = await _channel.invokeMethod(
         'hasUsageStatsPermission',
@@ -204,8 +206,9 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
-  /// Check if overlay permission is granted
+  /// Check if overlay permission is granted (Android only)
   Future<bool> canDrawOverlays() async {
+    if (!Platform.isAndroid) return false; // Android-only permission
     try {
       final bool canDraw = await _channel.invokeMethod('canDrawOverlays');
       return canDraw;
@@ -221,8 +224,9 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
-  /// Request overlay permission
+  /// Request overlay permission (Android only)
   Future<void> requestOverlayPermission() async {
+    if (!Platform.isAndroid) return; // Android-only permission
     try {
       await _channel.invokeMethod('requestOverlayPermission');
     } on PlatformException catch (e) {
@@ -255,8 +259,9 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
-  /// Start monitoring for blocked apps
+  /// Start monitoring for blocked apps (Android only)
   Future<void> startMonitoring() async {
+    if (!Platform.isAndroid) return;
     if (kDebugMode) {
       print('[AppMonitorService] startMonitoring() called');
     }
@@ -650,13 +655,17 @@ class AppMonitorService extends ChangeNotifier {
   /// Preload installed apps in the background
   /// Call this early (e.g., during onboarding) to populate the cache
   Future<void> preloadInstalledApps() async {
+    if (!Platform.isAndroid) return; // DeviceApps is Android-only
     // Trigger fetch to populate cache
     // We don't need the result here
     await getInstalledApps();
   }
 
-  /// Get list of installed apps (uses cache if available)
+  /// Get list of installed apps (uses cache if available, Android only)
   Future<List<Application>> getInstalledApps() {
+    if (!Platform.isAndroid) {
+      return Future.value([]); // DeviceApps is Android-only
+    }
     // Return cached apps if available
     if (_cachedInstalledApps != null) {
       if (kDebugMode) {
@@ -917,7 +926,7 @@ class AppMonitorService extends ChangeNotifier {
   /// Get current Ayah data for Shield (called by iOS via MethodChannel) (iOS -> Flutter)
   /// But here we implement the Flutter -> iOS sync direction as well
   Future<void> syncAyahDataToAppGroup(ContentItem content) async {
-    if (!Platform.isIOS) return;
+    if (!Platform.isIOS || !AppConstants.useFamilyControls) return;
 
     try {
       // Use getCurrentAyahData() to get formatted text/reference
@@ -944,7 +953,7 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Sync unlock duration to App Group
   Future<void> syncUnlockDuration(int minutes) async {
-    if (!Platform.isIOS) return;
+    if (!Platform.isIOS || !AppConstants.useFamilyControls) return;
 
     try {
       await _iosShieldChannel.invokeMethod('syncUnlockDuration', {

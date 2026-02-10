@@ -376,4 +376,60 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get restoreHiddenSections => 'استعادة الأقسام المخفية';
+
+  @override
+  String get helpTopic1Title => 'كيف تعمل شاشات التذكير؟';
+
+  @override
+  String get helpTopic1Content =>
+      'تظهر شاشات التذكير عند فتح تطبيق محظور. تعرض آية أو ذكراً يمكنك قراءته. اسحب للأسفل للإغلاق ومتابعة استخدام التطبيق، أو اضغط على «واصل القراءة» لفتح تطبيق حصن عند ذلك المحتوى.';
+
+  @override
+  String get helpTopic2Title => 'كيف يتم حظر التطبيقات؟';
+
+  @override
+  String get helpTopic2Content =>
+      'اذهب إلى الإعدادات > التطبيقات المحظورة واختر التطبيقات التي تريد حظرها. عند فتح هذه التطبيقات، ستظهر شاشة تذكير بالمحتوى.';
+
+  @override
+  String get helpTopic3Title => 'لماذا لا تظهر شاشة التذكير؟';
+
+  @override
+  String get helpTopic3Content =>
+      'تأكد من:\n١. منح إذن الوصول للاستخدام\n٢. منح إذن العرض فوق التطبيقات\n٣. اختيار تطبيق محظور واحد على الأقل\n٤. خدمة المراقبة قيد التشغيل\n\nتحقق من الإعدادات > الصلاحيات للتأكد من منح جميع الأذونات.';
+
+  @override
+  String get helpTopic4Title => 'كيف تعمل جدولة المحتوى؟';
+
+  @override
+  String get helpTopic4Content =>
+      'يقوم التطبيق بجدولة المحتوى تلقائياً. يتناوب بين آيات القرآن والأذكار، متتبعاً تقدمك في القراءة. يتقدم المحتوى في كل مرة ترى فيها شاشة تذكير.';
+
+  @override
+  String get helpTopic5Title => 'كيفية استخدام أوقات الصلاة؟';
+
+  @override
+  String get helpTopic5Content =>
+      'يتم حساب أوقات الصلاة بناءً على موقعك. تأكد من منح إذن الموقع. يمكنك تحديد الصلوات كمكتملة في شاشة التذكير أو في التطبيق. ستذكرك إشعارات الصلاة في أوقات الصلاة.';
+
+  @override
+  String get helpTopic6Title => 'ما هي إشعارات المحتوى؟';
+
+  @override
+  String get helpTopic6Content =>
+      'تعرض إشعارات المحتوى آيات أو أذكاراً عندما لا تفتح تطبيقاً محظوراً لفترة معينة. يساعدك هذا على البقاء متصلاً حتى عند عدم استخدام التطبيقات المحظورة. يمكنك ضبط الفترة في الإعدادات.';
+
+  @override
+  String get helpTopic7Title => 'كيفية إعادة تعيين العدادات؟';
+
+  @override
+  String get helpTopic7Content =>
+      'يمكن إعادة تعيين عدادات الأذكار من شاشة الأذكار. اضغط على زر إعادة التعيين للبدء من الصفر مرة أخرى.';
+
+  @override
+  String get helpTopic8Title => 'كيفية حفظ الآيات؟';
+
+  @override
+  String get helpTopic8Content =>
+      'أثناء قراءة القرآن، اضغط على أيقونة الإشارة المرجعية لحفظ الآية. يمكنك الوصول إلى محفوظاتك من شاشة المحفوظات في القائمة الرئيسية.';
 }
