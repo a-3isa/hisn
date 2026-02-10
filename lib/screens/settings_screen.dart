@@ -2,15 +2,19 @@
 // Settings screen for app configuration
 
 import 'package:flutter/material.dart';
-import 'package:hisn/l10n/app_localizations.dart';
+import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 import '../models/app_settings.dart';
 import '../services/services.dart';
 import '../utils/locale_helper.dart';
+import 'help_screen.dart';
+import 'donation_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
 class SettingsScreen extends StatefulWidget {
@@ -25,6 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   late AppSettings _settings;
   bool _isLoading = true;
   bool _showPermissionsSection = true;
+  final Set<String> _dismissedSections = {};
 
   @override
   void initState() {
@@ -83,6 +88,16 @@ class _SettingsScreenState extends State<SettingsScreen>
       );
     }
 
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const Center(
+          child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+        ),
+      );
+    }
+
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -95,7 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          LocaleHelper.isArabic ? 'الإعدادات' : 'Settings',
+          l10n.settingsTitle,
           style: TextStyle(
             fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
             fontSize: 20,
@@ -111,24 +126,80 @@ class _SettingsScreenState extends State<SettingsScreen>
           20 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
-          _buildFrequencySection(),
-          const SizedBox(height: 24),
-          _buildContentNotificationSection(),
-          const SizedBox(height: 24),
-          _buildAdhanSection(),
-          const SizedBox(height: 24),
-          _buildPermissionsSection(),
-          const SizedBox(height: 24),
-          _buildLanguageSection(),
-          const SizedBox(height: 24),
-          _buildThemeSection(),
-          const SizedBox(height: 24),
-          _buildSupportSection(),
-          const SizedBox(height: 24),
-          _buildOtherSection(),
+          _buildDismissibleWrapper('frequency', _buildFrequencySection(l10n)),
+          _buildDismissibleWrapper(
+            'content',
+            _buildContentNotificationSection(l10n),
+          ),
+          _buildDismissibleWrapper('adhan', _buildAdhanSection(l10n)),
+          _buildDismissibleWrapper('privacy', _buildPrivacySection(l10n)),
+          _buildDismissibleWrapper('permissions', _buildPermissionsSection(l10n)),
+          _buildDismissibleWrapper('language', _buildLanguageSection(l10n)),
+          _buildDismissibleWrapper('theme', _buildThemeSection(l10n)),
+          _buildDismissibleWrapper('support', _buildSupportSection(l10n)),
+          _buildDismissibleWrapper('other', _buildOtherSection(l10n)),
+          if (_dismissedSections.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Center(
+                child: TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _dismissedSections.clear();
+                      _showPermissionsSection = true;
+                    });
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    l10n.restoreHiddenSections,
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppConstants.textSecondary,
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 40),
         ],
       ),
+    );
+  }
+
+  Widget _buildDismissibleWrapper(String id, Widget child) {
+    if (_dismissedSections.contains(id)) {
+      return const SizedBox.shrink();
+    }
+
+    // Special case for permissions section which manages its own visibility internally
+    // but we can also dismiss it permanently for the session
+    if (id == 'permissions' && !_showPermissionsSection) {
+      return const SizedBox.shrink();
+    }
+
+    return Dismissible(
+      key: Key(id),
+      direction: DismissDirection.horizontal,
+      onDismissed: (direction) {
+        setState(() {
+          _dismissedSections.add(id);
+          if (id == 'permissions') {
+            _showPermissionsSection = false;
+          }
+        });
+      },
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        color: AppConstants.error.withValues(alpha: 0.1),
+        child: const Icon(Icons.visibility_off, color: AppConstants.error),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: AppConstants.error.withValues(alpha: 0.1),
+        child: const Icon(Icons.visibility_off, color: AppConstants.error),
+      ),
+      child: Column(children: [child, const SizedBox(height: 24)]),
     );
   }
 
@@ -148,9 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildFrequencySection() {
-    final l10n = AppLocalizations.of(context)!;
-
+  Widget _buildFrequencySection(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -211,16 +280,119 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
             value: _settings.showOverlayDuringUsage,
-            onChanged: (value) =>
-                _updateSettings((s) => s.copyWith(showOverlayDuringUsage: value)),
-            activeColor: AppConstants.primaryGreen,
+            onChanged: (value) => _updateSettings(
+              (s) => s.copyWith(showOverlayDuringUsage: value),
+            ),
+            activeThumbColor: AppConstants.primaryGreen,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildPermissionsSection() {
+  Widget _buildContentNotificationSection(AppLocalizations l10n) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('📬', l10n.contentNotificationTitle),
+        ...AppConstants.contentNotificationIntervals.map((interval) {
+          return _buildRadioOption(
+            _getContentNotificationLabel(interval, l10n),
+            _settings.contentNotificationIntervalMinutes == interval,
+            () => _updateSettings(
+              (s) => s.copyWith(contentNotificationIntervalMinutes: interval),
+            ),
+          );
+        }),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline,
+                size: 16,
+                color: AppConstants.primaryGreen,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.contentNotificationHint,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: AppConstants.primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAdhanSection(AppLocalizations l10n) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('🕌', l10n.adhanSectionTitle),
+        Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: Text(
+                  l10n.adhanMuteLabel,
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 15,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.adhanMuteHint,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+                value: _settings.adhanMuted,
+                onChanged: (value) =>
+                    _updateSettings((s) => s.copyWith(adhanMuted: value)),
+                activeThumbColor: AppConstants.primaryGreen,
+              ),
+              SwitchListTile(
+                title: Text(
+                  l10n.adhanVibrateLabel,
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 15,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.adhanVibrateHint,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+                value: _settings.adhanVibrate,
+                onChanged: (value) =>
+                    _updateSettings((s) => s.copyWith(adhanVibrate: value)),
+                activeThumbColor: AppConstants.primaryGreen,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPermissionsSection(AppLocalizations l10n) {
     return FutureBuilder<Map<String, bool>>(
       future: _checkAllPermissions(),
       builder: (context, snapshot) {
@@ -236,7 +408,6 @@ class _SettingsScreenState extends State<SettingsScreen>
             notificationGranted &&
             locationGranted;
 
-        // Hide section if all permissions are granted
         if (allGranted) return const SizedBox.shrink();
 
         if (!_showPermissionsSection) return const SizedBox.shrink();
@@ -247,12 +418,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildSectionHeader(
-                  '🔒',
-                  LocaleHelper.isArabic
-                      ? 'الصلاحيات المطلوبة'
-                      : 'Required Permissions',
-                ),
+                _buildSectionHeader('🔒', l10n.requiredPermissions),
                 IconButton(
                   icon: const Icon(Icons.close, size: 20),
                   padding: EdgeInsets.zero,
@@ -277,13 +443,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                 children: [
                   if (!usageGranted)
                     _buildPermissionTile(
+                      l10n: l10n,
                       icon: Icons.data_usage_rounded,
-                      title: LocaleHelper.isArabic
-                          ? 'إذن الوصول للاستخدام'
-                          : 'Usage Access',
-                      subtitle: LocaleHelper.isArabic
-                          ? 'للكشف عن التطبيقات المفتوحة'
-                          : 'To detect which apps are opened',
+                      title: l10n.usageAccessLabel,
+                      subtitle: l10n.usageAccessHint,
                       isGranted: usageGranted,
                       onTap: _openUsageAccessSettings,
                     ),
@@ -293,13 +456,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                   if (!overlayGranted)
                     _buildPermissionTile(
+                      l10n: l10n,
                       icon: Icons.layers_rounded,
-                      title: LocaleHelper.isArabic
-                          ? 'العرض فوق التطبيقات'
-                          : 'Display Over Apps',
-                      subtitle: LocaleHelper.isArabic
-                          ? 'لإظهار شاشة التذكير'
-                          : 'To show reminder overlay',
+                      title: l10n.overlayPermissionLabel,
+                      subtitle: l10n.overlayPermissionHint,
                       isGranted: overlayGranted,
                       onTap: _openOverlaySettings,
                     ),
@@ -308,13 +468,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                   if (!notificationGranted)
                     _buildPermissionTile(
+                      l10n: l10n,
                       icon: Icons.notifications_active_rounded,
-                      title: LocaleHelper.isArabic
-                          ? 'الإشعارات'
-                          : 'Notifications',
-                      subtitle: LocaleHelper.isArabic
-                          ? 'لإشعارات أوقات الصلاة'
-                          : 'For prayer time notifications',
+                      title: l10n.notificationPermissionLabel,
+                      subtitle: l10n.notificationPermissionHint,
                       isGranted: notificationGranted,
                       onTap: _requestNotificationPermission,
                     ),
@@ -323,11 +480,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                   if (!locationGranted)
                     _buildPermissionTile(
+                      l10n: l10n,
                       icon: Icons.location_on_rounded,
-                      title: LocaleHelper.isArabic ? 'الموقع' : 'Location',
-                      subtitle: LocaleHelper.isArabic
-                          ? 'لتحديد أوقات الصلاة بدقة'
-                          : 'For accurate prayer times',
+                      title: l10n.locationPermissionLabel,
+                      subtitle: l10n.locationPermissionHint,
                       isGranted: locationGranted,
                       onTap: _requestLocationPermission,
                     ),
@@ -340,14 +496,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  // Note: Localized helpers for permissions are above
+
   Future<Map<String, bool>> _checkAllPermissions() async {
     final notificationStatus = await Permission.notification.status;
     final overlayStatus = await Permission.systemAlertWindow.status;
     final usageStatus = await AppMonitorService().hasUsageStatsPermission();
-    print("usageStatus: $usageStatus");
-    print("overlayStatus: ${overlayStatus.isGranted}");
-    print("notificationStatus: ${notificationStatus.isGranted}");
-
     return {
       'usage': usageStatus,
       'overlay': overlayStatus.isGranted,
@@ -357,6 +511,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildPermissionTile({
+    required AppLocalizations l10n,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -415,9 +570,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                isGranted
-                    ? (LocaleHelper.isArabic ? 'ممنوح' : 'OK')
-                    : (LocaleHelper.isArabic ? 'إصلاح' : 'FIX'),
+                isGranted ? l10n.permissionGranted : l10n.permissionFix,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -469,6 +622,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     setState(() {}); // Trigger rebuild to update status
   }
 
+  // ...
+
   String _getFrequencyLabel(int interval, AppLocalizations l10n) {
     switch (interval) {
       case 0:
@@ -482,56 +637,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       case 60:
         return l10n.frequencyEvery60Min;
       default:
-        return '$interval min';
+        return l10n.minutesShort(interval);
     }
   }
 
-  Widget _buildContentNotificationSection() {
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('📬', l10n.contentNotificationTitle),
-        ...AppConstants.contentNotificationIntervals.map((interval) {
-          return _buildRadioOption(
-            _getContentNotificationLabel(interval, l10n),
-            _settings.contentNotificationIntervalMinutes == interval,
-            () => _updateSettings(
-              (s) => s.copyWith(contentNotificationIntervalMinutes: interval),
-            ),
-          );
-        }),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.info_outline,
-                size: 16,
-                color: AppConstants.primaryGreen,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.contentNotificationHint,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    color: AppConstants.primaryGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  // ...
 
   String _getContentNotificationLabel(int interval, AppLocalizations l10n) {
     switch (interval) {
@@ -544,66 +654,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       case 120:
         return l10n.contentNotification120Min;
       default:
-        return '$interval min';
+        return l10n.minutesShort(interval);
     }
   }
 
-  Widget _buildAdhanSection() {
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('🕌', l10n.adhanSectionTitle),
-        Material(
-          color: Colors.transparent,
-          child: Column(
-            children: [
-              SwitchListTile(
-                title: Text(
-                  l10n.adhanMuteLabel,
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    fontSize: 15,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.adhanMuteHint,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
-                  ),
-                ),
-                value: _settings.adhanMuted,
-                onChanged: (value) =>
-                    _updateSettings((s) => s.copyWith(adhanMuted: value)),
-                activeColor: AppConstants.primaryGreen,
-              ),
-              SwitchListTile(
-                title: Text(
-                  l10n.adhanVibrateLabel,
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    fontSize: 15,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.adhanVibrateHint,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
-                  ),
-                ),
-                value: _settings.adhanVibrate,
-                onChanged: (value) =>
-                    _updateSettings((s) => s.copyWith(adhanVibrate: value)),
-                activeColor: AppConstants.primaryGreen,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  // ...
 
   String _getFrequencyStatus(AppLocalizations l10n) {
     final manager = FrequencyManager();
@@ -626,12 +681,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  Widget _buildLanguageSection() {
-    final l10n = AppLocalizations.of(context)!;
+  Widget _buildLanguageSection(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🌐', LocaleHelper.isArabic ? 'اللغة' : 'LANGUAGE'),
+        _buildSectionHeader('🌐', l10n.languageSectionTitle),
         _buildRadioOption(
           l10n.languageArabic,
           _settings.appLanguage == 'ar',
@@ -646,25 +700,25 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildThemeSection() {
+  Widget _buildThemeSection(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('🎨', 'THEME'),
+        _buildSectionHeader('🎨', l10n.themeSectionTitle),
         Row(
           children: [
-            _buildThemeButton('Dark', 'dark', true),
+            _buildThemeButton(l10n, l10n.themeDark, 'dark', true),
             const SizedBox(width: 8),
-            _buildThemeButton('Light', 'light', true),
+            _buildThemeButton(l10n, l10n.themeLight, 'light', true),
             const SizedBox(width: 8),
-            _buildThemeButton('Auto', 'auto', true),
+            _buildThemeButton(l10n, l10n.themeAuto, 'auto', true),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildThemeButton(String label, String value, bool enabled) {
+  Widget _buildThemeButton(AppLocalizations l10n, String label, String value, bool enabled) {
     final isSelected = _settings.theme == value;
     return Expanded(
       child: GestureDetector(
@@ -686,11 +740,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               child: Center(
                 child: Text(
-                  enabled
-                      ? label
-                      : (LocaleHelper.isArabic
-                            ? '$label (قريباً)'
-                            : '$label (Soon)'),
+                  enabled ? label : '$label (${l10n.comingSoon})',
                   style: TextStyle(
                     fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                     fontSize: 13,
@@ -715,71 +765,105 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildSupportSection() {
+  Widget _buildSupportSection(AppLocalizations l10n) {
+    final isArabic = LocaleHelper.isArabic;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('💰', 'SUPPORT'),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: _showDonateDialog,
-            icon: const Icon(Icons.attach_money_sharp),
-            label: const Text('Donate'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppConstants.secondaryGold,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+        _buildSectionHeader('💰', l10n.supportSectionTitle),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.3),
             ),
+          ),
+          child: Column(
+            children: [
+              Text(
+                l10n.donationDescription,
+                style: TextStyle(
+                  fontFamily: isArabic ? 'Amiri' : 'Inter',
+                  fontSize: 13,
+                  color: AppConstants.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const DonationScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.favorite, size: 20),
+                  label: Text(
+                    l10n.donateButtonLabel,
+                    style: TextStyle(
+                      fontFamily: isArabic ? 'Amiri' : 'Inter',
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConstants.primaryGreen,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  void _showDonateDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppConstants.backgroundDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          '🤲 Support Hisn',
-          style: TextStyle(color: AppConstants.textPrimary),
-        ),
-        content: const Text(
-          'Donation feature coming soon!\n\nYour support helps us add more content and features.',
-          style: TextStyle(color: AppConstants.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOtherSection() {
+  Widget _buildOtherSection(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('📋', 'OTHER'),
+        _buildSectionHeader('📋', l10n.otherSectionTitle),
         _buildListTile(
-          '🔄 Reset All Data',
+          '🔄 ${l10n.resetAllDataLabel}',
           Icons.chevron_right,
           _showResetDialog,
         ),
         _buildListTile(
-          '📄 Privacy Policy',
+          '📄 ${l10n.privacyPolicy}',
           Icons.chevron_right,
-          () => _showInfoDialog('Privacy Policy', 'Coming soon'),
+          () => _showInfoDialog(l10n.privacyPolicy, l10n.comingSoon),
         ),
-        _buildListTile('ℹ️ About Hesn', Icons.chevron_right, _showAboutDialog),
+        ListTile(
+          leading: const Icon(
+            Icons.help_outline,
+            color: AppConstants.primaryGreen,
+          ),
+          title: Text(l10n.helpAndFaq),
+          subtitle: Text(l10n.helpAndFaqSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const HelpScreen()),
+            );
+          },
+        ),
+        _buildListTile(
+          'ℹ️ ${l10n.aboutHesn}',
+          Icons.chevron_right,
+          _showAboutDialog,
+        ),
       ],
     );
   }
@@ -892,23 +976,25 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   void _showResetDialog() {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppConstants.backgroundDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          '⚠️ Reset All Data?',
-          style: TextStyle(color: AppConstants.textPrimary),
+        title: Text(
+          l10n.resetDataConfirmationTitle,
+          style: const TextStyle(color: AppConstants.textPrimary),
         ),
-        content: const Text(
-          'This will delete all your statistics, settings, and blocked apps. This action cannot be undone.',
-          style: TextStyle(color: AppConstants.textSecondary),
+        content: Text(
+          l10n.resetDataConfirmationContent,
+          style: const TextStyle(color: AppConstants.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -920,7 +1006,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             style: ElevatedButton.styleFrom(
               backgroundColor: AppConstants.error,
             ),
-            child: const Text('Reset'),
+            child: Text(l10n.reset),
           ),
         ],
       ),
@@ -928,13 +1014,14 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   void _showAboutDialog() {
-    _showInfoDialog(
-      'About Hesn',
-      'Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran and Supplications.\n\nBuilt with ❤️ and تقوى',
-    );
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    _showInfoDialog(l10n.aboutHesn, l10n.aboutHesnContent);
   }
 
   void _showInfoDialog(String title, String content) {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -951,10 +1038,153 @@ class _SettingsScreenState extends State<SettingsScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            child: Text(l10n.ok),
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildPrivacySection(AppLocalizations l10n) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('🔒', l10n.privacyAndData),
+        ListTile(
+          leading: const Icon(
+            Icons.privacy_tip_outlined,
+            color: AppConstants.primaryGreen,
+          ),
+          title: Text(l10n.privacyPolicy),
+          subtitle: Text(l10n.privacyPolicySubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            _showInfoDialog(l10n.privacyPolicy, l10n.privacyPolicyContent);
+          },
+        ),
+        ListTile(
+          leading: const Icon(
+            Icons.download_outlined,
+            color: AppConstants.primaryGreen,
+          ),
+          title: Text(l10n.exportData),
+          subtitle: Text(l10n.exportDataSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _exportUserData(),
+        ),
+        ListTile(
+          leading: const Icon(
+            Icons.delete_forever_outlined,
+            color: AppConstants.error,
+          ),
+          title: Text(l10n.clearAllDataButton),
+          subtitle: Text(l10n.clearDataSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _showClearDataDialog(),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _exportUserData() async {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    try {
+      final data = {
+        'settings': StorageService.loadSettings().toJson(),
+        'statistics': StorageService.loadStatistics().toJson(),
+        'bookmarks': StorageService.loadBookmarks()
+            .map((b) => b.toJson())
+            .toList(),
+        'blockedApps': StorageService.loadBlockedApps()
+            .map((a) => a.toJson())
+            .toList(),
+        'exportDate': DateTime.now().toIso8601String(),
+      };
+
+      final jsonString = const JsonEncoder.withIndent('  ').convert(data);
+
+      // Show data in dialog (in production, could save to file or share)
+      _showInfoDialog(
+        l10n.exportedDataTitle,
+        l10n.exportedDataContent(
+          jsonString.substring(
+            0,
+            jsonString.length > 500 ? 500 : jsonString.length,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.errorExportingData(e.toString()))),
+      );
+    }
+  }
+
+  void _showClearDataDialog() {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppConstants.backgroundDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          l10n.clearDataConfirmationTitle,
+          style: const TextStyle(color: AppConstants.textPrimary),
+        ),
+        content: Text(
+          l10n.clearDataConfirmationContent,
+          style: const TextStyle(color: AppConstants.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _clearAllData();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConstants.error,
+            ),
+            child: Text(l10n.clearAllDataButton),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _clearAllData() async {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    try {
+      await StorageService.clearAll();
+      // Also clear SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.allDataClearedSuccess),
+          backgroundColor: AppConstants.success,
+        ),
+      );
+      // Reload settings
+      _loadSettings();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.errorClearingData(e.toString())),
+          backgroundColor: AppConstants.error,
+        ),
+      );
+    }
   }
 }

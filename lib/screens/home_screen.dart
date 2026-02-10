@@ -9,6 +9,7 @@ import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
+import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:hijri/hijri_calendar.dart'; // Changed to hijri package
 
 import '../utils/constants.dart';
@@ -28,9 +29,9 @@ import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'adhkar_screen.dart';
-import '../widgets/prominent_disclosure_dialog.dart';
 
 import 'quran_screen.dart';
+import 'donation_screen.dart';
 
 import '../services/database_service.dart';
 
@@ -315,6 +316,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontWeight: FontWeight.bold,
             ),
           ),
+        ),
+        // Donate button
+        IconButton(
+          icon: const Icon(Icons.favorite),
+          color: AppConstants.primaryGreen,
+          tooltip: LocaleHelper.isArabic ? 'تبرع' : 'Donate',
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const DonationScreen()),
+            );
+          },
         ),
         IconButton(
           icon: const Icon(Icons.settings_outlined),
@@ -782,19 +795,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 width: 2,
               ),
             ),
-            child: _appIconCache.containsKey(app.packageName)
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.memory(
-                      _appIconCache[app.packageName]!.icon,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                : const Icon(
-                    Icons.apps_rounded,
-                    color: AppConstants.textSecondary,
-                    size: 28,
+            child: () {
+              final cached = _appIconCache[app.packageName];
+              if (cached != null) {
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.memory(
+                    cached.icon,
+                    fit: BoxFit.cover,
                   ),
+                );
+              }
+              return const Icon(
+                Icons.apps_rounded,
+                color: AppConstants.textSecondary,
+                size: 28,
+              );
+            }(),
           ),
           const SizedBox(height: 8),
           Text(
@@ -841,13 +858,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildFooterText() {
+    final l10n = AppLocalizations.of(context);
+    final tagline =
+        l10n?.homeTagline ??
+        'Building your spiritual fortress, one choice at a time';
     return Column(
       children: [
         Center(
           child: Text(
-            'Building your spiritual fortress, one choice at a time',
+            tagline,
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 12,
               color: Theme.of(
                 context,
@@ -1304,10 +1325,5 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
     );
     intent.launch();
-  }
-
-  void _showAccessibilityDisclosure() {
-    ProminentDisclosureDialog.show(context);
-    // Note: HomeScreen already relies on didChangeAppLifecycleState to re-check permissions
   }
 }

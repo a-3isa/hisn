@@ -207,4 +207,173 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get showOverlayDuringUsageHint =>
       'إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)';
+
+  @override
+  String get settingsTitle => 'الإعدادات';
+
+  @override
+  String minutesShort(int minutes) {
+    return '$minutes دقيقة';
+  }
+
+  @override
+  String get requiredPermissions => 'الصلاحيات المطلوبة';
+
+  @override
+  String get usageAccessLabel => 'إذن الوصول للاستخدام';
+
+  @override
+  String get usageAccessHint => 'للكشف عن التطبيقات المفتوحة';
+
+  @override
+  String get overlayPermissionLabel => 'العرض فوق التطبيقات';
+
+  @override
+  String get overlayPermissionHint => 'لإظهار شاشة التذكير';
+
+  @override
+  String get notificationPermissionLabel => 'الإشعارات';
+
+  @override
+  String get notificationPermissionHint => 'لإشعارات أوقات الصلاة';
+
+  @override
+  String get locationPermissionLabel => 'الموقع';
+
+  @override
+  String get locationPermissionHint => 'لتحديد أوقات الصلاة بدقة';
+
+  @override
+  String get permissionGranted => 'ممنوح';
+
+  @override
+  String get permissionFix => 'إصلاح';
+
+  @override
+  String get languageSectionTitle => 'اللغة';
+
+  @override
+  String get themeSectionTitle => 'المظهر';
+
+  @override
+  String get themeDark => 'داكن';
+
+  @override
+  String get themeLight => 'فاتح';
+
+  @override
+  String get themeAuto => 'تلقائي';
+
+  @override
+  String get comingSoon => 'قريباً';
+
+  @override
+  String get supportSectionTitle => 'الدعم';
+
+  @override
+  String get donationDescription =>
+      'التبرع اختياري لدعم الفريق لمواصلة تطوير التطبيق وجعلك سعيداً';
+
+  @override
+  String get donateButtonLabel => 'تبرع الآن';
+
+  @override
+  String get otherSectionTitle => 'أخرى';
+
+  @override
+  String get resetAllDataLabel => 'إعادة ضبط جميع البيانات';
+
+  @override
+  String get clearAllDataButton => 'مسح جميع البيانات';
+
+  @override
+  String get allDataClearedSuccess => 'تم مسح جميع البيانات بنجاح';
+
+  @override
+  String errorClearingData(String error) {
+    return 'خطأ في مسح البيانات: $error';
+  }
+
+  @override
+  String get privacyPolicy => 'سياسة الخصوصية';
+
+  @override
+  String get helpAndFaq => 'المساعدة والأسئلة الشائعة';
+
+  @override
+  String get helpAndFaqSubtitle => 'احصل على المساعدة وإجابات للأسئلة الشائعة';
+
+  @override
+  String get aboutHesn => 'عن حصن';
+
+  @override
+  String get exportData => 'تصدير البيانات';
+
+  @override
+  String get exportDataSubtitle => 'تحميل بيانات التطبيق كملف JSON';
+
+  @override
+  String get cancel => 'إلغاء';
+
+  @override
+  String get reset => 'إعادة تعيين';
+
+  @override
+  String get delete => 'حذف';
+
+  @override
+  String get warning => 'تنبيه';
+
+  @override
+  String get resetDataConfirmationTitle => 'إعادة ضبط جميع البيانات؟';
+
+  @override
+  String get resetDataConfirmationContent =>
+      'سيتم حذف جميع الإحصائيات والإعدادات والتطبيقات المحظورة. لا يمكن التراجع عن هذا الإجراء.';
+
+  @override
+  String get clearDataConfirmationTitle => 'مسح جميع البيانات؟';
+
+  @override
+  String get clearDataConfirmationContent =>
+      'سيتم حذف جميع بيانات التطبيق بما في ذلك:\n• الإعدادات\n• الإحصائيات\n• المحفوظات\n• التطبيقات المحظورة\n• سجلات الصلاة\n\nلا يمكن التراجع عن هذا الإجراء.';
+
+  @override
+  String get homeTagline => 'بناء حصنك الروحي، خياراً تلو الآخر';
+
+  @override
+  String get aboutHesnContent =>
+      'حصن - حصنك الروحي\n\nالإصدار 1.0.0\n\nتطبيق إسلامي للإنتاجية مصمم لمساعدتك في بناء عادات رقمية أفضل من خلال القرآن والأذكار.\n\nصنع بـ ❤️ و تقوى';
+
+  @override
+  String get privacyPolicyContent =>
+      'خصوصيتك مهمة لنا. يتم تخزين جميع البيانات محلياً على جهازك. لا نقوم بجمع أو نقل أي معلومات شخصية.\n\nيتطلب التطبيق أذونات لـ:\n• مراقبة استخدام التطبيق (للكشف عن التطبيقات المحظورة)\n• العرض فوق التطبيقات (لإظهار المحتوى)\n• الوصول للموقع (لأوقات الصلاة الدقيقة)\n• إرسال الإشعارات (للتذكير بالصلاة)\n\nجميع البيانات تبقى على جهازك ولا تتم مشاركتها أبداً.';
+
+  @override
+  String get exportedDataTitle => 'البيانات المصدرة';
+
+  @override
+  String exportedDataContent(String json) {
+    return 'تم تصدير بياناتك:\n\n$json...';
+  }
+
+  @override
+  String errorExportingData(String error) {
+    return 'خطأ في تصدير البيانات: $error';
+  }
+
+  @override
+  String get ok => 'حسناً';
+
+  @override
+  String get privacyAndData => 'الخصوصية والبيانات';
+
+  @override
+  String get privacyPolicySubtitle => 'عرض سياسة الخصوصية';
+
+  @override
+  String get clearDataSubtitle => 'حذف جميع البيانات وإعادة تعيين الإعدادات';
+
+  @override
+  String get restoreHiddenSections => 'استعادة الأقسام المخفية';
 }

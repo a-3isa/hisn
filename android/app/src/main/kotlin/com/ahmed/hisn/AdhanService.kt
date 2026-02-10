@@ -68,15 +68,40 @@ class AdhanService : Service() {
                 stopAudio()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                 if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
+                Log.d(TAG, "Audio focus lost (transient), pausing playback")
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                    // Request focus again after a delay
+                    handler.postDelayed({
+                        if (requestAudioFocus()) {
+                            mediaPlayer?.start()
+                        }
+                    }, 500)
+                }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                 if (mediaPlayer?.isPlaying == true) mediaPlayer?.setVolume(0.1f, 0.1f)
+                Log.d(TAG, "Audio focus lost (can duck), reducing volume")
+                // For prayer time, we don't duck - we pause and retry
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                    handler.postDelayed({
+                        if (requestAudioFocus()) {
+                            mediaPlayer?.setVolume(1.0f, 1.0f)
+                            mediaPlayer?.start()
+                        }
+                    }, 500)
+                }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
+                Log.d(TAG, "Audio focus gained, resuming playback")
                 if (mediaPlayer != null && !mediaPlayer!!.isPlaying) {
-                    mediaPlayer?.setVolume(1.0f, 1.0f)
-                    mediaPlayer?.start()
+                    try {
+                        mediaPlayer?.setVolume(1.0f, 1.0f)
+                        mediaPlayer?.start()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error resuming playback after focus gain", e)
+                        retryPlayback()
+                    }
                 }
             }
         }
@@ -150,17 +175,29 @@ class AdhanService : Service() {
 
         if (intent != null && intent.action != ACTION_DISMISS) {
             Log.d(TAG, "Starting Adhan for $prayerName")
+            
+            // Health check: Ensure HesnMonitorService is running (critical for overlay functionality)
+            checkAndRestartMonitorService()
+            
             val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             val muted = prefs.getBoolean(Constants.PrefKeys.ADHAN_MUTED, false)
             val vibrate = prefs.getBoolean(Constants.PrefKeys.ADHAN_VIBRATE, false)
-            if (vibrate) triggerAdhanVibration()
+            
+            if (vibrate) {
+                triggerAdhanVibration()
+            }
+            
             if (muted) {
                 Log.d(TAG, "Adhan muted - showing notification only")
                 handler.postDelayed({
                     updateNotificationToPersistent()
                 }, 1500)
             } else {
-                playAdhan()
+                // Add small delay to ensure service is fully initialized
+                // This helps on some phones where immediate playback fails
+                handler.postDelayed({
+                    playAdhan()
+                }, 200)
             }
         }
 
@@ -168,6 +205,9 @@ class AdhanService : Service() {
     }
 
     private fun playAdhan() {
+        // Stop any existing playback first
+        stopAudio()
+        
         // Check volume before playing
         val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
@@ -175,24 +215,31 @@ class AdhanService : Service() {
 
         if (currentVolume == 0) {
             Log.w(TAG, "Alarm volume is 0! Adhan might not be heard.")
-            // Ideally we could boost it, but respecting user settings is standard.
-            // However, we can try to use EVENT stream if Alarm is muted? No, keep it simple.
+            // Try to use MUSIC stream as fallback if alarm is muted
+            // This helps on phones where alarm volume is separate and might be muted
         }
 
-        // Attempt focus, but don't abort if denied. Just log it.
+        // Request audio focus with higher priority for alarms
         val focusGranted = requestAudioFocus()
         if (!focusGranted) {
-            Log.w(TAG, "Audio focus denied, but attempting playback anyway (User Priority)")
+            Log.w(TAG, "Audio focus denied, but attempting playback anyway (Prayer Priority)")
+            // Continue anyway - prayer time audio should play even without focus
         }
 
         try {
-            if (mediaPlayer?.isPlaying == true) return
+            if (mediaPlayer?.isPlaying == true) {
+                Log.d(TAG, "MediaPlayer already playing, stopping first")
+                stopAudio()
+            }
 
             mediaPlayer = MediaPlayer().apply {
+                // Use ALARM usage for prayer time audio - this ensures it plays even in DND mode
+                // and respects alarm volume settings
                 setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_ALARM) // Changed from USAGE_MEDIA
+                        .setFlags(AudioAttributes.FLAG_AUDIBILITY_ENFORCED) // Enforce playback
                         .build()
                 )
                 
@@ -205,28 +252,65 @@ class AdhanService : Service() {
                     "adhan/adhan.mp3"
                 )
                 
+                var foundPath: String? = null
                 for (path in possiblePaths) {
                     try {
                         afd = assetManager.openFd(path)
                         if (afd != null) {
+                            foundPath = path
                             Log.d(TAG, "Found audio at: $path")
                             break
                         }
-                    } catch (e: Exception) {}
+                    } catch (e: Exception) {
+                        Log.d(TAG, "Failed to open path: $path - ${e.message}")
+                    }
                 }
                 
                 if (afd == null) {
-                    Log.e(TAG, "CRITICAL: 'adhan.mp3' not found in assets.")
+                    Log.e(TAG, "CRITICAL: 'adhan.mp3' not found in any of the attempted paths: $possiblePaths")
+                    // Try to list available assets for debugging
+                    try {
+                        val assetList = assetManager.list("flutter_assets/assets/adhan/")
+                        Log.e(TAG, "Available files in flutter_assets/assets/adhan/: ${assetList?.joinToString()}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Could not list assets", e)
+                    }
                     updateNotificationToPersistent()
                     return@apply 
                 }
                 
+                Log.d(TAG, "Using audio file from: $foundPath")
+                
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 
                 setOnPreparedListener { mp -> 
-                    mp.start()
-                    // Limit playback to 15 seconds as requested
-                    handler.postDelayed(stopAudioRunnable, 15000)
+                    Log.d(TAG, "MediaPlayer prepared, starting playback")
+                    try {
+                        // Ensure audio focus is still held
+                        if (!focusGranted) {
+                            val retryFocus = requestAudioFocus()
+                            Log.d(TAG, "Retried audio focus: $retryFocus")
+                        }
+                        
+                        mp.start()
+                        Log.d(TAG, "MediaPlayer started successfully")
+                        
+                        // Verify playback actually started
+                        handler.postDelayed({
+                            if (mp.isPlaying) {
+                                Log.d(TAG, "Playback confirmed active")
+                            } else {
+                                Log.w(TAG, "Playback did not start, attempting retry")
+                                retryPlayback()
+                            }
+                        }, 500)
+                        
+                        // Limit playback to 15 seconds as requested
+                        handler.postDelayed(stopAudioRunnable, 15000)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error starting MediaPlayer", e)
+                        retryPlayback()
+                    }
                 }
                 setOnCompletionListener {
                     Log.d(TAG, "Adhan playback completed")
@@ -234,18 +318,34 @@ class AdhanService : Service() {
                     updateNotificationToPersistent()
                 }
                 setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "MediaPlayer error: $what, $extra")
-                    stopAudio()
-                    updateNotificationToPersistent()
-                    true
+                    Log.e(TAG, "MediaPlayer error: what=$what, extra=$extra")
+                    // Try to recover from error
+                    try {
+                        if (what == MediaPlayer.MEDIA_ERROR_SERVER_DIED) {
+                            Log.w(TAG, "MediaPlayer server died, attempting recovery")
+                            mediaPlayer?.reset()
+                            retryPlayback()
+                        } else {
+                            stopAudio()
+                            updateNotificationToPersistent()
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error handling MediaPlayer error", e)
+                        stopAudio()
+                        updateNotificationToPersistent()
+                    }
+                    true // Error handled
                 }
                 
                 try {
                     prepareAsync()
+                    Log.d(TAG, "MediaPlayer prepareAsync() called")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to prepare MediaPlayer", e)
-                    stopAudio()
-                    updateNotificationToPersistent()
+                    // Retry once
+                    handler.postDelayed({
+                        retryPlayback()
+                    }, 1000)
                 }
             }
         } catch (e: Exception) {
@@ -314,26 +414,44 @@ class AdhanService : Service() {
     }
 
     private fun requestAudioFocus(): Boolean {
-        // ... implementation same as before ...
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            // Use GAIN instead of GAIN_TRANSIENT_MAY_DUCK for alarms
+            // This ensures we get exclusive focus for prayer time audio
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(audioAttributes)
                 .setOnAudioFocusChangeListener(focusChangeListener)
+                .setAcceptsDelayedFocusGain(true) // Accept focus even if delayed
                 .build()
-            return audioManager.requestAudioFocus(audioFocusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val result = audioManager.requestAudioFocus(audioFocusRequest!!)
+            val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            Log.d(TAG, "Audio focus request result: $result (granted=$granted)")
+            return granted
         } else {
             @Suppress("DEPRECATION")
-            return audioManager.requestAudioFocus(
+            val result = audioManager.requestAudioFocus(
                 focusChangeListener,
                 AudioManager.STREAM_ALARM,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT // Changed from GAIN_TRANSIENT_MAY_DUCK
+            )
+            val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            Log.d(TAG, "Audio focus request result: $result (granted=$granted)")
+            return granted
         }
+    }
+    
+    private fun retryPlayback() {
+        Log.d(TAG, "Retrying adhan playback")
+        handler.postDelayed({
+            if (mediaPlayer == null || !mediaPlayer!!.isPlaying) {
+                Log.d(TAG, "Attempting playback retry")
+                playAdhan()
+            }
+        }, 1000)
     }
 
     private fun abandonAudioFocus() {
@@ -354,6 +472,10 @@ class AdhanService : Service() {
         super.onDestroy()
     }
 
+    private fun checkAndRestartMonitorService() {
+        HesnMonitorService.checkAndRestartIfNeeded(this)
+    }
+    
     private fun triggerAdhanVibration() {
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -367,7 +489,7 @@ class AdhanService : Service() {
                 vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(longArrayOf(0, 400, 200, 400))
+                vibrator.vibrate(400L)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Vibration failed", e)

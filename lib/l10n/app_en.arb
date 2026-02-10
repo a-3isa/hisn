@@ -70,5 +70,88 @@
   "adhanVibrateLabel": "Vibrate for adhan",
   "adhanVibrateHint": "Vibrate when adhan notification is shown",
   "showOverlayDuringUsageLabel": "Show overlay during app usage",
-  "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)"
+  "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)",
+  "settingsTitle": "Settings",
+  "minutesShort": "{minutes} min",
+  "@minutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "requiredPermissions": "Required Permissions",
+  "usageAccessLabel": "Usage Access",
+  "usageAccessHint": "To detect which apps are opened",
+  "overlayPermissionLabel": "Display Over Apps",
+  "overlayPermissionHint": "To show reminder overlay",
+  "notificationPermissionLabel": "Notifications",
+  "notificationPermissionHint": "For prayer time notifications",
+  "locationPermissionLabel": "Location",
+  "locationPermissionHint": "For accurate prayer times",
+  "permissionGranted": "OK",
+  "permissionFix": "FIX",
+  "languageSectionTitle": "LANGUAGE",
+  "themeSectionTitle": "THEME",
+  "themeDark": "Dark",
+  "themeLight": "Light",
+  "themeAuto": "Auto",
+  "comingSoon": "Soon",
+  "supportSectionTitle": "SUPPORT",
+  "donationDescription": "Donation is optional to support the team to keep developing the app and make you happy",
+  "donateButtonLabel": "Donate / Support Us",
+  "otherSectionTitle": "OTHER",
+  "resetAllDataLabel": "Reset All Data",
+  "clearAllDataButton": "Clear All Data",
+  "allDataClearedSuccess": "All data cleared successfully",
+  "errorClearingData": "Error clearing data: {error}",
+  "@errorClearingData": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyPolicy": "Privacy Policy",
+  "helpAndFaq": "Help & FAQ",
+  "helpAndFaqSubtitle": "Get help and answers to common questions",
+  "aboutHesn": "About Hesn",
+  "exportData": "Export Data",
+  "exportDataSubtitle": "Download your app data as JSON",
+  "cancel": "Cancel",
+  "reset": "Reset",
+  "delete": "Delete",
+  "warning": "Warning",
+  "resetDataConfirmationTitle": "Reset All Data?",
+  "resetDataConfirmationContent": "This will delete all your statistics, settings, and blocked apps. This action cannot be undone.",
+  "clearDataConfirmationTitle": "Clear All Data?",
+  "clearDataConfirmationContent": "This will delete all your app data including:\n• Settings\n• Statistics\n• Bookmarks\n• Blocked apps\n• Prayer records\n\nThis action cannot be undone.",
+  "homeTagline": "Building your spiritual fortress, one choice at a time",
+  "aboutHesnContent": "Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran and Supplications.\n\nBuilt with ❤️ and تقوى",
+  "privacyPolicyContent": "Your privacy is important to us. All data is stored locally on your device. We do not collect or transmit any personal information.\n\nThe app requires permissions to:\n• Monitor app usage (to detect blocked apps)\n• Display overlays (to show content)\n• Access location (for accurate prayer times)\n• Send notifications (for prayer reminders)\n\nAll data remains on your device and is never shared.",
+  "exportedDataTitle": "Exported Data",
+  "exportedDataContent": "Your data has been exported:\n\n{json}...",
+  "@exportedDataContent": {
+    "placeholders": {
+      "json": {
+        "type": "String"
+      }
+    }
+  },
+  "errorExportingData": "Error exporting data: {error}",
+  "@errorExportingData": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ok": "OK",
+
+  "privacyAndData": "Privacy & Data",
+  "privacyPolicySubtitle": "View our privacy policy",
+  "exportData": "Export Data",
+  "exportDataSubtitle": "Download your app data as JSON",
+  "clearDataSubtitle": "Delete all app data and reset to defaults",
+  "restoreHiddenSections": "Restore Hidden Sections"
 }

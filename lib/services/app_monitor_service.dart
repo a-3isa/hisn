@@ -8,6 +8,7 @@ import 'package:device_apps/device_apps.dart';
 import '../models/blocked_app.dart';
 import '../utils/constants.dart';
 import 'storage_service.dart';
+
 import 'dart:io';
 import '../models/content_item.dart';
 import 'content_scheduler.dart';
@@ -15,8 +16,28 @@ import '../utils/locale_helper.dart';
 
 /// AppMonitorService handles monitoring of blocked apps on Android.
 ///
+/// This service is responsible for:
+/// - Monitoring app usage to detect when blocked apps are opened
+/// - Triggering overlay displays when blocked apps are detected
+/// - Managing permissions (usage stats, overlay)
+/// - Syncing app state between Flutter and native code
+/// - Handling iOS App Group synchronization for content and settings
+///
 /// Uses platform channels to communicate with native Android code
 /// for usage stats access and overlay display.
+///
+/// **Architecture:**
+/// - Singleton pattern ensures single instance across the app
+/// - Notifies listeners when blocked apps are detected
+/// - Maintains blocked apps list and syncs to native service
+/// - On iOS, syncs content and settings to App Group for native extension access
+///
+/// **Lifecycle:**
+/// 1. Initialize with blocked apps list
+/// 2. Request necessary permissions
+/// 3. Start monitoring (triggers native service)
+/// 4. Receive callbacks when blocked apps detected
+/// 5. Display overlay via native code
 class AppMonitorService extends ChangeNotifier {
   /// Singleton instance
   static final AppMonitorService _instance = AppMonitorService._internal();

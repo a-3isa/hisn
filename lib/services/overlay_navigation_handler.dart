@@ -20,7 +20,9 @@ class OverlayNavigationHandler {
     BuildContext? contextForSnackBar,
   }) async {
     if (navigator == null) {
-      if (kDebugMode) debugPrint('[OverlayNav] Navigator is null');
+      if (kDebugMode) {
+        debugPrint('[OverlayNav] Navigator is null');
+      }
       return;
     }
 
@@ -37,7 +39,9 @@ class OverlayNavigationHandler {
       return;
     }
 
-    if (kDebugMode) debugPrint('[OverlayNav] Unknown content type: $contentType');
+    if (kDebugMode) {
+      debugPrint('[OverlayNav] Unknown content type: $contentType');
+    }
     if (contextForSnackBar != null) {
       ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
         SnackBar(
@@ -61,8 +65,10 @@ class OverlayNavigationHandler {
     try {
       final surahInfo = await DatabaseService().getSurahInfo(surahId);
       if (surahInfo == null) {
-        if (kDebugMode) debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
-        if (contextForSnackBar != null) {
+        if (kDebugMode) {
+          debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
+        }
+        if (contextForSnackBar != null && contextForSnackBar.mounted) {
           ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
             SnackBar(content: Text('Error: Surah $surahId not found')),
           );
@@ -89,8 +95,7 @@ class OverlayNavigationHandler {
 
       await navigator.push(
         PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              SurahScreen(
+          pageBuilder: (context, animation, secondaryAnimation) => SurahScreen(
             pageNumber: targetPage,
             ayahUQNum: ayahUniqueId == null ? null : ayahUniqueId + 1,
           ),
@@ -99,7 +104,9 @@ class OverlayNavigationHandler {
         ),
       );
     } catch (e) {
-      if (kDebugMode) debugPrint('[OverlayNav] Navigation error: $e');
+      if (kDebugMode) {
+        debugPrint('[OverlayNav] Navigation error: $e');
+      }
     }
   }
 
@@ -112,7 +119,9 @@ class OverlayNavigationHandler {
     final adhkarId = args['adhkarId'] as int?;
 
     if (kDebugMode) {
-      debugPrint('[OverlayNav] Adhkar: adhkarId=$adhkarId, categoryName=$categoryName');
+      debugPrint(
+        '[OverlayNav] Adhkar: adhkarId=$adhkarId, categoryName=$categoryName',
+      );
     }
 
     try {
@@ -120,10 +129,14 @@ class OverlayNavigationHandler {
 
       if (adhkarId != null && adhkarId > 0) {
         category = await DatabaseService().getCategoryForAdhkar(adhkarId);
-        if (kDebugMode) debugPrint('[OverlayNav] Category by adhkarId: ${category?.nameAr}');
+        if (kDebugMode) {
+          debugPrint('[OverlayNav] Category by adhkarId: ${category?.nameAr}');
+        }
       }
       if (category == null && categoryName != null) {
-        if (kDebugMode) debugPrint('[OverlayNav] Fallback category name: $categoryName');
+        if (kDebugMode) {
+          debugPrint('[OverlayNav] Fallback category name: $categoryName');
+        }
         category = await DatabaseService().getCategoryByName(categoryName);
       }
 
@@ -134,8 +147,10 @@ class OverlayNavigationHandler {
           ),
         );
       } else {
-        if (kDebugMode) debugPrint('[OverlayNav] Category not found');
-        if (contextForSnackBar != null) {
+        if (kDebugMode) {
+          debugPrint('[OverlayNav] Category not found');
+        }
+        if (contextForSnackBar != null && contextForSnackBar.mounted) {
           ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
             const SnackBar(
               content: Text('Category not found'),
@@ -145,7 +160,9 @@ class OverlayNavigationHandler {
         }
       }
     } catch (e) {
-      if (kDebugMode) debugPrint('[OverlayNav] Navigation error: $e');
+      if (kDebugMode) {
+        debugPrint('[OverlayNav] Navigation error: $e');
+      }
     }
   }
 }

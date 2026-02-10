@@ -9,11 +9,12 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
-# Exclude forked package example folders that have broken dependencies
+# Exclude forked package example folders and local package source (deprecations handled in package updates)
 analyzer:
   exclude:
     - packages/**/example/**
     - packages/**/test/**
+    - packages/quran_library/**
 
 linter:
   # The lint rules applied to this project can be customized in the

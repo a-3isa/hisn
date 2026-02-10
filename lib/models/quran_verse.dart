@@ -26,6 +26,8 @@ class QuranVerse {
     };
   }
 
+  String toJson() => toMap().toString();
+
   factory QuranVerse.fromMap(Map<String, dynamic> map) {
     return QuranVerse(
       id: map['id'] as int?,

@@ -65,8 +65,7 @@ class PerformanceLogger {
     if (!kDebugMode) return;
 
     // Store query time for statistics
-    _queryTimes.putIfAbsent(queryName, () => []);
-    _queryTimes[queryName]!.add(milliseconds);
+    _queryTimes.putIfAbsent(queryName, () => []).add(milliseconds);
 
     // Warn on slow queries
     if (milliseconds > slowQueryThreshold) {

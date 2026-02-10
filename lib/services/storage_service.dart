@@ -18,10 +18,44 @@ import '../models/prayer_record.dart';
 
 import '../models/quran_verse.dart';
 import '../utils/constants.dart';
+import '../utils/error_handler.dart';
 
 /// StorageService handles all local data persistence for the app.
 ///
-/// Uses Hive for Flutter-side storage and SharedPreferences for native code communication.
+/// **Purpose:**
+/// Centralized storage management using Hive (Flutter) and SharedPreferences
+/// (native bridge) for cross-platform data persistence.
+///
+/// **Architecture:**
+/// - Static methods for singleton-like access
+/// - Hive boxes for Flutter-only data (settings, bookmarks, etc.)
+/// - SharedPreferences for native code communication (Kotlin/iOS can read)
+/// - ValueNotifier for reactive settings updates
+///
+/// **Storage Strategy:**
+/// - **Hive (Flutter-only):**
+///   - App settings, blocked apps, bookmarks
+///   - Content indices, recently shown IDs
+///   - Adhkar counters, last read positions
+///
+/// - **SharedPreferences (Native-accessible):**
+///   - Scheduled content (read by native ContentManager)
+///   - User statistics (read by native services)
+///   - Blocked apps list (read by native monitor service)
+///   - Prayer times and completion tracking
+///
+/// **Key Features:**
+/// - Thread-safe initialization
+/// - Early return if already initialized
+/// - Error handling with ErrorHandler
+/// - Data export functionality (JSON)
+/// - Clear all data functionality
+///
+/// **Privacy:**
+/// - All data stored locally
+/// - No external data transmission
+/// - Clear all data option available
+/// - Export data for user control
 class StorageService {
   // Private constructor to prevent instantiation
   StorageService();
@@ -79,7 +113,7 @@ class StorageService {
     // Early return if already initialized
     if (_isInitialized) {
       if (kDebugMode) {
-        print('[StorageService] Already initialized, skipping');
+        ErrorHandler.logInfo('StorageService: Already initialized, skipping');
       }
       return;
     }
@@ -88,7 +122,7 @@ class StorageService {
       // Initialize SharedPreferences for native code communication
       _nativePrefs = await SharedPreferences.getInstance();
       if (kDebugMode) {
-        print('[StorageService] SharedPreferences initialized (native bridge)');
+        ErrorHandler.logInfo('StorageService: SharedPreferences initialized (native bridge)');
       }
 
       // Initialize Hive (should already be initialized in main.dart)
@@ -99,7 +133,7 @@ class StorageService {
       _settingsBox = await Hive.openBox(AppConstants.hiveSettingsBox);
 
       if (kDebugMode) {
-        print('[StorageService] Settings box opened (content box lazy-loaded)');
+        ErrorHandler.logInfo('StorageService: Settings box opened (content box lazy-loaded)');
       }
 
       // Initialize notifier with loaded settings
@@ -132,25 +166,25 @@ class StorageService {
           'interruption_interval_minutes',
         );
         if (kDebugMode) {
-          print(
+          ErrorHandler.logError(
             '[StorageService] ✓ Synced interval ${settings.interruptionIntervalMinutes} '
             'to native (verified: $writtenValue)',
           );
         }
       } catch (e) {
         if (kDebugMode) {
-          print('[StorageService] Error loading settings for notifier: $e');
+          ErrorHandler.logError('[StorageService] Error loading settings for notifier: $e');
         }
       }
 
       _isInitialized = true;
 
       if (kDebugMode) {
-        print('[StorageService] Storage initialization complete');
+        ErrorHandler.logInfo('StorageService: Storage initialization complete');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error during initialization: $e');
+        ErrorHandler.logError('StorageService: Error during initialization', error: e);
       }
       rethrow;
     }
@@ -213,7 +247,7 @@ class StorageService {
           'interruption_interval_minutes',
         );
         if (kDebugMode) {
-          print(
+          ErrorHandler.logError(
             '[StorageService] ✓ Synced interval to native: ${settings.interruptionIntervalMinutes} '
             '(verified: $writtenValue)',
           );
@@ -221,7 +255,7 @@ class StorageService {
       }
 
       if (kDebugMode) {
-        print('[StorageService] Settings saved (and synced to native)');
+        ErrorHandler.logInfo('StorageService: Settings saved (and synced to native)');
       }
 
       // Sync unlock duration to iOS App Group
@@ -232,7 +266,7 @@ class StorageService {
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving settings: $e');
+        ErrorHandler.logError('StorageService: Error saving settings', error: e);
       }
       rethrow;
     }
@@ -247,14 +281,14 @@ class StorageService {
       final jsonString = _settingsBox!.get(_keyAppSettings) as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print('[StorageService] No saved settings, returning defaults');
+          ErrorHandler.logError('[StorageService] No saved settings, returning defaults');
         }
         return AppSettings.defaults();
       }
       return AppSettings.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error loading settings: $e');
+        ErrorHandler.logError('StorageService: Error loading settings', error: e);
       }
       return AppSettings.defaults();
     }
@@ -270,11 +304,11 @@ class StorageService {
       // Save to SharedPreferences so native Android code can also access it
       await _nativePrefs!.setString('user_stats', jsonString);
       if (kDebugMode) {
-        print('[StorageService] Statistics saved to SharedPreferences');
+        ErrorHandler.logInfo('StorageService: Statistics saved to SharedPreferences');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving statistics: $e');
+        ErrorHandler.logError('StorageService: Error saving statistics', error: e);
       }
       rethrow;
     }
@@ -297,20 +331,20 @@ class StorageService {
       // Read from SharedPreferences (native Android code also writes here)
       final jsonString = _nativePrefs!.getString('user_stats');
       if (kDebugMode) {
-        print(
-          '[StorageService] Loading stats, json: ${jsonString?.substring(0, (jsonString.length > 100 ? 100 : jsonString.length))}...',
+        ErrorHandler.logInfo(
+          'StorageService: Loading stats, json: ${jsonString?.substring(0, (jsonString.length > 100 ? 100 : jsonString.length))}...',
         );
       }
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print('[StorageService] No saved statistics, returning initial');
+          ErrorHandler.logInfo('StorageService: No saved statistics, returning initial');
         }
         return UserStatistics.initial();
       }
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error loading statistics: $e');
+        ErrorHandler.logError('StorageService: Error loading statistics', error: e);
       }
       return UserStatistics.initial();
     }
@@ -323,8 +357,8 @@ class StorageService {
       final jsonString = _nativePrefs!.getString('user_stats');
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print(
-            '[StorageService] No saved statistics (sync), returning initial',
+          ErrorHandler.logInfo(
+            'StorageService: No saved statistics (sync), returning initial',
           );
         }
         return UserStatistics.initial();
@@ -332,7 +366,7 @@ class StorageService {
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error loading statistics: $e');
+        ErrorHandler.logError('StorageService: Error loading statistics', error: e);
       }
       return UserStatistics.initial();
     }
@@ -348,11 +382,11 @@ class StorageService {
       final jsonString = json.encode(jsonList);
       await _settingsBox!.put(_keyBlockedApps, jsonString);
       if (kDebugMode) {
-        print('[StorageService] Blocked apps saved (${apps.length} apps)');
+        ErrorHandler.logInfo('StorageService: Blocked apps saved (${apps.length} apps)');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving blocked apps: $e');
+        ErrorHandler.logError('StorageService: Error saving blocked apps', error: e);
       }
       rethrow;
     }
@@ -370,13 +404,11 @@ class StorageService {
       final jsonString = json.encode(packageNames);
       await _nativePrefs!.setString('blocked_apps_list', jsonString);
       if (kDebugMode) {
-        print(
-          '[StorageService] Saved native blocked list to SharedPrefs: $jsonString',
-        );
+        ErrorHandler.logInfo('StorageService: Saved native blocked list to SharedPrefs: $jsonString');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving native blocked list: $e');
+        ErrorHandler.logError('StorageService: Error saving native blocked list', error: e);
       }
     }
   }
@@ -390,7 +422,7 @@ class StorageService {
       final jsonString = _settingsBox!.get(_keyBlockedApps) as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print('[StorageService] No saved blocked apps, returning empty list');
+          ErrorHandler.logInfo('StorageService: No saved blocked apps, returning empty list');
         }
         return [];
       }
@@ -400,7 +432,7 @@ class StorageService {
           .toList();
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error loading blocked apps: $e');
+        ErrorHandler.logError('StorageService: Error loading blocked apps', error: e);
       }
       return [];
     }
@@ -416,11 +448,11 @@ class StorageService {
     try {
       await _settingsBox!.put(_keyLastContentUpdate, date.toIso8601String());
       if (kDebugMode) {
-        print('[StorageService] Last update date saved: $date');
+        ErrorHandler.logInfo('StorageService: Last update date saved: $date');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving last update date: $e');
+        ErrorHandler.logError('StorageService: Error saving last update date', error: e);
       }
       rethrow;
     }
@@ -439,7 +471,7 @@ class StorageService {
       return DateTime.parse(dateString);
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error getting last update date: $e');
+        ErrorHandler.logError('StorageService: Error getting last update date', error: e);
       }
       return null;
     }
@@ -458,7 +490,7 @@ class StorageService {
       );
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving daily count: $e');
+        ErrorHandler.logError('StorageService: Error saving daily count', error: e);
       }
       rethrow;
     }
@@ -479,7 +511,7 @@ class StorageService {
       return (_settingsBox!.get(_keyDailyInterruptionCount) as int?) ?? 0;
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error getting daily count: $e');
+        ErrorHandler.logError('StorageService: Error getting daily count', error: e);
       }
       return 0;
     }
@@ -498,11 +530,11 @@ class StorageService {
         time.toIso8601String(),
       );
       if (kDebugMode) {
-        print('[StorageService] Last interruption time saved: $time');
+        ErrorHandler.logInfo('StorageService: Last interruption time saved: $time');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error saving last interruption time: $e');
+        ErrorHandler.logError('StorageService: Error saving last interruption time', error: e);
       }
     }
   }
@@ -519,7 +551,7 @@ class StorageService {
       return DateTime.parse(timeString);
     } catch (e) {
       if (kDebugMode) {
-        print('[StorageService] Error loading last interruption time: $e');
+        ErrorHandler.logError('StorageService: Error loading last interruption time', error: e);
       }
       return null;
     }
@@ -629,7 +661,7 @@ class StorageService {
       final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print('[StorageService] No scheduled content found');
+          ErrorHandler.logError('[StorageService] No scheduled content found');
         }
         return null;
       }
@@ -789,7 +821,7 @@ class StorageService {
       final jsonString = _settingsBox!.get('prayer_settings') as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          print(
+          ErrorHandler.logError(
             '[StorageService] No saved prayer settings, returning defaults',
           );
         }
@@ -874,7 +906,7 @@ class StorageService {
               records.add(record);
             } catch (e) {
               if (kDebugMode) {
-                print('[StorageService] Error parsing prayer record: $e');
+                ErrorHandler.logError('[StorageService] Error parsing prayer record: $e');
               }
             }
           }
@@ -1025,7 +1057,7 @@ class StorageService {
             return jsonMap.map((key, value) => MapEntry(key, value as int));
           } catch (e) {
             if (kDebugMode) {
-              print('[StorageService] Error parsing native counters: $e');
+              ErrorHandler.logError('[StorageService] Error parsing native counters: $e');
             }
           }
         }
@@ -1296,11 +1328,19 @@ class StorageService {
   // ================== Clear Data ==================
 
   /// Clear all stored data (for debugging/reset)
+  /// This clears Hive boxes. SharedPreferences should be cleared separately.
   static Future<void> clearAll() async {
     _ensureInitialized();
-    await _settingsBox!.clear();
-    if (kDebugMode) {
-      print('[StorageService] All data cleared');
+    try {
+      await _settingsBox!.clear();
+      // Also clear SharedPreferences (native bridge)
+      if (_nativePrefs != null) {
+        await _nativePrefs!.clear();
+      }
+      ErrorHandler.logInfo('StorageService: All data cleared');
+    } catch (e) {
+      ErrorHandler.logError('StorageService: Error clearing all data', error: e);
+      rethrow;
     }
   }
 }

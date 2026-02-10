@@ -12,6 +12,7 @@ import '../models/content_item.dart';
 import '../models/quran_verse.dart';
 import '../models/surah_info.dart';
 import '../data/surah_static_data.dart';
+import '../utils/error_handler.dart';
 
 /// LRU Cache implementation using LinkedHashMap
 class LruCache<K, V> {
@@ -54,12 +55,58 @@ class LruCache<K, V> {
     _misses = 0;
   }
 
+  /// Trim cache to target size (for memory pressure)
+  void trimToSize(int targetSize) {
+    while (_cache.length > targetSize) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
+
+  /// Evict oldest entries if over limit
+  void evictOldest(int count) {
+    for (int i = 0; i < count && _cache.isNotEmpty; i++) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
+
   int get length => _cache.length;
   int get hits => _hits;
   int get misses => _misses;
   double get hitRate => (_hits + _misses) > 0 ? _hits / (_hits + _misses) : 0.0;
 }
 
+/// DatabaseService manages SQLite database operations for Quran and Adhkar content.
+///
+/// **Purpose:**
+/// Provides efficient access to Quran verses and Hisnul Muslim adhkar content
+/// with caching and performance optimizations.
+///
+/// **Architecture:**
+/// - Singleton pattern ensures single database connection
+/// - Lazy initialization: Databases loaded on first access
+/// - LRU caches for frequently accessed queries
+/// - Parallel initialization for faster startup
+///
+/// **Databases:**
+/// - Quran database: Contains all Quran verses with page, surah, and ayah info
+/// - Hisn database: Contains adhkar categories and items
+///
+/// **Performance Optimizations:**
+/// - LRU caches for pages (50), surahs (20), categories (20)
+/// - Static cache for surah list (never changes)
+/// - Lazy loading: Only load what's needed
+/// - Cache trimming on memory pressure
+/// - Non-essential cache clearing on app pause
+///
+/// **Memory Management:**
+/// - `clearNonEssentialCaches()`: Clears page, surah, and category caches
+/// - `trimCaches()`: Reduces cache sizes by half
+/// - Keeps surah list cache (small and critical)
+///
+/// **Error Handling:**
+/// - All errors logged via ErrorHandler
+/// - Graceful fallbacks for missing data
+/// - Retry mechanism for initialization failures
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
   factory DatabaseService() => _instance;
@@ -84,9 +131,26 @@ class DatabaseService {
 
   // LRU Caches for query results
   // Cache sizes: 50 pages for verses (covers typical reading session), 20 surahs, 20 categories
+  // These limits help manage memory usage
   final LruCache<int, List<QuranVerse>> _versesPageCache = LruCache(50);
   final LruCache<int, List<ContentItem>> _versesSurahCache = LruCache(20);
   final LruCache<int, List<AdhkarItem>> _adhkarCategoryCache = LruCache(20);
+
+  /// Clear non-essential caches (for memory pressure)
+  /// Keeps surah list cache as it's small and frequently accessed
+  void clearNonEssentialCaches() {
+    _versesPageCache.clear();
+    _versesSurahCache.clear();
+    _adhkarCategoryCache.clear();
+    // Note: _cachedSurahs is kept as it's small and critical
+  }
+
+  /// Trim caches to reduce memory usage
+  void trimCaches() {
+    _versesPageCache.trimToSize(25); // Reduce to half
+    _versesSurahCache.trimToSize(10);
+    _adhkarCategoryCache.trimToSize(10);
+  }
 
   // Static cache for Surah list (never changes, so cache permanently)
   static List<SurahInfo>? _cachedSurahs;
@@ -111,7 +175,10 @@ class DatabaseService {
       await Future.wait([quranDatabase, hisnDatabase]);
     } catch (e) {
       if (kDebugMode) {
-        print('[DatabaseService] waitForInitialization failed: $e');
+        ErrorHandler.logError(
+          'DatabaseService: waitForInitialization failed',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -170,7 +237,9 @@ class DatabaseService {
       final columns = await db.rawQuery('PRAGMA table_info(`ALL`)');
       _hasPageColumn = columns.any((col) => col['name'] == 'page');
       if (kDebugMode) {
-        print('[DatabaseService] Page column exists: $_hasPageColumn');
+        ErrorHandler.logInfo(
+          'DatabaseService: Page column exists: $_hasPageColumn',
+        );
       }
       if (!_hasPageColumn!) {
         print(
@@ -181,7 +250,10 @@ class DatabaseService {
     } catch (e) {
       _hasPageColumn = false;
       if (kDebugMode) {
-        print('[DatabaseService] Error checking page column: $e');
+        ErrorHandler.logError(
+          'DatabaseService: Error checking page column',
+          error: e,
+        );
       }
     }
   }
@@ -198,13 +270,16 @@ class DatabaseService {
       final expectedIndexes = ['idx_page', 'idx_sura', 'idx_sura_aya'];
       for (final idx in expectedIndexes) {
         if (!indexNames.contains(idx)) {
-          print('[DatabaseService] ⚠️ Missing index: $idx');
+          ErrorHandler.logWarning('DatabaseService: Missing index: $idx');
         }
       }
 
-      print('[DatabaseService] Indexes found: $indexNames');
+      ErrorHandler.logInfo('DatabaseService: Indexes found: $indexNames');
     } catch (e) {
-      print('[DatabaseService] Error verifying indexes: $e');
+      ErrorHandler.logError(
+        'DatabaseService: Error verifying indexes',
+        error: e,
+      );
     }
   }
 
@@ -234,16 +309,15 @@ class DatabaseService {
         // The overlay reads 'flutter.quran_content_index' because SharedPreferences (Android) prefix keys with "flutter."
         // We use 'quran_content_index' here which results in 'flutter.quran_content_index' in the XML.
         await prefs.setInt('quran_content_index', count);
-        if (kDebugMode) {
-          print(
-            '[DatabaseService] Saved last read index: $count (Surah $surahNumber, Ayah $ayahNumber)',
-          );
-        }
+        ErrorHandler.logInfo(
+          'DatabaseService: Saved last read index: $count (Surah $surahNumber, Ayah $ayahNumber)',
+        );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error setting last read index: $e');
-      }
+      ErrorHandler.logError(
+        'DatabaseService: Error setting last read index',
+        error: e,
+      );
     }
   }
 
@@ -558,7 +632,26 @@ class DatabaseService {
   }
 
   /// Get SurahInfo by ID. Uses cached surah list when available to avoid DB query.
+  /// Get surah info by ID. Uses cached surah list if available to avoid DB query.
+  /// Falls back to DB query only if cache is not loaded.
   Future<SurahInfo?> getSurahInfo(int surahId) async {
+    // Prefer cached surah list if available (faster and consistent with getSurahs)
+    if (_cachedSurahs != null) {
+      try {
+        final surah = _cachedSurahs!.firstWhere(
+          (s) => s.id == surahId,
+          orElse: () => throw StateError('Surah $surahId not found'),
+        );
+        return surah;
+      } catch (e) {
+        // If not found in cache, fall through to DB query
+        if (kDebugMode) {
+          print('[DatabaseService] Surah $surahId not in cache, querying DB');
+        }
+      }
+    }
+
+    // Fallback to DB query if cache not loaded
     // Prefer cached surah list (full metadata, no extra query)
     if (_cachedSurahs != null) {
       for (final s in _cachedSurahs!) {

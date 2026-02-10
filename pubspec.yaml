@@ -38,6 +38,8 @@ dependencies:
   # Utilities
   intl: ^0.20.2
   http: ^1.1.2
+  crypto: ^3.0.3
+  webview_flutter: ^4.4.2
 
   # UI Components
   # fl_chart: ^0.66.0 <-- Removed

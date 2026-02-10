@@ -18,7 +18,7 @@ import 'app_localizations_en.dart';
 /// `supportedLocales` list. For example:
 ///
 /// ```dart
-/// import 'l10n/app_localizations.dart';
+/// import 'generated/app_localizations.dart';
 ///
 /// return MaterialApp(
 ///   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -475,6 +475,318 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)'**
   String get showOverlayDuringUsageHint;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// No description provided for @minutesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String minutesShort(int minutes);
+
+  /// No description provided for @requiredPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Required Permissions'**
+  String get requiredPermissions;
+
+  /// No description provided for @usageAccessLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage Access'**
+  String get usageAccessLabel;
+
+  /// No description provided for @usageAccessHint.
+  ///
+  /// In en, this message translates to:
+  /// **'To detect which apps are opened'**
+  String get usageAccessHint;
+
+  /// No description provided for @overlayPermissionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display Over Apps'**
+  String get overlayPermissionLabel;
+
+  /// No description provided for @overlayPermissionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'To show reminder overlay'**
+  String get overlayPermissionHint;
+
+  /// No description provided for @notificationPermissionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationPermissionLabel;
+
+  /// No description provided for @notificationPermissionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For prayer time notifications'**
+  String get notificationPermissionHint;
+
+  /// No description provided for @locationPermissionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get locationPermissionLabel;
+
+  /// No description provided for @locationPermissionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For accurate prayer times'**
+  String get locationPermissionHint;
+
+  /// No description provided for @permissionGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get permissionGranted;
+
+  /// No description provided for @permissionFix.
+  ///
+  /// In en, this message translates to:
+  /// **'FIX'**
+  String get permissionFix;
+
+  /// No description provided for @languageSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LANGUAGE'**
+  String get languageSectionTitle;
+
+  /// No description provided for @themeSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'THEME'**
+  String get themeSectionTitle;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get themeAuto;
+
+  /// No description provided for @comingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Soon'**
+  String get comingSoon;
+
+  /// No description provided for @supportSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SUPPORT'**
+  String get supportSectionTitle;
+
+  /// No description provided for @donationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Donation is optional to support the team to keep developing the app and make you happy'**
+  String get donationDescription;
+
+  /// No description provided for @donateButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Donate / Support Us'**
+  String get donateButtonLabel;
+
+  /// No description provided for @otherSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'OTHER'**
+  String get otherSectionTitle;
+
+  /// No description provided for @resetAllDataLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset All Data'**
+  String get resetAllDataLabel;
+
+  /// No description provided for @clearAllDataButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear All Data'**
+  String get clearAllDataButton;
+
+  /// No description provided for @allDataClearedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'All data cleared successfully'**
+  String get allDataClearedSuccess;
+
+  /// No description provided for @errorClearingData.
+  ///
+  /// In en, this message translates to:
+  /// **'Error clearing data: {error}'**
+  String errorClearingData(String error);
+
+  /// No description provided for @privacyPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Policy'**
+  String get privacyPolicy;
+
+  /// No description provided for @helpAndFaq.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & FAQ'**
+  String get helpAndFaq;
+
+  /// No description provided for @helpAndFaqSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help and answers to common questions'**
+  String get helpAndFaqSubtitle;
+
+  /// No description provided for @aboutHesn.
+  ///
+  /// In en, this message translates to:
+  /// **'About Hesn'**
+  String get aboutHesn;
+
+  /// No description provided for @exportData.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Data'**
+  String get exportData;
+
+  /// No description provided for @exportDataSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download your app data as JSON'**
+  String get exportDataSubtitle;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get warning;
+
+  /// No description provided for @resetDataConfirmationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset All Data?'**
+  String get resetDataConfirmationTitle;
+
+  /// No description provided for @resetDataConfirmationContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This will delete all your statistics, settings, and blocked apps. This action cannot be undone.'**
+  String get resetDataConfirmationContent;
+
+  /// No description provided for @clearDataConfirmationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear All Data?'**
+  String get clearDataConfirmationTitle;
+
+  /// No description provided for @clearDataConfirmationContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This will delete all your app data including:\n• Settings\n• Statistics\n• Bookmarks\n• Blocked apps\n• Prayer records\n\nThis action cannot be undone.'**
+  String get clearDataConfirmationContent;
+
+  /// No description provided for @homeTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Building your spiritual fortress, one choice at a time'**
+  String get homeTagline;
+
+  /// No description provided for @aboutHesnContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran and Supplications.\n\nBuilt with ❤️ and تقوى'**
+  String get aboutHesnContent;
+
+  /// No description provided for @privacyPolicyContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your privacy is important to us. All data is stored locally on your device. We do not collect or transmit any personal information.\n\nThe app requires permissions to:\n• Monitor app usage (to detect blocked apps)\n• Display overlays (to show content)\n• Access location (for accurate prayer times)\n• Send notifications (for prayer reminders)\n\nAll data remains on your device and is never shared.'**
+  String get privacyPolicyContent;
+
+  /// No description provided for @exportedDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported Data'**
+  String get exportedDataTitle;
+
+  /// No description provided for @exportedDataContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data has been exported:\n\n{json}...'**
+  String exportedDataContent(String json);
+
+  /// No description provided for @errorExportingData.
+  ///
+  /// In en, this message translates to:
+  /// **'Error exporting data: {error}'**
+  String errorExportingData(String error);
+
+  /// No description provided for @ok.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
+
+  /// No description provided for @privacyAndData.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & Data'**
+  String get privacyAndData;
+
+  /// No description provided for @privacyPolicySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View our privacy policy'**
+  String get privacyPolicySubtitle;
+
+  /// No description provided for @clearDataSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all app data and reset to defaults'**
+  String get clearDataSubtitle;
+
+  /// No description provided for @restoreHiddenSections.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Hidden Sections'**
+  String get restoreHiddenSections;
 }
 
 class _AppLocalizationsDelegate

@@ -1,15 +1,16 @@
 // lib/screens/onboarding_screen.dart
 // Premium 4-screen onboarding flow for first-time users
+import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../l10n/app_localizations.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../utils/constants.dart';
 
-import '../utils/constants.dart';
 import '../services/app_monitor_service.dart';
 import '../services/analytics_service.dart';
 import '../services/prayer_service.dart';
@@ -18,7 +19,8 @@ import '../services/storage_service.dart';
 import '../models/prayer_time_settings.dart';
 import 'app_selection_screen.dart';
 import 'home_screen.dart';
-// import '../widgets/prominent_disclosure_dialog.dart';
+import '../widgets/permission_explanation_dialog.dart';
+import '../utils/error_handler.dart';
 
 /// OnboardingScreen shows a premium 4-page introduction to the app.
 /// Only shown once on first launch.
@@ -116,23 +118,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Future<void> _requestStandardPermissions() async {
-    // Request Notification
+    // Request Notification with explanation dialog
     if (!_notificationGranted) {
-      final status = await Permission.notification.request();
-      if (mounted) {
-        setState(() => _notificationGranted = status.isGranted);
-      }
+      await PermissionExplanationDialog.showNotification(context, () async {
+        final status = await Permission.notification.request();
+        if (mounted) {
+          setState(() => _notificationGranted = status.isGranted);
+        }
+      });
     }
 
-    // Request Location immediately after
+    // Request Location with explanation dialog
     if (!_locationGranted) {
-      final status = await Permission.location.request();
-      if (mounted) {
+      // ignore: use_build_context_synchronously - callback only uses mounted/setState after await
+      await PermissionExplanationDialog.showLocation(context, () async {
+        final status = await Permission.location.request();
+        if (!mounted) return;
         setState(() => _locationGranted = status.isGranted);
-      }
-      if (status.isGranted) {
-        _syncLocationInBackground();
-      }
+        if (status.isGranted) {
+          _syncLocationInBackground();
+        }
+      });
     }
   }
 
@@ -199,9 +205,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (mounted) {
       // Without Family Controls (iOS notification-only build), skip app selection and go home
       if (!AppConstants.useFamilyControls) {
-        Navigator.of(context).pushReplacement(
+        unawaited(Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
+        ));
         return;
       }
       await Navigator.of(context).push(
@@ -244,7 +250,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) {
+      return const Scaffold(
+        backgroundColor: AppConstants.backgroundDark,
+        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+      );
+    }
     final pages = _buildPages(l10n);
 
     return Scaffold(
@@ -280,7 +292,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         builder: (context, child) {
                           double pageOffset = 0;
                           if (_pageController.position.haveDimensions) {
-                            pageOffset = _pageController.page! - index;
+                            final page =
+                                _pageController.page ?? index.toDouble();
+                            pageOffset = page - index;
                           }
                           return _buildPage(pages[index], l10n, pageOffset);
                         },
@@ -437,8 +451,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     overlayGranted: _overlayGranted,
                     usageGranted: _usageGranted,
                     onOverlayTap: () async {
-                      await AppMonitorService().requestOverlayPermission();
-                      // Status will be updated via didChangeAppLifecycleState
+                      await PermissionExplanationDialog.showOverlay(
+                        context,
+                        () async {
+                          await AppMonitorService().requestOverlayPermission();
+                          // Status will be updated via didChangeAppLifecycleState
+                        },
+                      );
                     },
                     onUsageTap: () => _requestUsageStatsPermission(),
                   ),
@@ -538,12 +557,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Future<void> _requestUsageStatsPermission() async {
-    const channel = MethodChannel('com.hesn.app/monitor');
-    try {
-      await channel.invokeMethod('requestUsageStatsPermission');
-    } catch (e) {
-      print('Error requesting usage stats permission: $e');
-    }
+    if (!Platform.isAndroid) return; // Usage stats is Android-only
+    await PermissionExplanationDialog.showUsageStats(context, () async {
+      const channel = MethodChannel('com.hesn.app/monitor');
+      try {
+        await channel.invokeMethod('requestUsageStatsPermission');
+        await _checkPermissions();
+      } catch (e) {
+        ErrorHandler.logError(
+          'Onboarding: Error requesting usage stats permission',
+          error: e,
+        );
+      }
+    });
   }
 
   /// Sync location settings in background without blocking UI
@@ -562,7 +588,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           await prayerService.syncPrayerTimesToNative();
         }
       } catch (e) {
-        print('Error fetching location in background: $e');
+        ErrorHandler.logError(
+          'Onboarding: Error fetching location in background',
+          error: e,
+        );
       }
     });
   }

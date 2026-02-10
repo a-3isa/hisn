@@ -392,10 +392,10 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                 textDirection: TextDirection.rtl,
               ),
 
-              if (_content?.transliteration != null) ...[
+              if (_content?.transliteration case final t?) ...[
                 const SizedBox(height: 16),
                 Text(
-                  _content!.transliteration!,
+                  t,
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 15,
@@ -470,31 +470,31 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
 
   Future<void> _handleNavigateToSource() async {
     _log('User chose to navigate to source');
-    if (_content == null) return;
+    final content = _content;
+    if (content == null) return;
 
     // Log analytics
     AnalyticsService().logUserAction(
       action: 'navigate_to_source',
-      contentId: _content!.id,
+      contentId: content.id,
     );
 
     // Prepare navigation data
-    final Map<String, dynamic> args = {'contentType': _content!.type};
+    final Map<String, dynamic> args = {'contentType': content.type};
 
-    if (_content!.isQuran) {
-      args['surahId'] = _content!.surahId;
-      // Use endAyahNum if available (for chunk navigation), else fallback to start ayah
-      args['ayahNum'] = _content!.endAyahNum ?? _content!.ayahNum;
-      if (_content!.ayahUQnumber != null) {
-        args['ayahUQnumber'] = _content!.ayahUQnumber;
+    if (content.isQuran) {
+      args['surahId'] = content.surahId;
+      args['ayahNum'] = content.endAyahNum ?? content.ayahNum;
+      if (content.ayahUQnumber != null) {
+        args['ayahUQnumber'] = content.ayahUQnumber;
       }
-      if (_content!.page != null) {
-        args['page'] = _content!.page;
+      if (content.page != null) {
+        args['page'] = content.page;
       }
-    } else if (_content!.isSupplication) {
-      final adhkarId = int.tryParse(_content!.id.split('_').last) ?? 0;
+    } else if (content.isSupplication) {
+      final adhkarId = int.tryParse(content.id.split('_').last) ?? 0;
       args['adhkarId'] = adhkarId;
-      args['categoryName'] = _content!.categoryName;
+      args['categoryName'] = content.categoryName;
     }
 
     // Call native method
@@ -540,30 +540,30 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
       }
     }
 
-    if (_content == null || !_content!.hasNavigationData) {
+    final content = _content;
+    if (content == null || !content.hasNavigationData) {
       return const SizedBox.shrink();
     }
 
     bool shouldShow = false;
+    final prayerTimes = _prayerTimes;
 
     // 1. Quran -> Always Show
-    if (_content!.isQuran) {
+    if (content.isQuran) {
       shouldShow = true;
     }
     // 2. Adhkar -> Strict Time Check
-    else if (_content!.isSupplication) {
-      if (_content!.categoryId == 1) {
-        // Morning Adhkar
-        if (_prayerTimes != null &&
-            DateTime.now().isAfter(_prayerTimes!.fajr) &&
-            DateTime.now().isBefore(_prayerTimes!.dhuhr)) {
+    else if (content.isSupplication) {
+      if (content.categoryId == 1) {
+        if (prayerTimes != null &&
+            DateTime.now().isAfter(prayerTimes.fajr) &&
+            DateTime.now().isBefore(prayerTimes.dhuhr)) {
           shouldShow = true;
         }
-      } else if (_content!.categoryId == 2) {
-        // Evening Adhkar
-        if (_prayerTimes != null &&
-            DateTime.now().isAfter(_prayerTimes!.asr) &&
-            DateTime.now().isBefore(_prayerTimes!.maghrib)) {
+      } else if (content.categoryId == 2) {
+        if (prayerTimes != null &&
+            DateTime.now().isAfter(prayerTimes.asr) &&
+            DateTime.now().isBefore(prayerTimes.maghrib)) {
           shouldShow = true;
         }
       }

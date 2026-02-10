@@ -340,7 +340,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
                         );
                       }
 
-                      double? direction = snapshot.data!.heading;
+                      double? direction = snapshot.data?.heading;
 
                       if (direction == null) {
                         return Center(
@@ -765,7 +765,7 @@ class _CalibrationOverlayState extends State<_CalibrationOverlay>
             child: FadeTransition(
               opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
                 CurvedAnimation(
-                  parent: ModalRoute.of(context)!.animation!,
+                  parent: ModalRoute.of(context)?.animation ?? const AlwaysStoppedAnimation(1.0),
                   curve: Curves.easeOut,
                 ),
               ),

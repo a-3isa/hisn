@@ -115,18 +115,18 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       actions: [
         if (!_isLoading && _adhkarList.isNotEmpty) ...[
           IconButton(
-            icon: const Icon(Icons.format_list_bulleted_rounded),
-            color: AppConstants.textSecondary,
-            onPressed: _showAdhkarList,
-            tooltip: 'Show List',
-          ),
-          IconButton(
             iconSize: 30,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             icon: const Icon(Icons.refresh_rounded),
             color: AppConstants.textSecondary,
             onPressed: _resetCurrentCounter,
             tooltip: 'Reset counter',
+          ),
+          IconButton(
+            icon: const Icon(Icons.format_list_bulleted_rounded),
+            color: AppConstants.textSecondary,
+            onPressed: _showAdhkarList,
+            tooltip: 'Show List',
           ),
         ],
       ],

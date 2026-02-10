@@ -16,4 +16,14 @@
     <string name="notification_action_stop">إيقاف الصوت</string>
     <string name="notification_action_dismiss">إغلاق</string>
     <string name="hisn_ul_muslim">حصن المسلم</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_monitor">المراقبة</string>
+    <string name="notification_channel_monitor_description">حالة الخدمة في الخلفية</string>
+    <string name="notification_channel_content">تذكير بالمحتوى</string>
+    <string name="notification_channel_content_description">تذكير بالآيات والأذكار</string>
+    <string name="notification_channel_adhan">الأذان</string>
+    <string name="notification_channel_adhan_description">إشعارات أوقات الصلاة</string>
+    <string name="notification_channel_prayer_alarm">منبه الصلاة</string>
+    <string name="notification_channel_prayer_alarm_description">تنبيهات أوقات الصلاة</string>
 </resources>

@@ -60,8 +60,36 @@ object ContentManager {
     /**
      * Get content from storage (DB) with metadata.
      * Use this method to load content.
+     * 
+     * Priority: Flutter-scheduled content (if available) > Native scheduling
+     * This ensures Flutter is the single source of truth for content scheduling.
      */
     fun getContentWithMetadata(context: Context): ContentWithMetadata {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        
+        // Try to read Flutter-scheduled content first (single source of truth)
+        val scheduledContentJson = prefs.getString("flutter.scheduled_content", null)
+        if (scheduledContentJson != null && scheduledContentJson.isNotEmpty()) {
+            try {
+                val json = org.json.JSONObject(scheduledContentJson)
+                return ContentWithMetadata(
+                    arabicText = json.getString("arabicText"),
+                    reference = json.getString("reference"),
+                    contentType = json.getString("contentType"),
+                    surahId = json.optInt("surahId", 0),
+                    ayahNum = json.optInt("ayahNum", 0),
+                    categoryName = json.optString("categoryName", ""),
+                    categoryId = json.optInt("categoryId", 0),
+                    adhkarId = json.optInt("adhkarId", 0),
+                    repeatCount = json.optInt("repeatCount", 1),
+                    currentCount = json.optInt("currentCount", 0)
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to parse Flutter-scheduled content, falling back to native", e)
+            }
+        }
+        
+        // Fallback to native scheduling if Flutter content not available
         return try {
             getContentFromDatabaseWithMetadata(context)
         } catch (e: Exception) {

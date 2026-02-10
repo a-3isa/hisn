@@ -6,15 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
-import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Enable edge-to-edge for Android 15+ compatibility and consistent display on all devices
-        enableEdgeToEdge()
+        // Edge-to-edge for Android 15+ compatibility and consistent display on all devices
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         PeriodicReminderReceiver.schedule(this)
     }
@@ -248,6 +248,18 @@ class MainActivity: FlutterActivity() {
     override fun onResume() {
         super.onResume()
         
+        // Always check service health when app comes to foreground
+        val isServiceRunning = isServiceRunning(HesnMonitorService::class.java)
+        if (!isServiceRunning) {
+            android.util.Log.w("MainActivity", "HesnMonitorService not running on resume - restarting")
+            try {
+                startMonitorService()
+                android.util.Log.d("MainActivity", "Restarted HesnMonitorService on resume")
+            } catch (e: Exception) {
+                android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService on resume", e)
+            }
+        }
+        
         // Check if service needs to be restarted after background restriction
         val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         val needsRestart = prefs.getBoolean("service_needs_restart", false)
@@ -270,7 +282,7 @@ class MainActivity: FlutterActivity() {
         }
         
         // Schedule periodic health check for service monitoring
-        // Schedules health check every 45 minutes to detect if service has stopped
+        // Schedules health check every 15 minutes to detect if service has stopped
         scheduleServiceHealthCheck()
         
         // Register stats update receiver
@@ -335,9 +347,24 @@ class MainActivity: FlutterActivity() {
     }
     
     private fun startMonitorService() {
-        val intent = Intent(this, HesnMonitorService::class.java)
-        startForegroundService(intent)
-        android.util.Log.d("MainActivity", "Started HesnMonitorService")
+        try {
+            val intent = Intent(this, HesnMonitorService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            android.util.Log.d("MainActivity", "Started HesnMonitorService")
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Failed to start HesnMonitorService", e)
+            // If we can't start from background (Android 12+), set flag for retry when app comes to foreground
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException) {
+                val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                prefs.edit().putBoolean("service_needs_restart", true).apply()
+                android.util.Log.d("MainActivity", "Service start blocked (background), will retry on resume")
+            }
+        }
     }
     
     private fun stopMonitorService() {
@@ -354,12 +381,13 @@ class MainActivity: FlutterActivity() {
     
     private fun scheduleServiceHealthCheck() {
         try {
-            // Periodic health check every 45 minutes (reduces notification frequency; monitoring still reliable)
+            // Periodic health check every 15 minutes (more frequent to catch issues faster)
             val healthCheckRequest = androidx.work.PeriodicWorkRequestBuilder<ServiceHealthWorker>(
-                45, java.util.concurrent.TimeUnit.MINUTES
+                15, java.util.concurrent.TimeUnit.MINUTES
             ).setConstraints(
                 androidx.work.Constraints.Builder()
                     .setRequiresBatteryNotLow(false) // Run even when battery is low
+                    .setRequiresDeviceIdle(false) // Run even when device is active
                     .build()
             ).build()
             

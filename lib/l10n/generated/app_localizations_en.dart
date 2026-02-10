@@ -206,4 +206,174 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get showOverlayDuringUsageHint =>
       'Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String minutesShort(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get requiredPermissions => 'Required Permissions';
+
+  @override
+  String get usageAccessLabel => 'Usage Access';
+
+  @override
+  String get usageAccessHint => 'To detect which apps are opened';
+
+  @override
+  String get overlayPermissionLabel => 'Display Over Apps';
+
+  @override
+  String get overlayPermissionHint => 'To show reminder overlay';
+
+  @override
+  String get notificationPermissionLabel => 'Notifications';
+
+  @override
+  String get notificationPermissionHint => 'For prayer time notifications';
+
+  @override
+  String get locationPermissionLabel => 'Location';
+
+  @override
+  String get locationPermissionHint => 'For accurate prayer times';
+
+  @override
+  String get permissionGranted => 'OK';
+
+  @override
+  String get permissionFix => 'FIX';
+
+  @override
+  String get languageSectionTitle => 'LANGUAGE';
+
+  @override
+  String get themeSectionTitle => 'THEME';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeAuto => 'Auto';
+
+  @override
+  String get comingSoon => 'Soon';
+
+  @override
+  String get supportSectionTitle => 'SUPPORT';
+
+  @override
+  String get donationDescription =>
+      'Donation is optional to support the team to keep developing the app and make you happy';
+
+  @override
+  String get donateButtonLabel => 'Donate / Support Us';
+
+  @override
+  String get otherSectionTitle => 'OTHER';
+
+  @override
+  String get resetAllDataLabel => 'Reset All Data';
+
+  @override
+  String get clearAllDataButton => 'Clear All Data';
+
+  @override
+  String get allDataClearedSuccess => 'All data cleared successfully';
+
+  @override
+  String errorClearingData(String error) {
+    return 'Error clearing data: $error';
+  }
+
+  @override
+  String get privacyPolicy => 'Privacy Policy';
+
+  @override
+  String get helpAndFaq => 'Help & FAQ';
+
+  @override
+  String get helpAndFaqSubtitle => 'Get help and answers to common questions';
+
+  @override
+  String get aboutHesn => 'About Hesn';
+
+  @override
+  String get exportData => 'Export Data';
+
+  @override
+  String get exportDataSubtitle => 'Download your app data as JSON';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get warning => 'Warning';
+
+  @override
+  String get resetDataConfirmationTitle => 'Reset All Data?';
+
+  @override
+  String get resetDataConfirmationContent =>
+      'This will delete all your statistics, settings, and blocked apps. This action cannot be undone.';
+
+  @override
+  String get clearDataConfirmationTitle => 'Clear All Data?';
+
+  @override
+  String get clearDataConfirmationContent =>
+      'This will delete all your app data including:\n• Settings\n• Statistics\n• Bookmarks\n• Blocked apps\n• Prayer records\n\nThis action cannot be undone.';
+
+  @override
+  String get homeTagline =>
+      'Building your spiritual fortress, one choice at a time';
+
+  @override
+  String get aboutHesnContent =>
+      'Hesn (حصن) - Your Spiritual Fortress\n\nVersion 1.0.0\n\nAn Islamic productivity app designed to help you build better digital habits through Quran and Supplications.\n\nBuilt with ❤️ and تقوى';
+
+  @override
+  String get privacyPolicyContent =>
+      'Your privacy is important to us. All data is stored locally on your device. We do not collect or transmit any personal information.\n\nThe app requires permissions to:\n• Monitor app usage (to detect blocked apps)\n• Display overlays (to show content)\n• Access location (for accurate prayer times)\n• Send notifications (for prayer reminders)\n\nAll data remains on your device and is never shared.';
+
+  @override
+  String get exportedDataTitle => 'Exported Data';
+
+  @override
+  String exportedDataContent(String json) {
+    return 'Your data has been exported:\n\n$json...';
+  }
+
+  @override
+  String errorExportingData(String error) {
+    return 'Error exporting data: $error';
+  }
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get privacyAndData => 'Privacy & Data';
+
+  @override
+  String get privacyPolicySubtitle => 'View our privacy policy';
+
+  @override
+  String get clearDataSubtitle => 'Delete all app data and reset to defaults';
+
+  @override
+  String get restoreHiddenSections => 'Restore Hidden Sections';
 }

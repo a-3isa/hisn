@@ -17,19 +17,34 @@ class ServiceRestartReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        Log.d(TAG, "Heartbeat alarm received - attempting to resurrect service")
+        Log.d(TAG, "Heartbeat alarm received - checking service health")
         
         try {
-            val serviceIntent = Intent(context, HesnMonitorService::class.java)
+            // Check if service is actually running before attempting restart
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val isRunning = manager.getRunningServices(Int.MAX_VALUE).any { 
+                it.service.className == HesnMonitorService::class.java.name 
+            }
             
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // On Android 8+, must use startForegroundService
-                context.startForegroundService(serviceIntent)
+            if (!isRunning) {
+                Log.w(TAG, "Service not running - attempting restart from heartbeat")
+                HesnMonitorService.checkAndRestartIfNeeded(context)
             } else {
-                context.startService(serviceIntent)
+                Log.d(TAG, "Service is running - heartbeat OK")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to restart service from alarm", e)
+            Log.e(TAG, "Error in heartbeat receiver", e)
+            // Try to restart anyway as fallback
+            try {
+                val serviceIntent = Intent(context, HesnMonitorService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(serviceIntent)
+                } else {
+                    context.startService(serviceIntent)
+                }
+            } catch (e2: Exception) {
+                Log.e(TAG, "Failed to restart service from alarm", e2)
+            }
         }
     }
 }

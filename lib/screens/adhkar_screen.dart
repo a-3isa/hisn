@@ -164,6 +164,7 @@ class _AdhkarScreenState extends State<AdhkarScreen>
       ),
       actions: [
         IconButton(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           icon: const Icon(Icons.search_rounded),
           color: theme.textTheme.bodySmall?.color,
           onPressed: _showSearchDialog,
@@ -316,68 +317,39 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                     ),
                     const Spacer(),
                     // Category name
-                    Text(
-                      adhkarCategoryNames.containsKey(category.id)
-                          ? (LocaleHelper.isArabic
-                                ? adhkarCategoryNames[category.id]!['ar']!
-                                : adhkarCategoryNames[category.id]!['en']!)
-                          : (LocaleHelper.isArabic
-                                ? category.nameAr
-                                : (category.nameEn ?? category.nameAr)),
-                      style: TextStyle(
-                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                        fontSize: LocaleHelper.isArabic ? 18 : 14,
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).textTheme.bodyLarge?.color,
-                      ),
-                      textDirection: LocaleHelper.isArabic
-                          ? TextDirection.rtl
-                          : TextDirection.ltr,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    Row(
+                      children: [
+                        Text(
+                          adhkarCategoryNames.containsKey(category.id)
+                              ? (LocaleHelper.isArabic
+                                    ? (adhkarCategoryNames[category.id]?['ar'] ?? category.nameAr)
+                                    : (adhkarCategoryNames[category.id]?['en'] ?? category.nameEn ?? category.nameAr))
+                              : (LocaleHelper.isArabic
+                                    ? category.nameAr
+                                    : (category.nameEn ?? category.nameAr)),
+                          style: TextStyle(
+                            fontFamily: LocaleHelper.isArabic
+                                ? 'Amiri'
+                                : 'Inter',
+                            fontSize: LocaleHelper.isArabic ? 18 : 14,
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).textTheme.bodyLarge?.color,
+                          ),
+                          textDirection: LocaleHelper.isArabic
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
-                    // Count badge
-                    // Row(
-                    //   children: [
-                    //     // Container(
-                    //     //   padding: const EdgeInsets.symmetric(
-                    //     //     horizontal: 8,
-                    //     //     vertical: 4,
-                    //     //   ),
-                    //     //   decoration: BoxDecoration(
-                    //     //     color: AppConstants.secondaryGold.withValues(
-                    //     //       alpha: 0.2,
-                    //     //     ),
-                    //     //     borderRadius: BorderRadius.circular(8),
-                    //     //   ),
-                    //     //   child: Text(
-                    //     //     LocaleHelper.isArabic
-                    //     //         ? '${category.adhkarCount} أذكار'
-                    //     //         : '${category.adhkarCount} items',
-                    //     //     style: TextStyle(
-                    //     //       fontFamily: LocaleHelper.isArabic
-                    //     //           ? 'Amiri'
-                    //     //           : 'Inter',
-                    //     //       fontSize: 12,
-                    //     //       color: AppConstants.secondaryGold,
-                    //     //     ),
-                    //     //   ),
-                    //     // ),
-                    //     const Spacer(),
-                    //     Icon(
-                    //       Icons.arrow_forward_ios_rounded,
-                    //       size: 14,
-                    //       color: Theme.of(context).textTheme.bodySmall?.color,
-                    //     ),
-                    //   ],
-                    // ),
                   ],
                 ),
               ),

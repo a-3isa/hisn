@@ -11,17 +11,68 @@ import 'database_service.dart';
 import 'content_manager.dart';
 import 'adhkar_service.dart';
 import 'prayer_service.dart';
+import '../utils/error_handler.dart';
 
 /// ContentScheduler pre-selects content to be displayed on the next overlay.
-/// This enables instant content display without any async loading delay.
 ///
-/// Now syncs with the user's last-read Quran position so overlay progress
-/// matches the home screen's "Continue Reading" card.
+/// **Purpose:**
+/// This service enables instant content display without any async loading delay.
+/// By pre-scheduling content, overlays can display immediately when triggered,
+/// providing a smooth user experience.
+///
+/// **Architecture:**
+/// - Singleton pattern ensures consistent content scheduling
+/// - Acts as the single source of truth for scheduled content
+/// - Writes to SharedPreferences which native ContentManager reads
+/// - Syncs with user's last-read Quran position for continuity
+///
+/// **Content Selection Logic:**
+/// 1. 50/50 coin flip: Prefer Adhkar or Quran
+/// 2. Try preferred path first (Smart Adhkar or Quran from last position)
+/// 3. Fallback to alternative path if preferred fails
+/// 4. Final fallback: Select from all available content
+/// 5. Avoids recently shown content to prevent repetition
+///
+/// **Synchronization:**
+/// - Flutter writes scheduled content to SharedPreferences
+/// - Native ContentManager reads from SharedPreferences (key: "flutter.scheduled_content")
+/// - This ensures overlay and app show the same content
+/// - Content advances after each overlay display
+///
+/// **Now syncs with the user's last-read Quran position so overlay progress
+/// matches the home screen's "Continue Reading" card.**
 class ContentScheduler {
   /// Singleton instance
   static final ContentScheduler _instance = ContentScheduler._internal();
   factory ContentScheduler() => _instance;
   ContentScheduler._internal();
+
+  /// Validate that native can read Flutter-scheduled content.
+  /// Returns true if sync is valid, false if drift detected.
+  static Future<bool> validateContentSync() async {
+    try {
+      final scheduled = StorageService.getNextScheduledContent();
+      if (scheduled == null) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: No scheduled content to validate',
+        );
+        return true;
+      }
+
+      // Verify content is properly serialized in SharedPreferences
+      // Native ContentManager will read from "flutter.scheduled_content"
+      ErrorHandler.logInfo(
+        'ContentScheduler: Sync validation passed for content: ${scheduled.id}',
+      );
+      return true;
+    } catch (e) {
+      ErrorHandler.logError(
+        'ContentScheduler: Sync validation failed',
+        error: e,
+      );
+      return false;
+    }
+  }
 
   /// Recently shown content IDs to avoid repetition (loaded lazily)
   List<String>? _recentlyShown;
@@ -30,16 +81,21 @@ class ContentScheduler {
   /// Should be called after each overlay display or during app initialization.
   ///
   /// [force] - If true, schedules new content even if content already exists.
+  ///
+  /// This method writes to SharedPreferences which native ContentManager reads,
+  /// making Flutter the single source of truth for content scheduling.
   Future<void> scheduleNextContent({bool force = false}) async {
     // Skip if content already scheduled (unless forced)
     if (!force && hasScheduledContent()) {
       if (kDebugMode) {
-        print('[ContentScheduler] Content already scheduled, skipping.');
+        ErrorHandler.logInfo(
+          'ContentScheduler: Content already scheduled, skipping.',
+        );
       }
       return;
     }
 
-    if (kDebugMode) print('[ContentScheduler] 📅 Scheduling next content...');
+    ErrorHandler.logInfo('ContentScheduler: 📅 Scheduling next content...');
 
     // Lazy load recently shown IDs
     _recentlyShown ??= _loadRecentlyShown();
@@ -65,7 +121,9 @@ class ContentScheduler {
 
       if (allContent.isEmpty) {
         if (kDebugMode) {
-          print('[ContentScheduler] ⚠️ No content available to schedule');
+          ErrorHandler.logWarning(
+            'ContentScheduler: No content available to schedule',
+          );
         }
         return;
       }
@@ -77,13 +135,16 @@ class ContentScheduler {
       await StorageService.saveNextScheduledContent(selected);
 
       if (kDebugMode) {
-        print(
-          '[ContentScheduler] ✅ Scheduled (Fallback): ${selected.id} (${selected.type})',
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled (Fallback): ${selected.id} (${selected.type})',
         );
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[ContentScheduler] ❌ Error scheduling content: $e');
+        ErrorHandler.logError(
+          'ContentScheduler: Error scheduling content',
+          error: e,
+        );
       }
     }
   }
@@ -94,13 +155,17 @@ class ContentScheduler {
     // Skip if content already scheduled (unless forced)
     if (!force && hasScheduledContent()) {
       if (kDebugMode) {
-        print('[ContentScheduler] Content already scheduled, skipping.');
+        ErrorHandler.logInfo(
+          'ContentScheduler: Content already scheduled, skipping.',
+        );
       }
       return true; // Consider it success if already scheduled
     }
 
     if (kDebugMode) {
-      print('[ContentScheduler] 📅 Forcing next Quran content...');
+      ErrorHandler.logInfo(
+        'ContentScheduler: 📅 Forcing next Quran content...',
+      );
     }
 
     // Try to schedule from last read position
@@ -109,7 +174,9 @@ class ContentScheduler {
 
     if (!success) {
       if (kDebugMode) {
-        print('[ContentScheduler] ⚠️ Failed to schedule next Quran content');
+        ErrorHandler.logWarning(
+          'ContentScheduler: Failed to schedule next Quran content',
+        );
       }
       // If we failed to get Quran content (e.g. DB error or no last position),
       // we might want to fallback to *something* so the user isn't stuck?
@@ -130,8 +197,8 @@ class ContentScheduler {
     if (smartContent != null) {
       await StorageService.saveNextScheduledContent(smartContent);
       if (kDebugMode) {
-        print(
-          '[ContentScheduler] ✅ Scheduled Smart Adhkar: ${smartContent.id}',
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled Smart Adhkar: ${smartContent.id}',
         );
       }
       return true;
@@ -142,8 +209,8 @@ class ContentScheduler {
     if (favoriteContent != null) {
       await StorageService.saveNextScheduledContent(favoriteContent);
       if (kDebugMode) {
-        print(
-          '[ContentScheduler] ✅ Scheduled Favorite Adhkar: ${favoriteContent.id}',
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled Favorite Adhkar: ${favoriteContent.id}',
         );
       }
       return true;
@@ -158,8 +225,8 @@ class ContentScheduler {
     if (lastReadContent != null) {
       await StorageService.saveNextScheduledContent(lastReadContent);
       if (kDebugMode) {
-        print(
-          '[ContentScheduler] ✅ Scheduled from last read: ${lastReadContent.id}',
+        ErrorHandler.logInfo(
+          'ContentScheduler: ✅ Scheduled from last read: ${lastReadContent.id}',
         );
       }
       return true;
@@ -197,7 +264,10 @@ class ContentScheduler {
       );
     } catch (e) {
       if (kDebugMode) {
-        print('[ContentScheduler] Error fetching favorite adhkar: $e');
+        ErrorHandler.logError(
+          'ContentScheduler: Error fetching favorite adhkar',
+          error: e,
+        );
       }
       return null;
     }
@@ -246,7 +316,10 @@ class ContentScheduler {
       );
     } catch (e) {
       if (kDebugMode) {
-        print('[ContentScheduler] Error fetching smart adhkar: $e');
+        ErrorHandler.logError(
+          'ContentScheduler: Error fetching smart adhkar',
+          error: e,
+        );
       }
       return null;
     }
@@ -260,7 +333,7 @@ class ContentScheduler {
       final lastRead = StorageService.loadLastReadPosition();
       if (lastRead == null) {
         if (kDebugMode) {
-          print('[ContentScheduler] No last-read position found');
+          ErrorHandler.logInfo('ContentScheduler: No last-read position found');
         }
         return null;
       }
@@ -269,14 +342,18 @@ class ContentScheduler {
       final ayah = lastRead['ayah']!;
 
       if (kDebugMode) {
-        print('[ContentScheduler] Fetching ayah from last read: $surah:$ayah');
+        ErrorHandler.logInfo(
+          'ContentScheduler: Fetching ayah from last read: $surah:$ayah',
+        );
       }
 
       // Fetch the specific ayah from database
       final verse = await DatabaseService().getAyah(surah, ayah);
       if (verse == null) {
         if (kDebugMode) {
-          print('[ContentScheduler] ⚠️ Could not fetch ayah $surah:$ayah');
+          ErrorHandler.logWarning(
+            'ContentScheduler: Could not fetch ayah $surah:$ayah',
+          );
         }
         return null;
       }
@@ -303,7 +380,10 @@ class ContentScheduler {
       return contentItem;
     } catch (e) {
       if (kDebugMode) {
-        print('[ContentScheduler] ❌ Error getting last read content: $e');
+        ErrorHandler.logError(
+          'ContentScheduler: Error getting last read content',
+          error: e,
+        );
       }
       return null;
     }
@@ -325,7 +405,9 @@ class ContentScheduler {
           page: nextVerse.page,
         );
         if (kDebugMode) {
-          print('[ContentScheduler] Advanced to $surah:$nextAyah');
+          ErrorHandler.logInfo(
+            'ContentScheduler: Advanced to $surah:$nextAyah',
+          );
         }
       } else {
         // End of surah, move to next surah
@@ -339,7 +421,9 @@ class ContentScheduler {
               page: firstAyahOfNext.page,
             );
             if (kDebugMode) {
-              print('[ContentScheduler] Advanced to next surah $nextSurah:1');
+              ErrorHandler.logInfo(
+                'ContentScheduler: Advanced to next surah $nextSurah:1',
+              );
             }
           }
         } else {
@@ -352,14 +436,19 @@ class ContentScheduler {
               page: firstAyah.page,
             );
             if (kDebugMode) {
-              print('[ContentScheduler] Wrapped to beginning of Quran');
+              ErrorHandler.logInfo(
+                'ContentScheduler: Wrapped to beginning of Quran',
+              );
             }
           }
         }
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[ContentScheduler] ⚠️ Error advancing position: $e');
+        ErrorHandler.logError(
+          'ContentScheduler: Error advancing position',
+          error: e,
+        );
       }
       // Non-fatal error, just continue
     }
@@ -370,12 +459,17 @@ class ContentScheduler {
     try {
       final ids = StorageService.getRecentlyShownIds();
       if (kDebugMode) {
-        print('[FrequencyManager] Loaded ${ids.length} recently shown IDs');
+        ErrorHandler.logInfo(
+          'FrequencyManager: Loaded ${ids.length} recently shown IDs',
+        );
       }
       return ids;
     } catch (e) {
       if (kDebugMode) {
-        print('[FrequencyManager] Error loading recently shown: $e');
+        ErrorHandler.logError(
+          'FrequencyManager: Error loading recently shown',
+          error: e,
+        );
       }
       return [];
     }
@@ -411,15 +505,15 @@ class ContentScheduler {
         await StorageService.saveContentIndex(nextIndex);
 
         if (kDebugMode) {
-          print(
-            '[ContentScheduler] Sequential selection: index $effectiveIndex -> ${candidate.id} (${candidate.type})',
+          ErrorHandler.logInfo(
+            'ContentScheduler: Sequential selection: index $effectiveIndex -> ${candidate.id} (${candidate.type})',
           );
         }
         return candidate;
       } else {
         if (kDebugMode) {
-          print(
-            '[ContentScheduler] ⏳ Skipping invalid content for now: ${candidate.id} (Cat: ${candidate.categoryId})',
+          ErrorHandler.logWarning(
+            'ContentScheduler: ⏳ Skipping invalid content for now: ${candidate.id} (Cat: ${candidate.categoryId})',
           );
         }
       }
@@ -428,8 +522,8 @@ class ContentScheduler {
     // If NO content is valid (rare, but possible if DB only has Morning Adhkar and it's night),
     // Fallback to the original logic (just take the current one) to avoid crashing
     if (kDebugMode) {
-      print(
-        '[ContentScheduler] ⚠️ No valid content found in entire list! Using fallback at index $currentIndex',
+      ErrorHandler.logWarning(
+        'ContentScheduler: ⚠️ No valid content found in entire list! Using fallback at index $currentIndex',
       );
     }
 

@@ -231,6 +231,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             val isCompleted = prefs.getBoolean(completionKey, false)
             
             if (!isCompleted) {
+                // Health check: Ensure HesnMonitorService is running (critical for overlay)
+                HesnMonitorService.checkAndRestartIfNeeded(context)
+                
                 // Start Adhan Service
                 Log.d("PrayerAlarmReceiver", "Prayer time reached ($prayerName), starting Adhan.")
                 try {

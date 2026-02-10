@@ -22,12 +22,13 @@ class AppConstants {
   /// App selection screen is hidden; use content notifications only.
   /// Set via: flutter build ios --dart-define=HESN_USE_FAMILY_CONTROLS=false
   static bool get useFamilyControls =>
-      bool.fromEnvironment('HESN_USE_FAMILY_CONTROLS', defaultValue: true);
+      bool.fromEnvironment('HESN_USE_FAMILY_CONTROLS', defaultValue: true); // ignore: prefer_const_constructors
 
   // ========== Colors ==========
 
   /// Primary brand color - Islamic green
-  static const Color primaryGreen = Color(0xFF0D7C66);
+  // ignore: unnecessary_const - prefer_const_constructors wants const Color
+  static const Color primaryGreen = const Color(0xFF0D7C66);
 
   /// Secondary accent color - Gold
   static const Color secondaryGold = Color(0xFFD4AF37);
@@ -86,6 +87,7 @@ class AppConstants {
   // ========== Storage Keys ==========
 
   /// SharedPreferences keys
+  /// Note: Keys prefixed with "flutter." are accessible to native code
   static const String keyAppSettings = 'hesn_app_settings';
   static const String keyUserStats = 'hesn_user_statistics';
   static const String keyBlockedApps = 'hesn_blocked_apps';
@@ -94,6 +96,17 @@ class AppConstants {
   static const String keyDailyInterruptionCount = 'hesn_daily_count';
   static const String keyContentCache = 'hesn_content_cache';
   static const String keyLastContentUpdate = 'hesn_last_content_update';
+
+  /// Content scheduling keys (used by both Flutter and Native)
+  static const String keyScheduledContent =
+      'scheduled_content'; // Flutter writes, Native reads
+  static const String keyQuranContentIndex = 'quran_content_index';
+  static const String keyHisnContentIndex = 'hisn_content_index';
+
+  /// Prayer completion key builder
+  static String getPrayerCompletedKey(String date, String prayerName) {
+    return 'prayer_completed_${date}_${prayerName.toLowerCase()}';
+  }
 
   /// Hive box names
   static const String hiveContentBox = 'content_box';
@@ -228,6 +241,60 @@ class AppConstants {
     {'name': 'Snapchat', 'package': 'com.snapchat.android'},
     {'name': 'Reddit', 'package': 'com.reddit.frontpage'},
     {'name': 'Discord', 'package': 'com.discord'},
+  ];
+
+  // ========== Alternative Activities ==========
+
+  /// Alternative useful activities to suggest instead of scrolling
+  static const List<Map<String, dynamic>> alternativeActivities = [
+    {
+      'title': 'Read Quran',
+      'titleAr': 'اقرأ القرآن',
+      'icon': '📖',
+      'duration': '5 min',
+      'durationAr': '٥ دقائق',
+      'type': 'quran',
+    },
+    {
+      'title': 'Do Dhikr',
+      'titleAr': 'اذكر الله',
+      'icon': '📿',
+      'duration': '2 min',
+      'durationAr': 'دقيقتان',
+      'type': 'dhikr',
+    },
+    {
+      'title': 'Pray Two Rakats',
+      'titleAr': 'صل ركعتين',
+      'icon': '🕌',
+      'duration': '5 min',
+      'durationAr': '٥ دقائق',
+      'type': 'prayer',
+    },
+    {
+      'title': 'Deep Breathing',
+      'titleAr': 'تفس عميق',
+      'icon': '🧘',
+      'duration': '1 min',
+      'durationAr': 'دقيقة',
+      'type': 'breathing',
+    },
+    {
+      'title': 'Make Du\'a',
+      'titleAr': 'ادع الله',
+      'icon': '🤲',
+      'duration': '3 min',
+      'durationAr': '٣ دقائق',
+      'type': 'dua',
+    },
+    {
+      'title': 'Drink Water',
+      'titleAr': 'اشرب ماء',
+      'icon': '💧',
+      'duration': '1 min',
+      'durationAr': 'دقيقة',
+      'type': 'health',
+    },
   ];
 }
 

@@ -9,11 +9,34 @@ import 'package:adhan/adhan.dart';
 import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
 import 'storage_service.dart';
+import '../utils/error_handler.dart';
 
 /// PrayerService manages prayer times calculation and prayer tracking.
 ///
-/// This service uses the adhan package to calculate prayer times based on
-/// user's location and preferences, and tracks prayer completion.
+/// **Purpose:**
+/// Calculates accurate prayer times based on user's location and preferences,
+/// and tracks prayer completion for statistics.
+///
+/// **Architecture:**
+/// - Singleton pattern ensures consistent prayer time calculations
+/// - Uses adhan package for accurate calculations
+/// - Syncs prayer times to native code for adhan notifications
+/// - Tracks prayer completion in SharedPreferences
+///
+/// **Calculation Methods:**
+/// - Supports multiple calculation methods (North America, Muslim World League, etc.)
+/// - Uses user's latitude/longitude for accuracy
+/// - Handles timezone and daylight saving time
+///
+/// **Features:**
+/// - Get today's prayer times
+/// - Get prayer times for specific dates
+/// - Track prayer completion
+/// - Sync to native for adhan scheduling
+/// - Support for different calculation methods
+///
+/// **This service uses the adhan package to calculate prayer times based on
+/// user's location and preferences, and tracks prayer completion.**
 class PrayerService {
   // Singleton instance
   static final PrayerService _instance = PrayerService._internal();
@@ -29,9 +52,7 @@ class PrayerService {
       final settings = StorageService.loadPrayerSettings();
 
       if (!settings.enabled) {
-        if (kDebugMode) {
-          print('[PrayerService] Prayer tracking not enabled');
-        }
+        ErrorHandler.logInfo('PrayerService: Prayer tracking not enabled');
         return null;
       }
 
@@ -42,7 +63,7 @@ class PrayerService {
       return prayerTimes;
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error calculating prayer times: $e');
+        ErrorHandler.logError('PrayerService: Error calculating prayer times', error: e);
       }
       return null;
     }
@@ -65,7 +86,7 @@ class PrayerService {
       return prayerTimes;
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error calculating prayer times for date: $e');
+        ErrorHandler.logError('PrayerService: Error calculating prayer times for date', error: e);
       }
       return null;
     }
@@ -169,13 +190,11 @@ class PrayerService {
       await StorageService.savePrayerRecord(completedRecord);
 
       if (kDebugMode) {
-        print(
-          '[PrayerService] Prayer marked as completed: ${prayerName.displayName}',
-        );
+        ErrorHandler.logInfo('PrayerService: Prayer marked as completed: ${prayerName.displayName}');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error marking prayer as completed: $e');
+        ErrorHandler.logError('PrayerService: Error marking prayer as completed', error: e);
       }
     }
   }
@@ -197,9 +216,7 @@ class PrayerService {
       final record = StorageService.loadPrayerRecord(key);
       if (record == null || !record.completed) {
         if (kDebugMode) {
-          print(
-            '[PrayerService] Syncing native completion to local Hive: ${prayerName.name}',
-          );
+          ErrorHandler.logInfo('PrayerService: Syncing native completion to local Hive: ${prayerName.name}');
         }
         // Mark as completed in Hive (without re-triggering native write if possible,
         // but markPrayerCompleted does write to native. Redundant write is safe.)
@@ -298,13 +315,11 @@ class PrayerService {
       });
 
       if (kDebugMode) {
-        print(
-          '[PrayerService] Prayer times synced to native storage (Next Occurrences)',
-        );
+        ErrorHandler.logInfo('PrayerService: Prayer times synced to native storage (Next Occurrences)');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error syncing prayer times to native: $e');
+        ErrorHandler.logError('PrayerService: Error syncing prayer times to native', error: e);
       }
     }
   }
@@ -318,7 +333,7 @@ class PrayerService {
       return isRunning;
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error checking service status: $e');
+        ErrorHandler.logError('PrayerService: Error checking service status', error: e);
       }
       return false;
     }
@@ -339,11 +354,11 @@ class PrayerService {
 
       await _channel.invokeMethod('startPrayerScheduler');
       if (kDebugMode) {
-        print('[PrayerService] Started native prayer scheduler');
+        ErrorHandler.logInfo('PrayerService: Started native prayer scheduler');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error starting prayer scheduler: $e');
+        ErrorHandler.logError('PrayerService: Error starting prayer scheduler', error: e);
       }
     }
   }
@@ -353,11 +368,11 @@ class PrayerService {
     try {
       await _channel.invokeMethod('testAdhan');
       if (kDebugMode) {
-        print('[PrayerService] Triggered test Adhan');
+        ErrorHandler.logInfo('PrayerService: Triggered test Adhan');
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[PrayerService] Error triggering test Adhan: $e');
+        ErrorHandler.logError('PrayerService: Error triggering test Adhan', error: e);
       }
     }
   }

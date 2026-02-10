@@ -15,7 +15,7 @@ import 'package:quran_library/quran.dart';
 // The app does not use Get for state management; this is dependency injection for the Quran package.
 import 'package:get/get.dart';
 
-import 'l10n/app_localizations.dart';
+import 'l10n/generated/app_localizations.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -153,9 +153,10 @@ class HesnAppLoader extends StatefulWidget {
 }
 
 class _HesnAppLoaderState extends State<HesnAppLoader> {
-  late final bool _showOnboarding;
+  bool _showOnboarding = true;
   String? _initError;
   bool _isRetrying = false;
+  bool _isClearingData = false;
 
   @override
   void initState() {
@@ -256,36 +257,67 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 48, color: Colors.orange),
+                  const Icon(
+                    Icons.error_outline,
+                    size: 48,
+                    color: Colors.orange,
+                  ),
                   const SizedBox(height: 16),
                   Text(
-                    'Something went wrong',
+                    'Unable to Start App',
                     style: Theme.of(context).textTheme.titleLarge,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _initError!,
+                    _getUserFriendlyError(_initError!),
                     style: Theme.of(context).textTheme.bodySmall,
                     textAlign: TextAlign.center,
-                    maxLines: 4,
+                    maxLines: 6,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      setState(() => _isRetrying = true);
-                      await _initializeBackgroundServices();
-                      if (mounted) setState(() => _isRetrying = false);
-                    },
-                    icon: _isRetrying
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                    label: Text(_isRetrying ? 'Retrying...' : 'Retry'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: _isRetrying || _isClearingData
+                            ? null
+                            : () async {
+                                setState(() => _isRetrying = true);
+                                await _initializeBackgroundServices();
+                                if (mounted) {
+                                  setState(() => _isRetrying = false);
+                                }
+                              },
+                        icon: _isRetrying
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh),
+                        label: Text(_isRetrying ? 'Retrying...' : 'Retry'),
+                      ),
+                      const SizedBox(width: 12),
+                      TextButton.icon(
+                        onPressed: _isRetrying || _isClearingData
+                            ? null
+                            : _showClearDataAndRetryDialog,
+                        icon: _isClearingData
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.delete_sweep),
+                        label: const Text('Clear Data & Retry'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -295,6 +327,67 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       );
     }
     return HesnApp(showOnboarding: _showOnboarding);
+  }
+
+  /// Clear all app data and retry initialization (for persistent failures)
+  Future<void> _showClearDataAndRetryDialog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear Data & Retry?'),
+        content: const Text(
+          'This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. '
+          'You will need to complete setup again. Use this only if Retry keeps failing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear Data & Retry'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isClearingData = true);
+    try {
+      await StorageService.clearAll();
+      DatabaseService().retryInitialization();
+      _showOnboarding = true;
+      await _initializeBackgroundServices();
+      if (mounted) setState(() => _initError = null);
+    } catch (e, st) {
+      ErrorHandler.logError(
+        'Clear data & retry failed',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) setState(() => _initError = e.toString());
+    } finally {
+      if (mounted) setState(() => _isClearingData = false);
+    }
+  }
+
+  /// Convert technical error messages to user-friendly text
+  String _getUserFriendlyError(String error) {
+    final lowerError = error.toLowerCase();
+    if (lowerError.contains('database') || lowerError.contains('sqlite')) {
+      return 'Unable to load app data. Please try again. If the problem persists, try restarting your device.';
+    }
+    if (lowerError.contains('storage') || lowerError.contains('hive')) {
+      return 'Unable to access app storage. Please check your device storage and try again.';
+    }
+    if (lowerError.contains('permission') || lowerError.contains('access')) {
+      return 'App needs permission to function properly. Please grant required permissions in settings.';
+    }
+    if (lowerError.contains('network') || lowerError.contains('connection')) {
+      return 'Connection issue detected. Please check your internet connection and try again.';
+    }
+    // Generic fallback
+    return 'An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.';
   }
 }
 
@@ -311,8 +404,9 @@ class HesnApp extends StatefulWidget {
 class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   static const platform = MethodChannel('com.hesn.app/monitor');
-  static const _contentNotificationChannel =
-      MethodChannel('com.hesn.app/content_notification');
+  static const _contentNotificationChannel = MethodChannel(
+    'com.hesn.app/content_notification',
+  );
 
   @override
   void initState() {
@@ -333,6 +427,12 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       if (Platform.isIOS) _scheduleContentNotificationIfEligible();
+
+      // Clear non-essential caches on pause to manage memory
+      DatabaseService().clearNonEssentialCaches();
+    } else if (state == AppLifecycleState.detached) {
+      // Trim caches when app is being detached (low memory scenario)
+      DatabaseService().trimCaches();
     }
   }
 
@@ -341,10 +441,13 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       if (call.method == 'contentNotificationDismissed') {
         await ContentScheduler().scheduleNextContent(force: true);
         await StorageService.setLastContentNotificationDismissTime(
-            DateTime.now().millisecondsSinceEpoch);
+          DateTime.now().millisecondsSinceEpoch,
+        );
         await StorageService.setContentNotificationShowing(false);
         if (kDebugMode) {
-          debugPrint('[Main] Content notification dismissed (iOS tap); progress advanced');
+          debugPrint(
+            '[Main] Content notification dismissed (iOS tap); progress advanced',
+          );
         }
       }
       return null;
@@ -357,10 +460,12 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       final intervalMinutes = settings.contentNotificationIntervalMinutes;
       if (intervalMinutes <= 0) return;
       if (StorageService.getContentNotificationShowing()) return;
-      final lastDismiss = StorageService.getLastContentNotificationDismissTime();
+      final lastDismiss =
+          StorageService.getLastContentNotificationDismissTime();
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (lastDismiss > 0 &&
-          now - lastDismiss < intervalMinutes * 60 * 1000) return;
+      if (lastDismiss > 0 && now - lastDismiss < intervalMinutes * 60 * 1000) {
+        return;
+      }
       var content = StorageService.getNextScheduledContent();
       if (content == null) {
         await ContentScheduler().scheduleNextContent();
@@ -369,18 +474,22 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       if (content == null) return;
       final title = 'حِصْن المُسلم';
       var body = content.arabic ?? '';
-      final ref = content.reference ?? '';
-      if (ref.isNotEmpty) body += '\n$ref';
-      var delaySeconds = (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
+      final ref = content.reference;
+      if (ref.isNotEmpty) {
+        body += '\n$ref';
+      }
+      var delaySeconds =
+          (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
       if (delaySeconds < 1) delaySeconds = 1;
-      await _contentNotificationChannel.invokeMethod('scheduleContentNotification', {
-        'title': title,
-        'body': body,
-        'delaySeconds': delaySeconds.round(),
-      });
+      await _contentNotificationChannel.invokeMethod(
+        'scheduleContentNotification',
+        {'title': title, 'body': body, 'delaySeconds': delaySeconds.round()},
+      );
       await StorageService.setContentNotificationShowing(true);
       if (kDebugMode) {
-        debugPrint('[Main] Scheduled content notification (iOS) in ${delaySeconds.round()}s');
+        debugPrint(
+          '[Main] Scheduled content notification (iOS) in ${delaySeconds.round()}s',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
@@ -419,11 +528,16 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       final navArgs = Map<String, dynamic>.from(args);
       _schedulePendingNavigation(navArgs, attempt: 0);
     } catch (e) {
-      if (kDebugMode) debugPrint('[Main] Error checking pending navigation: $e');
+      if (kDebugMode) {
+        debugPrint('[Main] Error checking pending navigation: $e');
+      }
     }
   }
 
-  void _schedulePendingNavigation(Map<String, dynamic> navArgs, {required int attempt}) {
+  void _schedulePendingNavigation(
+    Map<String, dynamic> navArgs, {
+    required int attempt,
+  }) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -434,17 +548,23 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       }
       if (attempt < _kPendingNavMaxRetries) {
         Future.delayed(_kPendingNavRetryDelay, () {
-          if (mounted) _schedulePendingNavigation(navArgs, attempt: attempt + 1);
+          if (mounted) {
+            _schedulePendingNavigation(navArgs, attempt: attempt + 1);
+          }
         });
       } else if (kDebugMode) {
-        debugPrint('[Main] Pending navigation dropped: navigator not ready after $_kPendingNavMaxRetries retries');
+        debugPrint(
+          '[Main] Pending navigation dropped: navigator not ready after $_kPendingNavMaxRetries retries',
+        );
       }
     });
   }
 
   Future<void> _checkPendingInterrupt() async {
     try {
-      final hasPending = await platform.invokeMethod<bool>('checkPendingInterrupt');
+      final hasPending = await platform.invokeMethod<bool>(
+        'checkPendingInterrupt',
+      );
       if (hasPending == true && mounted) {
         await Future.delayed(const Duration(milliseconds: 80));
         if (!mounted) return;
