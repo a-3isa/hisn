@@ -19,6 +19,11 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		E81FC0A01E5F678910000001 /* AppGroupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81FC0A01E5F678900000001 /* AppGroupManager.swift */; };
+		E81FC0A01E5F678910000002 /* ScreenTimeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81FC0A01E5F678900000002 /* ScreenTimeManager.swift */; };
+		E81FC0A01E5F678910000003 /* ScreenTimeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81FC0A01E5F678900000003 /* ScreenTimeService.swift */; };
+		E81FC0A01E5F678910000004 /* UnlockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81FC0A01E5F678900000004 /* UnlockCoordinator.swift */; };
+		E81FC0A01E5F678910000005 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = E81FC0A01E5F678900000005 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,6 +101,13 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000001 /* AppGroupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupManager.swift; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000002 /* ScreenTimeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeManager.swift; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000003 /* ScreenTimeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeService.swift; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000004 /* UnlockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnlockCoordinator.swift; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000005 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = GoogleService-Info.plist; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000006 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		E81FC0A01E5F678900000007 /* RunnerNoFamilyControls.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RunnerNoFamilyControls.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -184,6 +196,13 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				74858FB01ED2DC5600515810 /* NotificationManager.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				E81FC0A01E5F678900000001 /* AppGroupManager.swift */,
+				E81FC0A01E5F678900000002 /* ScreenTimeManager.swift */,
+				E81FC0A01E5F678900000003 /* ScreenTimeService.swift */,
+				E81FC0A01E5F678900000004 /* UnlockCoordinator.swift */,
+				E81FC0A01E5F678900000005 /* GoogleService-Info.plist */,
+				E81FC0A01E5F678900000006 /* Runner.entitlements */,
+				E81FC0A01E5F678900000007 /* RunnerNoFamilyControls.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -334,6 +353,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				E81FC0A01E5F678910000005 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -405,6 +425,10 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				74858FB11ED2DC5600515810 /* NotificationManager.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
+				E81FC0A01E5F678910000001 /* AppGroupManager.swift in Sources */,
+				E81FC0A01E5F678910000002 /* ScreenTimeManager.swift in Sources */,
+				E81FC0A01E5F678910000003 /* ScreenTimeService.swift in Sources */,
+				E81FC0A01E5F678910000004 /* UnlockCoordinator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

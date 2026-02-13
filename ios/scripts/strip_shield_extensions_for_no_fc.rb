@@ -29,13 +29,12 @@ content.gsub!(/\s*D0C20002000000000000000E \/\* ShieldConfiguration\.appex in Em
 content.gsub!(/\s*D0C200010000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 content.gsub!(/\s*D0C200020000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
 
-# Override Runner's "Release" to use no-FC entitlements and Swift flag only (do NOT change
-# baseConfigurationReference, or Pods xcconfig is lost and PODS_ROOT is unset → xcfilelist errors).
-# Run this script AFTER "pod install" so CocoaPods has already set baseConfigurationReference to
-# Pods-Runner.release.xcconfig; we only override buildSettings.
-content.sub!(
-  /(97C147071CF9000F007C117D \/\* Release \*\/ = \{\n.*?)CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/m,
-  "\\1CODE_SIGN_ENTITLEMENTS = Runner/RunnerNoFamilyControls.entitlements;\n\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = HESN_NO_FAMILY_CONTROLS;"
+# Override Runner's build configurations (Debug, Release, Profile, etc.) to use no-FC entitlements and Swift flag.
+# Run this script AFTER "pod install" so CocoaPods has already set baseConfigurationReference.
+# We match by looking for the CODE_SIGN_ENTITLEMENTS entry inside Runner's build settings.
+content.gsub!(
+  /(CODE_SIGN_ENTITLEMENTS = Runner\/Runner)\.entitlements;/m,
+  "\\1NoFamilyControls.entitlements;\n\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = \"$(inherited) HESN_NO_FAMILY_CONTROLS\";"
 )
 
 File.write(pbxproj, content)
