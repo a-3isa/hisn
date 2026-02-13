@@ -432,4 +432,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get helpTopic8Content =>
       'While reading Quran, tap the bookmark icon to save a verse. Access your bookmarks from the Bookmarks screen in the main menu.';
+
+  @override
+  String get contentTypeSectionTitle => 'CONTENT TYPE';
+
+  @override
+  String get contentTypeQuran => 'Quran only';
+
+  @override
+  String get contentTypeAdhkar => 'Adhkar only';
+
+  @override
+  String get contentTypeBoth => 'Both (Quran & Adhkar)';
+
+  @override
+  String get contentTypeHint =>
+      'Choose what content to show in overlays and notifications';
 }

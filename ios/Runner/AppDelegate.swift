@@ -70,7 +70,9 @@ import UIKit
         }
     }
     
-    UNUserNotificationCenter.current().delegate = notifManager
+    // Set delegate to self (FlutterAppDelegate) so plugins (e.g. Firebase) can swizzle it.
+    // We manually forward to our custom manager in the delegate methods below.
+    UNUserNotificationCenter.current().delegate = self
     notifManager.requestPermission()
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

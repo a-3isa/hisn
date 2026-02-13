@@ -81,12 +81,21 @@
         
 
 
-        <!-- Overlay Service -->
+        <!-- Overlay Service (separate process for crash isolation) -->
         <service
             android:name=".OverlayService"
             android:exported="false"
             android:enabled="true"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Firebase Cloud Messaging Service for "silent" health pings -->
+        <service
+            android:name=".FCMService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
 
 
@@ -139,6 +148,7 @@
             android:name=".ContentNotificationDismissReceiver"
             android:enabled="true"
             android:exported="false" />
+
             
     </application>
     

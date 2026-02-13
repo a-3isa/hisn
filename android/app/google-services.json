@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "734179389743",
+    "project_id": "hisn-5b20c",
+    "storage_bucket": "hisn-5b20c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:734179389743:android:f7bdc6d6f409fc2468f1da",
+        "android_client_info": {
+          "package_name": "com.ahmed.hisn"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCW1xka90Hflar1CORySeJB6RzkGvZxJPE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -19,12 +19,16 @@ class BootWorker(context: Context, workerParams: WorkerParameters) : Worker(cont
         Log.d(TAG, "BootWorker started. Scheduling prayer alarms...")
         
         // Schedule alarms
-        // We can reuse the logic from PrayerSchedulerService, or move it here.
-        // For now, I'll copy/adapt the logic to ensure it runs here.
         schedulePrayerAlarms(applicationContext)
         
-        // Schedule periodic reminder (Persistence)
-        PeriodicReminderReceiver.schedule(applicationContext)
+        
+        // Re-establish heartbeat alarm chain after reboot
+        ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+        
+        // Set flag so MainActivity restarts HesnMonitorService when user opens app
+        // (Can't start foreground service from background on Android 12+/15+)
+        val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("service_needs_restart", true).apply()
         
         Log.d(TAG, "BootWorker finished successfully.")
         return Result.success()

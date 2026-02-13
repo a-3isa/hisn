@@ -642,21 +642,26 @@ class OverlayService : Service() {
     private fun renderOverlayContent(container: android.widget.FrameLayout, contentData: ContentWithMetadata) {
         val isQuran = contentData.contentType == "quran"
         // ContentManager now handles cleaning the text (removing numbers/parentheses)
-        val arabicText = contentData.arabicText.replace("(", "").replace(")", "")
+        // remove "(" and ")" from the hesn content
+        val arabicText = if (!isQuran) contentData.arabicText.replace("(", "").replace(")", "") else contentData.arabicText
         
-        // Reference: for Quran always show Arabic surah name at bottom
-        val referenceText = if (contentData.contentType == "quran") {
-            "سورة ${SurahNames.getName(contentData.surahId, true)} : آية ${toArabicDigits(contentData.ayahNum)}"
-        } else {
-            contentData.reference.replace("(", "").replace(")", "")
-        }
+        // ContentManager now handles cleaning the text and building the reference (including range for Quran)
+        val referenceText = contentData.reference
         currentContentType = contentData.contentType
         currentSurahId = contentData.surahId
         currentAyahNum = contentData.ayahNum
         currentCategoryName = contentData.categoryName
         currentAdhkarId = contentData.adhkarId
         
-        Log.d(TAG, "Setting navigation data: type=$currentContentType, cat=$currentCategoryName, adhkarId=$currentAdhkarId, surah=$currentSurahId")
+        // Advance Quran index only when we actually DISPLAY the chunk (so same chunk is not shown again; last-read updates)
+        if (isQuran && contentData.lastSurahId > 0 && contentData.lastAyahNum > 0) {
+            Log.d(TAG, "📱 Overlay about to display Quran chunk ending at Surah ${contentData.lastSurahId} Ayah ${contentData.lastAyahNum}. Triggering index update...")
+            ContentManager.onQuranChunkDisplayed(applicationContext, contentData.lastSurahId, contentData.lastAyahNum)
+        } else if (isQuran) {
+            Log.w(TAG, "⚠️ Overlay displaying Quran but chunk metadata is missing: lastSurah=${contentData.lastSurahId} lastAyah=${contentData.lastAyahNum}")
+        }
+        
+        Log.d(TAG, "📱 Setting navigation data: type=$currentContentType, cat=$currentCategoryName, adhkarId=$currentAdhkarId, surah=$currentSurahId")
         
         // ===== SCREEN METRICS FOR RESPONSIVE SIZING =====
         val displayMetrics = applicationContext.resources.displayMetrics
@@ -992,7 +997,14 @@ class OverlayService : Service() {
 
             // Progress Text
             val progressText = android.widget.TextView(applicationContext).apply {
-                text = "${contentData.currentCount}/${contentData.repeatCount}"
+                val activeCount = contentData.currentCount
+                val totalCount = contentData.repeatCount
+                
+                // Arabize numbers if needed
+                val currentStr = if (isArabic) ContentManager.toArabicDigits(activeCount) else activeCount.toString()
+                val totalStr = if (isArabic) ContentManager.toArabicDigits(totalCount) else totalCount.toString()
+                
+                text = "$currentStr/$totalStr"
                 setTextColor(android.graphics.Color.parseColor(goldColor))
                 textSize = 16f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD

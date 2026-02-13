@@ -2,7 +2,7 @@ name: hisn
 description: "Hisn (حصن) - Your Spiritual Fortress. An Islamic productivity app."
 publish_to: "none"
 
-version: 1.0.0+13
+version: 1.0.1+14
 
 environment:
   sdk: ^3.10.4
@@ -54,6 +54,8 @@ dependencies:
     path: packages/quran_library
   get: ^4.7.3
   hijri: ^3.0.0
+  firebase_core: ^4.4.0
+  firebase_messaging: ^16.1.1
 
 dev_dependencies:
   flutter_test:

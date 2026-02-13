@@ -505,13 +505,19 @@ class AppMonitorService extends ChangeNotifier {
       case 'scheduleNextOverlayContent':
         // Native overlay was dismissed; schedule next content so next overlay can show Quran or Adhkar (50/50)
         if (kDebugMode) {
-          print('[AppMonitorService] Scheduling next overlay content (requested from native)');
+          print(
+            '[AppMonitorService] Scheduling next overlay content (requested from native)',
+          );
         }
         try {
+          // Mandatory reload: Ensure Flutter sees the index just updated by the native overlay/notification
+          await StorageService.reloadNativePrefsForLastRead();
           await ContentScheduler().scheduleNextContent(force: true);
           if (kDebugMode) {
             final content = ContentScheduler().getScheduledContent();
-            print('[AppMonitorService] Next content scheduled: ${content?.type} ${content?.id}');
+            print(
+              '[AppMonitorService] Next content scheduled: ${content?.type} ${content?.id}',
+            );
           }
         } catch (e) {
           if (kDebugMode) {

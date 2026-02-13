@@ -432,4 +432,19 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get helpTopic8Content =>
       'أثناء قراءة القرآن، اضغط على أيقونة الإشارة المرجعية لحفظ الآية. يمكنك الوصول إلى محفوظاتك من شاشة المحفوظات في القائمة الرئيسية.';
+
+  @override
+  String get contentTypeSectionTitle => 'نوع المحتوى';
+
+  @override
+  String get contentTypeQuran => 'القرآن فقط';
+
+  @override
+  String get contentTypeAdhkar => 'الأذكار فقط';
+
+  @override
+  String get contentTypeBoth => 'الاثنان (القرآن والأذكار)';
+
+  @override
+  String get contentTypeHint => 'اختر نوع المحتوى المعروض في الشاشة والإشعارات';
 }

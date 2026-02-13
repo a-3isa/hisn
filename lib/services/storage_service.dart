@@ -20,6 +20,7 @@ import '../models/prayer_record.dart';
 import '../models/quran_verse.dart';
 import '../utils/constants.dart';
 import '../utils/error_handler.dart';
+import 'database_service.dart';
 
 /// StorageService handles all local data persistence for the app.
 ///
@@ -86,7 +87,8 @@ class StorageService {
   static const String _keyScheduledContent = 'scheduled_content';
   static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
   static const String _keyAppLaunchCount = 'app_launch_count';
-  static const String _keySmartAdhkarIndex = 'smart_adhkar_index'; // Category ID -> index map
+  static const String _keySmartAdhkarIndex =
+      'smart_adhkar_index'; // Category ID -> index map
   static const String _keyFavoriteAdhkarIndex = 'favorite_adhkar_index';
   static const String _keyGeneralAdhkarIndex = 'general_adhkar_index';
 
@@ -96,7 +98,6 @@ class StorageService {
   static const String _keyLastReadSurah = 'last_read_surah';
   static const String _keyLastReadAyah = 'last_read_ayah';
   static const String _keyLastReadPage = 'last_read_page';
-  static const String _keyQuranContentIndex = 'quran_content_index';
   static const String _keyLastInterruptionTime = 'last_interruption_time';
   static const String _keyAdhkarCountersJson = 'adhkar_counters_json';
   static const String _keyLastContentNotificationDismissTime =
@@ -128,7 +129,9 @@ class StorageService {
       // Initialize SharedPreferences for native code communication
       _nativePrefs = await SharedPreferences.getInstance();
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: SharedPreferences initialized (native bridge)');
+        ErrorHandler.logInfo(
+          'StorageService: SharedPreferences initialized (native bridge)',
+        );
       }
 
       // Initialize Hive (should already be initialized in main.dart)
@@ -139,7 +142,9 @@ class StorageService {
       _settingsBox = await Hive.openBox(AppConstants.hiveSettingsBox);
 
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Settings box opened (content box lazy-loaded)');
+        ErrorHandler.logInfo(
+          'StorageService: Settings box opened (content box lazy-loaded)',
+        );
       }
 
       // Initialize notifier with loaded settings
@@ -159,12 +164,21 @@ class StorageService {
         );
         await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
         await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
-        await _nativePrefs!.setBool('show_overlay_during_usage', settings.showOverlayDuringUsage);
+        await _nativePrefs!.setBool(
+          'show_overlay_during_usage',
+          settings.showOverlayDuringUsage,
+        );
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(
           'app_language',
           settings.appLanguage ?? 'ar',
+        );
+
+        // Sync onboarding status to native
+        await _nativePrefs!.setBool(
+          'onboarding_complete',
+          isOnboardingComplete(),
         );
 
         // Verify the write was successful
@@ -179,7 +193,9 @@ class StorageService {
         }
       } catch (e) {
         if (kDebugMode) {
-          ErrorHandler.logError('[StorageService] Error loading settings for notifier: $e');
+          ErrorHandler.logError(
+            '[StorageService] Error loading settings for notifier: $e',
+          );
         }
       }
 
@@ -190,7 +206,10 @@ class StorageService {
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error during initialization', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error during initialization',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -240,7 +259,10 @@ class StorageService {
         );
         await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
         await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
-        await _nativePrefs!.setBool('show_overlay_during_usage', settings.showOverlayDuringUsage);
+        await _nativePrefs!.setBool(
+          'show_overlay_during_usage',
+          settings.showOverlayDuringUsage,
+        );
 
         // Sync app language to native SharedPreferences
         await _nativePrefs!.setString(
@@ -261,7 +283,9 @@ class StorageService {
       }
 
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Settings saved (and synced to native)');
+        ErrorHandler.logInfo(
+          'StorageService: Settings saved (and synced to native)',
+        );
       }
 
       // Sync unlock duration to iOS App Group
@@ -272,7 +296,10 @@ class StorageService {
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving settings', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving settings',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -287,14 +314,19 @@ class StorageService {
       final jsonString = _settingsBox!.get(_keyAppSettings) as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logError('[StorageService] No saved settings, returning defaults');
+          ErrorHandler.logError(
+            '[StorageService] No saved settings, returning defaults',
+          );
         }
         return AppSettings.defaults();
       }
       return AppSettings.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error loading settings', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error loading settings',
+          error: e,
+        );
       }
       return AppSettings.defaults();
     }
@@ -310,11 +342,16 @@ class StorageService {
       // Save to SharedPreferences so native Android code can also access it
       await _nativePrefs!.setString('user_stats', jsonString);
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Statistics saved to SharedPreferences');
+        ErrorHandler.logInfo(
+          'StorageService: Statistics saved to SharedPreferences',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving statistics', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving statistics',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -343,14 +380,19 @@ class StorageService {
       }
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logInfo('StorageService: No saved statistics, returning initial');
+          ErrorHandler.logInfo(
+            'StorageService: No saved statistics, returning initial',
+          );
         }
         return UserStatistics.initial();
       }
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error loading statistics', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error loading statistics',
+          error: e,
+        );
       }
       return UserStatistics.initial();
     }
@@ -372,7 +414,10 @@ class StorageService {
       return UserStatistics.fromJsonString(jsonString);
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error loading statistics', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error loading statistics',
+          error: e,
+        );
       }
       return UserStatistics.initial();
     }
@@ -388,11 +433,16 @@ class StorageService {
       final jsonString = json.encode(jsonList);
       await _settingsBox!.put(_keyBlockedApps, jsonString);
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Blocked apps saved (${apps.length} apps)');
+        ErrorHandler.logInfo(
+          'StorageService: Blocked apps saved (${apps.length} apps)',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving blocked apps', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving blocked apps',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -410,11 +460,16 @@ class StorageService {
       final jsonString = json.encode(packageNames);
       await _nativePrefs!.setString('blocked_apps_list', jsonString);
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Saved native blocked list to SharedPrefs: $jsonString');
+        ErrorHandler.logInfo(
+          'StorageService: Saved native blocked list to SharedPrefs: $jsonString',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving native blocked list', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving native blocked list',
+          error: e,
+        );
       }
     }
   }
@@ -428,7 +483,9 @@ class StorageService {
       final jsonString = _settingsBox!.get(_keyBlockedApps) as String?;
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logInfo('StorageService: No saved blocked apps, returning empty list');
+          ErrorHandler.logInfo(
+            'StorageService: No saved blocked apps, returning empty list',
+          );
         }
         return [];
       }
@@ -438,7 +495,10 @@ class StorageService {
           .toList();
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error loading blocked apps', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error loading blocked apps',
+          error: e,
+        );
       }
       return [];
     }
@@ -458,7 +518,10 @@ class StorageService {
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving last update date', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving last update date',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -477,7 +540,10 @@ class StorageService {
       return DateTime.parse(dateString);
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error getting last update date', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error getting last update date',
+          error: e,
+        );
       }
       return null;
     }
@@ -496,7 +562,10 @@ class StorageService {
       );
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving daily count', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving daily count',
+          error: e,
+        );
       }
       rethrow;
     }
@@ -517,7 +586,10 @@ class StorageService {
       return (_settingsBox!.get(_keyDailyInterruptionCount) as int?) ?? 0;
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error getting daily count', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error getting daily count',
+          error: e,
+        );
       }
       return 0;
     }
@@ -536,11 +608,16 @@ class StorageService {
         time.toIso8601String(),
       );
       if (kDebugMode) {
-        ErrorHandler.logInfo('StorageService: Last interruption time saved: $time');
+        ErrorHandler.logInfo(
+          'StorageService: Last interruption time saved: $time',
+        );
       }
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error saving last interruption time', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error saving last interruption time',
+          error: e,
+        );
       }
     }
   }
@@ -557,7 +634,10 @@ class StorageService {
       return DateTime.parse(timeString);
     } catch (e) {
       if (kDebugMode) {
-        ErrorHandler.logError('StorageService: Error loading last interruption time', error: e);
+        ErrorHandler.logError(
+          'StorageService: Error loading last interruption time',
+          error: e,
+        );
       }
       return null;
     }
@@ -575,6 +655,8 @@ class StorageService {
   static Future<void> setOnboardingComplete(bool complete) async {
     _ensureInitialized();
     await _settingsBox!.put(_keyOnboardingComplete, complete);
+    // Sync to native so HesnMonitorService knows to allow notifications
+    await _nativePrefs?.setBool('onboarding_complete', complete);
   }
 
   // ================== App Launch Count ==================
@@ -706,7 +788,7 @@ class StorageService {
       // Sync to native (Android) so overlay can use Flutter-scheduled content
       // Android reads from "flutter.scheduled_content" (see Constants.PrefKeys.SCHEDULED_CONTENT)
       if (_nativePrefs != null) {
-        await _nativePrefs!.setString('flutter.scheduled_content', jsonString);
+        await _nativePrefs!.setString('scheduled_content', jsonString);
       }
       if (kDebugMode) {
         print('[StorageService] ✅ Scheduled content saved: ${content.id}');
@@ -761,7 +843,14 @@ class StorageService {
     _ensureInitialized();
     try {
       if (_nativePrefs != null) {
-        final native = _nativePrefs!.getInt('flutter.last_content_notification_dismiss_time');
+        final native = _nativePrefs!.getInt(
+          'last_content_notification_dismiss_time',
+        );
+        if (kDebugMode) {
+          print(
+            '[StorageService] 🔍 Reading notification dismiss time from native: $native',
+          );
+        }
         if (native != null && native > 0) return native;
       }
       final v = _settingsBox!.get(_keyLastContentNotificationDismissTime);
@@ -778,7 +867,15 @@ class StorageService {
     _ensureInitialized();
     await _settingsBox!.put(_keyLastContentNotificationDismissTime, millis);
     if (_nativePrefs != null) {
-      await _nativePrefs!.setInt('flutter.last_content_notification_dismiss_time', millis);
+      if (kDebugMode) {
+        print(
+          '[StorageService] 📝 Setting notification dismiss time to native: $millis',
+        );
+      }
+      await _nativePrefs!.setInt(
+        'last_content_notification_dismiss_time',
+        millis,
+      );
     }
   }
 
@@ -788,10 +885,16 @@ class StorageService {
     _ensureInitialized();
     try {
       if (_nativePrefs != null) {
-        final native = _nativePrefs!.getBool('flutter.content_notification_showing');
+        final native = _nativePrefs!.getBool('content_notification_showing');
+        if (kDebugMode) {
+          print(
+            '[StorageService] 🔍 Reading notification showing status from native: $native',
+          );
+        }
         if (native != null) return native;
       }
-      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ?? false;
+      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ??
+          false;
     } catch (_) {
       return false;
     }
@@ -801,13 +904,19 @@ class StorageService {
     _ensureInitialized();
     await _settingsBox!.put(_keyContentNotificationShowing, showing);
     if (_nativePrefs != null) {
-      await _nativePrefs!.setBool('flutter.content_notification_showing', showing);
+      if (kDebugMode) {
+        print(
+          '[StorageService] 📝 Setting notification showing status to native: $showing',
+        );
+      }
+      await _nativePrefs!.setBool('content_notification_showing', showing);
     }
   }
 
   /// Store navigation args for content notification (so we can navigate when tapped)
   static Future<void> setContentNotificationNavigationArgs(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     _ensureInitialized();
     await _settingsBox!.put(
       _keyContentNotificationNavigationArgs,
@@ -849,7 +958,7 @@ class StorageService {
     _ensureInitialized();
     await _settingsBox!.delete(_keyScheduledContent);
     if (_nativePrefs != null) {
-      await _nativePrefs!.remove('flutter.scheduled_content');
+      await _nativePrefs!.remove('scheduled_content');
     }
     if (kDebugMode) {
       print('[StorageService] Scheduled content cleared (Hive + native)');
@@ -1030,7 +1139,9 @@ class StorageService {
               records.add(record);
             } catch (e) {
               if (kDebugMode) {
-                ErrorHandler.logError('[StorageService] Error parsing prayer record: $e');
+                ErrorHandler.logError(
+                  '[StorageService] Error parsing prayer record: $e',
+                );
               }
             }
           }
@@ -1181,7 +1292,9 @@ class StorageService {
             return jsonMap.map((key, value) => MapEntry(key, value as int));
           } catch (e) {
             if (kDebugMode) {
-              ErrorHandler.logError('[StorageService] Error parsing native counters: $e');
+              ErrorHandler.logError(
+                '[StorageService] Error parsing native counters: $e',
+              );
             }
           }
         }
@@ -1332,8 +1445,48 @@ class StorageService {
   // When user sets "last read", both are set. Overlay/notification set last_displayed when they show content.
   // Flutter reloads native prefs (loadLastReadPositionFresh) before reading so it sees native updates.
 
+  /// Calculate Surah and Ayah from global linear index (0-based) using database query
+  /// Native uses ORDER BY id (id 1-based); 0-based index n = row at OFFSET n.
+  static Future<Map<String, int>?> _getSurahAyahFromLinearIndexDb(
+    int linearIndex,
+  ) async {
+    try {
+      final db = await DatabaseService().quranDatabase;
+      final result = await db.rawQuery(
+        'SELECT SURA_num, AYA_num, page FROM `ALL` ORDER BY id ASC LIMIT 1 OFFSET ?',
+        [linearIndex],
+      );
+
+      if (result.isNotEmpty) {
+        final surah = result.first['SURA_num'] as int;
+        final ayah = result.first['AYA_num'] as int;
+        final page = result.first['page'] as int? ?? 1;
+        return {'surah': surah, 'ayah': ayah, 'page': page};
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] _getSurahAyahFromLinearIndexDb failed: $e');
+      }
+    }
+    return null;
+  }
+
+  /// Calculate global 0-based linear index for a Surah/Ayah
+  static int calculateGlobalIndex(int surah, int ayah) {
+    int globalIndex = 0;
+    for (final s in surahStaticData) {
+      final id = s['id'] as int;
+      final verses = s['verses'] as int;
+      if (id < surah) {
+        globalIndex += verses;
+      } else {
+        break;
+      }
+    }
+    return globalIndex + (ayah - 1);
+  }
+
   /// Calculate Surah and Ayah from global linear index (0-based)
-  /// Uses surahStaticData to reverse engineer the position
   static Map<String, int> getSurahAyahFromLinearIndex(int linearIndex) {
     int remainingVerses = linearIndex;
 
@@ -1374,54 +1527,32 @@ class StorageService {
       await _settingsBox!.put(_keyLastReadPage, page);
 
       // 2. Calculate global verse index for Native Overlay (0-based)
-      // Native reads this index and shows the verse AT that index.
-      // Store the index of the CURRENT ayah so Flutter and native stay in sync (no +1).
+      final globalIndex = calculateGlobalIndex(surah, ayah);
+      final nextPrefetchIndex =
+          (globalIndex + 1) % 6236; // Wrap at total verses
 
-      int globalIndex = 0;
-
-      // Add verses from all previous surahs
-      for (final s in surahStaticData) {
-        final id = s['id'] as int;
-        final verses = s['verses'] as int;
-
-        if (id < surah) {
-          globalIndex += verses;
-        } else {
-          break;
-        }
+      // 3. Save to SharedPreferences for Native
+      // The SharedPreferences plugin automatically adds the 'flutter.' prefix.
+      if (kDebugMode) {
+        print('[StorageService] 📝 Saving to SharedPreferences:');
+        print(
+          '[StorageService]   -> quran_content_index: $nextPrefetchIndex (Next)',
+        );
+        print(
+          '[StorageService]   -> quran_last_displayed_index: $globalIndex (Just Read)',
+        );
       }
+      await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
+      await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
 
-      // Add current ayah (1-based), converting to 0-based index of this ayah
-      globalIndex += (ayah - 1);
-
-      // 3. Save to SharedPreferences for Native (content index + last displayed so home/overlay/notification unified)
-      await _nativePrefs!.setInt('flutter.quran_content_index', globalIndex);
-      await _nativePrefs!.setInt('flutter.quran_last_displayed_index', globalIndex);
-      await _nativePrefs!.setInt(_keyQuranContentIndex, globalIndex);
-
-      // 4. Sync to native via MethodChannel so overlay/system always sees the same index
+      // 4. Sync to native via MethodChannel
       if (Platform.isAndroid) {
         try {
           const channel = MethodChannel('com.ahmed.app/monitor');
           await channel.invokeMethod<void>('setQuranContentIndex', globalIndex);
-          if (kDebugMode) {
-            print(
-              '[StorageService] Synced last read to native: index=$globalIndex',
-            );
-          }
         } catch (e) {
-          if (kDebugMode) {
-            print(
-              '[StorageService] Native sync failed (overlay may use stale index): $e',
-            );
-          }
+          if (kDebugMode) print('[StorageService] Native sync failed: $e');
         }
-      }
-
-      if (kDebugMode) {
-        print(
-          '[StorageService] Saved last read: Surah $surah, Ayah $ayah. Overlay index: $globalIndex',
-        );
       }
     } catch (e) {
       if (kDebugMode) {
@@ -1430,12 +1561,36 @@ class StorageService {
     }
   }
 
+  /// Update ONLY the last displayed index (called by native overlay via MethodChannel or home refresh)
+  static Future<void> updateLastDisplayedIndex(int index) async {
+    _ensureInitialized();
+    if (kDebugMode) {
+      print('[StorageService] 📝 updateLastDisplayedIndex: $index');
+    }
+    await _nativePrefs?.setInt('quran_last_displayed_index', index);
+  }
+
+  /// Update ONLY the content (prefetch) index (called by ContentScheduler)
+  static Future<void> updatePrefetchIndex(int index) async {
+    _ensureInitialized();
+    if (kDebugMode) {
+      print('[StorageService] 📝 updatePrefetchIndex: $index');
+    }
+    await _nativePrefs?.setInt('quran_content_index', index);
+  }
+
   /// Reload native SharedPreferences so Flutter sees values written by overlay/notification.
   /// Call before loading last read when you need the same position as overlay/notification.
   static Future<void> reloadNativePrefsForLastRead() async {
     if (_nativePrefs == null) return;
     try {
+      if (kDebugMode) {
+        print('[StorageService] 🔄 Reloading native SharedPreferences...');
+      }
       await _nativePrefs!.reload();
+      if (kDebugMode) {
+        print('[StorageService] ✅ Native SharedPreferences reloaded.');
+      }
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] reloadNativePrefsForLastRead failed: $e');
@@ -1444,18 +1599,46 @@ class StorageService {
   }
 
   /// Load the last read position (cached - may be stale if native overlay/notification updated).
-  static Map<String, int>? loadLastReadPosition() {
+  static Future<Map<String, int>?> loadLastReadPosition() async {
     _ensureInitialized();
     try {
-      // 1. Prefer "last displayed" (what overlay/notification just showed) so home matches them
-      final lastDisplayedKey = 'flutter.quran_last_displayed_index';
-      final nativeContentKey = 'flutter.quran_content_index';
+      // 1. Prefer "last displayed" (last ayah in chunk shown by overlay) so home matches overlay
+      final lastDisplayedKey = 'quran_last_displayed_index';
       int? index = _nativePrefs?.getInt(lastDisplayedKey);
-      if (index == null) {
-        index = _nativePrefs?.getInt(nativeContentKey) ?? _nativePrefs?.getInt(_keyQuranContentIndex);
+
+      if (kDebugMode) {
+        print(
+          '[StorageService] 🔍 Reading from SharedPreferences ($lastDisplayedKey): $index',
+        );
       }
+
+      // Native may have stored as Long; try getDouble and round so we still read it
+      if (index == null) {
+        final asDouble = _nativePrefs?.getDouble(lastDisplayedKey);
+        if (asDouble != null) {
+          index = asDouble.round();
+          if (kDebugMode) {
+            print('[StorageService] 🔍 Found as Double, rounded: $index');
+          }
+        }
+      }
+      // REMOVED: Fallback to content index removed to prevent drift when something is scheduled but not shown.
+      // If last displayed is missing, we use Hive fallback below.
       if (index != null && index >= 0) {
-        final position = getSurahAyahFromLinearIndex(index);
+        if (kDebugMode) {
+          print(
+            '[StorageService] loadLastReadPosition: index=$index (from key=$lastDisplayedKey)',
+          );
+        }
+        // Use database-based reverse lookup to ensure consistency with native COUNT query
+        final position =
+            await _getSurahAyahFromLinearIndexDb(index) ??
+            getSurahAyahFromLinearIndex(index);
+        if (kDebugMode) {
+          print(
+            '[StorageService] loadLastReadPosition: index=$index → Surah ${position['surah']}:Ayah ${position['ayah']}',
+          );
+        }
         _settingsBox?.put(_keyLastReadSurah, position['surah']);
         _settingsBox?.put(_keyLastReadAyah, position['ayah']);
         _settingsBox?.put(_keyLastReadPage, position['page'] ?? 1);
@@ -1480,6 +1663,12 @@ class StorageService {
     }
   }
 
+  /// Get the current prefetch (content) index
+  static int getQuranContentIndex() {
+    _ensureInitialized();
+    return _nativePrefs?.getInt('quran_content_index') ?? 0;
+  }
+
   /// Load last read position after reloading native prefs (unified with overlay/notification).
   static Future<Map<String, int>?> loadLastReadPositionFresh() async {
     await reloadNativePrefsForLastRead();
@@ -1500,8 +1689,45 @@ class StorageService {
       }
       ErrorHandler.logInfo('StorageService: All data cleared');
     } catch (e) {
-      ErrorHandler.logError('StorageService: Error clearing all data', error: e);
+      ErrorHandler.logError(
+        'StorageService: Error clearing all data',
+        error: e,
+      );
       rethrow;
     }
+  }
+
+  /// Get the last displayed Quran index (what was shown LAST)
+  /// This is the "truth" for resuming reading.
+  static int getLastDisplayedQuranIndex() {
+    _ensureInitialized();
+    if (_nativePrefs != null) {
+      return _nativePrefs!.getInt('quran_last_displayed_index') ?? 0;
+    }
+    return 0;
+  }
+
+  /// Get the next Quran prefetch index (what WILL be shown next)
+  /// Native code advances this when notifications are shown.
+  static int getQuranPrefetchIndex() {
+    _ensureInitialized();
+    if (_nativePrefs != null) {
+      // Read from flutter.quran_content_index which native advances
+      final value = _nativePrefs!.getInt('quran_content_index');
+      if (kDebugMode) {
+        print(
+          '[StorageService] 🔍 getQuranPrefetchIndex: quran_content_index=$value',
+        );
+      }
+      if (value != null) return value;
+    }
+    // Fallback: calculate from last displayed
+    final fallback = getLastDisplayedQuranIndex() + 1;
+    if (kDebugMode) {
+      print(
+        '[StorageService] ⚠️ getQuranPrefetchIndex: Using fallback=$fallback',
+      );
+    }
+    return fallback;
   }
 }

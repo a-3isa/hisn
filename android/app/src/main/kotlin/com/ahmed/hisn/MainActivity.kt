@@ -22,7 +22,6 @@ class MainActivity: FlutterActivity() {
         // Edge-to-edge for Android 15+ compatibility and consistent display on all devices
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
-        PeriodicReminderReceiver.schedule(this)
         // Register overlay dismiss receiver so we receive when app is in background (user in WhatsApp, overlay dismissed)
         val overlayFilter = IntentFilter(OverlayService.ACTION_OVERLAY_DISMISSED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -36,6 +35,13 @@ class MainActivity: FlutterActivity() {
             registerReceiver(overlayShownReceiver, overlayShownFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(overlayShownReceiver, overlayShownFilter)
+        }
+        // Register last read update receiver so home screen can refresh when overlay updates last displayed index
+        val lastReadFilter = IntentFilter("com.ahmed.app.LAST_READ_UPDATED")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(lastReadUpdateReceiver, lastReadFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(lastReadUpdateReceiver, lastReadFilter)
         }
     }
 
@@ -62,6 +68,19 @@ class MainActivity: FlutterActivity() {
                 android.util.Log.d("MainActivity", "Stats update broadcast received")
                 // Notify Flutter to refresh stats UI
                 statsMethodChannel?.invokeMethod("onStatsUpdated", null)
+            }
+        }
+    }
+    
+    // BroadcastReceiver for last read position updates from ContentManager
+    private val lastReadUpdateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "com.ahmed.app.LAST_READ_UPDATED") {
+                android.util.Log.d("MainActivity", "Last read position updated broadcast received")
+                // Notify Flutter to refresh last read verse in home screen
+                mainHandler.post {
+                    statsMethodChannel?.invokeMethod("onLastReadUpdated", null)
+                }
             }
         }
     }
@@ -247,10 +266,12 @@ class MainActivity: FlutterActivity() {
                 "setQuranContentIndex" -> {
                     // Sync last-read ayah index from Flutter so overlay and home "last read" match
                     val index = (call.arguments as? Number)?.toInt() ?: 0
+                    val nextPrefetch = (index + 1) % 6236 // Total Quran verses
+                    android.util.Log.d("MainActivity", "📝 setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
                     getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
-                        .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, index.toLong())
-                        .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index.toLong())
+                        .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetch.toLong())
+                        .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index) // user just read this index
                         .apply()
                     result.success(true)
                 }
@@ -328,9 +349,14 @@ class MainActivity: FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val delaySeconds = (args["delaySeconds"] as? Number)?.toInt() ?: 3
+                val contentType = args["contentType"] as? String
+                val surahId = (args["surahId"] as? Number)?.toInt()
+                val ayahNum = (args["ayahNum"] as? Number)?.toInt()
+                val endAyahNum = (args["endAyahNum"] as? Number)?.toInt()
+                
                 ensureContentNotificationChannel()
                 mainHandler.postDelayed({
-                    showContentNotificationFromFlutter(title, body)
+                    showContentNotificationFromFlutter(title, body, contentType, surahId, ayahNum, endAyahNum)
                 }, (delaySeconds * 1000L).coerceAtLeast(1000L))
                 result.success(null)
             } else {
@@ -360,7 +386,14 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    private fun showContentNotificationFromFlutter(title: String, body: String) {
+    private fun showContentNotificationFromFlutter(
+        title: String, 
+        body: String, 
+        contentType: String?, 
+        surahId: Int?, 
+        ayahNum: Int?,
+        endAyahNum: Int?
+    ) {
         val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java)
         val deletePending = PendingIntent.getBroadcast(
             this,
@@ -390,6 +423,25 @@ class MainActivity: FlutterActivity() {
             .build()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)
+
+        // Advance index so overlay/last-read and next notification stay in sync
+        // When triggered from Flutter, we must manually advance the index here
+        if (contentType == "quran") {
+             android.util.Log.d("MainActivity", "🔔 showContentNotificationFromFlutter: Type=quran, invoking advanceQuranIndexAfterDisplay with $surahId:$endAyahNum")
+             // Use endAyahNum as the 'lastAya' to ensure we skip the whole chunk
+             val lastAya = endAyahNum ?: ayahNum
+             if (surahId != null && lastAya != null) {
+                 ContentManager.advanceQuranIndexAfterDisplay(this, surahId, lastAya)
+             } else {
+                 ContentManager.advanceQuranIndexAfterDisplay(this)
+             }
+        } else if (contentType == "hisn") {
+             android.util.Log.d("MainActivity", "🔔 showContentNotificationFromFlutter: Type=hisn, invoking advanceHisnIndexAfterDisplay")
+             ContentManager.advanceHisnIndexAfterDisplay(this)
+        } else {
+             android.util.Log.w("MainActivity", "⚠️ showContentNotificationFromFlutter: Unknown/Missing type ($contentType), index not advanced")
+        }
+
         getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, true)
@@ -431,10 +483,6 @@ class MainActivity: FlutterActivity() {
                 android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
             }
         }
-        
-        // Schedule periodic health check for service monitoring
-        // Schedules health check every 15 minutes to detect if service has stopped
-        scheduleServiceHealthCheck()
         
         // Register stats update receiver
         val filter = IntentFilter("com.ahmed.app.STATS_UPDATED")
@@ -542,31 +590,6 @@ class MainActivity: FlutterActivity() {
         val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         intent.data = android.net.Uri.parse("package:$packageName")
         startActivity(intent)
-    }
-    
-    private fun scheduleServiceHealthCheck() {
-        try {
-            // Periodic health check every 15 minutes (more frequent to catch issues faster)
-            val healthCheckRequest = androidx.work.PeriodicWorkRequestBuilder<ServiceHealthWorker>(
-                15, java.util.concurrent.TimeUnit.MINUTES
-            ).setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiresBatteryNotLow(false) // Run even when battery is low
-                    .setRequiresDeviceIdle(false) // Run even when device is active
-                    .build()
-            ).build()
-            
-            // Enqueue with KEEP policy to avoid duplicates
-            androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                "service_health_check",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                healthCheckRequest
-            )
-            
-            android.util.Log.d("MainActivity", "Scheduled service health check worker")
-        } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "Failed to schedule health check", e)
-        }
     }
     
     private fun checkLocationPermission(): Boolean {

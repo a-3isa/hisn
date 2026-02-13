@@ -133,6 +133,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       });
     }
 
+    // Brief pause between permission dialogs
+    await Future.delayed(const Duration(milliseconds: 500));
+
     // Request Location with explanation dialog
     if (!_locationGranted) {
       // ignore: use_build_context_synchronously - callback only uses mounted/setState after await

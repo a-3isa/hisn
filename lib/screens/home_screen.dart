@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
 import 'package:hisn/screens/surah_screen_new.dart';
+import 'package:hisn/main.dart' show appRouteObserver;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
@@ -24,7 +25,8 @@ import '../services/prayer_service_helper.dart';
 
 import '../models/blocked_app.dart';
 import '../models/user_statistics.dart';
-import '../models/quran_verse.dart'; // Added import
+import '../models/content_item.dart';
+import '../models/quran_verse.dart';
 import '../widgets/prayer_times_widget.dart';
 import '../utils/locale_helper.dart';
 import 'qibla_screen.dart';
@@ -45,7 +47,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+class _HomeScreenState extends State<HomeScreen>
+    with WidgetsBindingObserver, RouteAware {
   static const MethodChannel _statsChannel = MethodChannel(
     'com.ahmed.app/stats',
   );
@@ -53,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ignore: unused_field
   UserStatistics _stats = UserStatistics.initial();
   List<BlockedApp> _blockedApps = [];
-  QuranVerse? _lastReadVerse; // Added state variable
+  ContentItem? _lastReadChunk; // Changed from _lastReadVerse to support chunks
   // ignore: unused_field
   // ignore: unused_field
   bool _isLoading = true;
@@ -61,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   double spaceConstant = 0.018;
   // Cache for app icons to prevent repeated fetching
   final Map<String, ApplicationWithIcon> _appIconCache = {};
+  QuranVerse? _lastReadVerse; // Restore for text display
 
   // OPTIMIZATION: Track last load time to debounce resume reloads
   DateTime? _lastLoadTime;
@@ -75,6 +79,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkSecondLaunchBattery();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Subscribe to route changes so we can refresh when popping back
+    appRouteObserver.subscribe(
+      this,
+      ModalRoute.of(context)! as ModalRoute<void>,
+    );
   }
 
   Future<void> _checkSecondLaunchBattery() async {
@@ -159,10 +173,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     // OPTIMIZATION: Clear icon cache to release bitmap memory
     _appIconCache.clear();
     super.dispose();
+  }
+
+  /// Called when this route becomes the top route after another was popped.
+  /// Ensures the last-read card refreshes when returning from the Quran reader.
+  @override
+  void didPopNext() {
+    _loadLastReadVerse();
   }
 
   @override
@@ -186,6 +208,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // Native code has updated stats (e.g., user interacted with overlay)
         // Reload the data to reflect changes
         await _loadData();
+      } else if (call.method == 'onLastReadUpdated') {
+        // Native overlay has updated the last displayed index (last ayah in chunk)
+        // Refresh only the last read verse immediately (no throttle)
+        if (mounted) {
+          await _loadLastReadVerse();
+        }
       }
     });
   }
@@ -206,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _isLoading = false;
     });
 
-    // Load last read verse
+    // Load last read chunk
     await _loadLastReadVerse();
 
     // Load icons in background
@@ -244,10 +272,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Dependency on Localizations to force rebuild on language change
     Localizations.localeOf(context);
     final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: _buildAppBar(),
-      body: _buildBody(),
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        appBar: _buildAppBar(),
+        body: _buildBody(),
+      ),
     );
   }
 
@@ -424,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 height: MediaQuery.of(context).size.height * spaceConstant,
               ),
             ],
-            if (_lastReadVerse != null) ...[
+            if (_lastReadChunk != null) ...[
               _buildLastReadCard(),
               SizedBox(
                 height: MediaQuery.of(context).size.height * spaceConstant,
@@ -443,28 +474,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Load the last read verse from the last ayah in the chunk displayed by overlay.
+  /// This ensures the home screen shows the same verse as the overlay's last displayed ayah.
+  /// Uses flutter.quran_last_displayed_index which is set by the overlay when displaying a chunk.
   Future<void> _loadLastReadVerse() async {
     // Use fresh data so we show same position as overlay/notification (reload native prefs first)
+    // This reads flutter.quran_last_displayed_index which contains the 0-based index of ANY ayah in the chunk
     final lastRead = await StorageService.loadLastReadPositionFresh();
+    if (kDebugMode) {
+      print(
+        '[HomeScreen] 🏠 _loadLastReadVerse: lastRead from storage: $lastRead',
+      );
+    }
     if (lastRead != null) {
       try {
+        // 1. Fetch the entire chunk for the Reference Range (e.g. 2:4-5)
+        final chunk = await DatabaseService().getChunk(
+          lastRead['surah']!,
+          lastRead['ayah']!,
+        );
+
+        // 2. Fetch the specific last ayah for the Text Display
         final verse = await DatabaseService().getAyah(
           lastRead['surah']!,
           lastRead['ayah']!,
         );
-        if (mounted && verse != null) {
+
+        if (mounted && chunk != null && verse != null) {
+          if (kDebugMode) {
+            print('[HomeScreen] 🏠 Loaded Chunk: ${chunk.reference}');
+            print(
+              '[HomeScreen] 🏠 Loaded Verse Text: ${verse.surahName}:${verse.ayaNumber}',
+            );
+          }
           setState(() {
+            _lastReadChunk = chunk;
             _lastReadVerse = verse;
           });
         }
       } catch (e) {
-        // Ignore error
+        if (kDebugMode) {
+          print('[HomeScreen] ❌ Error loading chunk/verse: $e');
+        }
       }
     }
   }
 
+  // Helper to convert English digits to Arabic numerals (local version or generic)
+  String _toArabicDigits(int number) {
+    const english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+    String result = number.toString();
+    for (int i = 0; i < 10; i++) {
+      result = result.replaceAll(english[i], arabic[i]);
+    }
+    return result;
+  }
+
   Widget _buildLastReadCard() {
-    if (_lastReadVerse == null) return const SizedBox.shrink();
+    if (_lastReadChunk == null) return const SizedBox.shrink();
 
     return GestureDetector(
       onTap: _navigateToQuran,
@@ -520,14 +589,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    '${_lastReadVerse!.surahName} : ${_lastReadVerse!.ayaNumber}',
+                    // Use simple "Name Ayah" format with Arabic digits
+                    '${_lastReadVerse!.surahName} ${_toArabicDigits(_lastReadVerse!.ayaNumber)}',
                     style: TextStyle(
                       fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                      fontSize: 12,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
-                    textDirection: TextDirection.ltr, // Keep numbers LTR
+                    textDirection: TextDirection.rtl,
                   ),
                 ),
               ],
@@ -536,7 +606,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             SizedBox(
               width: double.infinity,
               child: Text(
-                _lastReadVerse!.text,
+                // Show ONLY the last ayah's text, with Arabic numeral decoration
+                '${_lastReadVerse!.text.replaceAll(RegExp(r'[\d]+$'), '')} \uFD3F${_toArabicDigits(_lastReadVerse!.ayaNumber)}\uFD3E',
                 style: const TextStyle(
                   fontFamily: 'Amiri', // Quran font
                   fontSize: 22,
@@ -545,7 +616,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   fontWeight: FontWeight.bold,
                 ),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 3, // Increased for chunks
                 overflow: TextOverflow.ellipsis,
                 textDirection: TextDirection.rtl,
               ),
@@ -920,27 +991,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToQuran() async {
-    // 1. Try to use the loaded verse first (has accurate Page from DB)
-    if (_lastReadVerse != null) {
+    // 1. Try to use the loaded chunk first (has accurate Page from DB)
+    if (_lastReadChunk != null) {
       try {
-        // final surahId = _lastReadVerse!.surahNumber;
-        final rowId = _lastReadVerse!.id;
-        // final surahs = await DatabaseService().getSurahs();
-        // final surah = surahs.firstWhere(
-        //   (s) => s.id == surahId,
-        //   orElse: () => surahs.first,
-        // );
+        final rowId = _lastReadChunk!.ayahUQnumber;
+        final pageNum = _lastReadChunk!.page;
 
-        if (!mounted) return;
-        print("rowId: $rowId");
-        print("page: ${_lastReadVerse!.page}");
+        if (kDebugMode) {
+          print(
+            '[HomeScreen] 🚀 Navigating to Quran using _lastReadChunk: ID=$rowId Page=$pageNum',
+          );
+        }
+
+        if (!mounted || pageNum == null || rowId == null) return;
         await Navigator.of(context).push(
           PageRouteBuilder(
             pageBuilder: (context, animation, secondaryAnimation) =>
-                SurahScreen(
-                  pageNumber: _lastReadVerse!.page,
-                  ayahUQNum: rowId!,
-                ),
+                SurahScreen(pageNumber: pageNum, ayahUQNum: rowId),
             transitionDuration: Duration.zero,
             reverseTransitionDuration: Duration.zero,
           ),
@@ -948,12 +1015,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _loadData();
         return;
       } catch (e) {
-        // Fallback
+        if (kDebugMode) {
+          print('[HomeScreen] ❌ Error navigating with _lastReadChunk: $e');
+        }
       }
     }
 
     // 2. Fallback to Storage (unified with overlay/notification)
     final lastRead = await StorageService.loadLastReadPositionFresh();
+    if (kDebugMode) {
+      print('[HomeScreen] 🚀 Navigating to Quran fallback: lastRead=$lastRead');
+    }
 
     if (lastRead != null) {
       try {

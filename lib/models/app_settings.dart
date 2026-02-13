@@ -62,8 +62,8 @@ class AppSettings {
   const AppSettings({
     this.displayDuration = 10,
     this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
-    this.contentNotificationIntervalMinutes = 0,
-    this.contentPreferences = const ['quran'],
+    this.contentNotificationIntervalMinutes = 30,
+    this.contentPreferences = const ['quran', 'adhkar'],
     this.language = 'ar_en',
     this.appLanguage = 'ar', // Default to Arabic for UI
     this.theme = 'dark',
@@ -83,8 +83,8 @@ class AppSettings {
     return AppSettings(
       displayDuration: 10,
       interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
-      contentNotificationIntervalMinutes: 0,
-      contentPreferences: const ['quran'],
+      contentNotificationIntervalMinutes: 30,
+      contentPreferences: const ['quran', 'adhkar'],
       language: 'ar_en',
       appLanguage: 'ar',
       theme: 'dark',
@@ -108,12 +108,12 @@ class AppSettings {
           json['interruptionIntervalMinutes'] as int? ??
           (json['dailyInterruptionLimit'] != null ? 15 : 10),
       contentNotificationIntervalMinutes:
-          json['contentNotificationIntervalMinutes'] as int? ?? 0,
+          json['contentNotificationIntervalMinutes'] as int? ?? 30,
       contentPreferences:
           (json['contentPreferences'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
-          const ['quran'],
+          const ['quran', 'adhkar'],
       language: json['language'] as String? ?? 'ar_en',
       appLanguage: json['appLanguage'] as String? ?? 'ar',
       theme: json['theme'] as String? ?? 'dark',
@@ -186,7 +186,8 @@ class AppSettings {
       displayDuration: displayDuration ?? this.displayDuration,
       interruptionIntervalMinutes:
           interruptionIntervalMinutes ?? this.interruptionIntervalMinutes,
-      contentNotificationIntervalMinutes: contentNotificationIntervalMinutes ??
+      contentNotificationIntervalMinutes:
+          contentNotificationIntervalMinutes ??
           this.contentNotificationIntervalMinutes,
       contentPreferences: contentPreferences ?? this.contentPreferences,
       language: language ?? this.language,
@@ -200,13 +201,17 @@ class AppSettings {
           prayerTrackingEnabled ?? this.prayerTrackingEnabled,
       adhanMuted: adhanMuted ?? this.adhanMuted,
       adhanVibrate: adhanVibrate ?? this.adhanVibrate,
-      showOverlayDuringUsage: showOverlayDuringUsage ?? this.showOverlayDuringUsage,
+      showOverlayDuringUsage:
+          showOverlayDuringUsage ?? this.showOverlayDuringUsage,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );
   }
 
   /// Whether Quran content is enabled
   bool get isQuranEnabled => contentPreferences.contains('quran');
+
+  /// Whether Adhkar content is enabled
+  bool get isAdhkarEnabled => contentPreferences.contains('adhkar');
 
   /// Whether to show Arabic text (Content)
   bool get showArabic => language == 'ar_en' || language == 'ar';
@@ -268,7 +273,8 @@ class AppSettings {
     return other is AppSettings &&
         other.displayDuration == displayDuration &&
         other.interruptionIntervalMinutes == interruptionIntervalMinutes &&
-        other.contentNotificationIntervalMinutes == contentNotificationIntervalMinutes &&
+        other.contentNotificationIntervalMinutes ==
+            contentNotificationIntervalMinutes &&
         other.contentPreferences.length ==
             contentPreferences.length && // Simple list check
         other.language == language &&

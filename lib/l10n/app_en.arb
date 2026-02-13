@@ -169,5 +169,10 @@
   "helpTopic7Title": "How to reset counters?",
   "helpTopic7Content": "Adhkar counters can be reset from the Adhkar screen. Tap the reset button to start counting from zero again.",
   "helpTopic8Title": "How to bookmark verses?",
-  "helpTopic8Content": "While reading Quran, tap the bookmark icon to save a verse. Access your bookmarks from the Bookmarks screen in the main menu."
+  "helpTopic8Content": "While reading Quran, tap the bookmark icon to save a verse. Access your bookmarks from the Bookmarks screen in the main menu.",
+  "contentTypeSectionTitle": "CONTENT TYPE",
+  "contentTypeQuran": "Quran only",
+  "contentTypeAdhkar": "Adhkar only",
+  "contentTypeBoth": "Both (Quran & Adhkar)",
+  "contentTypeHint": "Choose what content to show in overlays and notifications"
 }

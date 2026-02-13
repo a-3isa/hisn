@@ -75,32 +75,43 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           return AppInfo(app.appName, app.packageName, iconWidget, category);
         }).toList();
 
-        // Sort: selected first, then social apps (if not selected), then alphabetical
+        // Sort: high-priority social apps first, then other apps
         _allApps.sort((a, b) {
           final aSelected = _selectedPackages.contains(a.packageName);
           final bSelected = _selectedPackages.contains(b.packageName);
-
-          // 1. Selected apps always on top
-          if (aSelected && !bSelected) return -1;
-          if (!aSelected && bSelected) return 1;
-
-          // If both are selected, sort alphabetically (ignore social status)
-          if (aSelected && bSelected) {
-            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          }
-
-          // If neither is selected:
-          // 2. Social apps on top
           final aIsSocial = _isSocialApp(a);
           final bIsSocial = _isSocialApp(b);
+          final aIsHighPriority = _isHighPrioritySocialApp(a);
+          final bIsHighPriority = _isHighPrioritySocialApp(b);
 
-          if (aIsSocial && !bIsSocial) return -1;
-          if (!aIsSocial && bIsSocial) return 1;
+          // Calculate priority: higher = appears first
+          // Priority levels:
+          // 6: Selected high-priority social (WhatsApp, TikTok, Instagram, Messenger - selected)
+          // 5: Non-selected high-priority social (WhatsApp, TikTok, Instagram, Messenger - not selected)
+          // 4: Selected other social
+          // 3: Selected non-social
+          // 2: Non-selected other social
+          // 1: Non-selected non-social
+          int getPriority(bool selected, bool social, bool highPriority) {
+            if (highPriority && selected) return 6;
+            if (highPriority && !selected) return 5;
+            if (selected && social) return 4;
+            if (selected && !social) return 3;
+            if (!selected && social) return 2;
+            return 1; // !selected && !social
+          }
 
-          // 3. Alphabetical
+          final aPriority = getPriority(aSelected, aIsSocial, aIsHighPriority);
+          final bPriority = getPriority(bSelected, bIsSocial, bIsHighPriority);
+
+          // Compare by priority first
+          if (aPriority != bPriority) {
+            return bPriority.compareTo(aPriority); // Higher priority first
+          }
+
+          // Same priority: sort alphabetically
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
-
         _filteredApps = _allApps;
       } catch (e) {
         print('Error loading apps: $e');
@@ -111,27 +122,80 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     setState(() => _isLoading = false);
   }
 
-  bool _isSocialApp(AppInfo app) {
-    const socialKeywords = [
-      'com.facebook',
-      'com.instagram',
-      'com.twitter',
-      'com.tiktok',
-      'com.zhiliaoapp.musically', // Tiktok
-      'com.ss.android.ugc.trill', // Tiktok
-      'com.snapchat',
-      'com.google.android.youtube',
-      'com.whatsapp',
-      'org.telegram',
-      'com.pinterest',
-      'com.linkedin',
-      'com.reddit',
-      'com.discord',
+  bool _isHighPrioritySocialApp(AppInfo app) {
+    // High-priority social media apps that should always appear at the top
+    const highPriorityKeywords = [
+      'whatsapp',
+      'tiktok',
+      'instagram',
+      'messenger',
     ];
 
-    // Check package name
-    if (socialKeywords.any((k) => app.packageName.contains(k))) {
-      return true;
+    final packageLower = app.packageName.toLowerCase();
+    final nameLower = app.name.toLowerCase();
+
+    for (final keyword in highPriorityKeywords) {
+      if (packageLower.contains(keyword) || nameLower.contains(keyword)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  bool _isSocialApp(AppInfo app) {
+    // Exclude productivity apps that Android incorrectly categorizes as social
+    const excludedPackages = [
+      'com.android.chrome',
+      'com.google.android.gm', // Gmail
+      'com.google.android.contacts',
+      'com.google.android.apps.messaging', // Messages
+      'com.google.android.apps.tachyon', // Meet (could be social, but more productivity)
+    ];
+
+    if (excludedPackages.contains(app.packageName)) {
+      return false;
+    }
+
+    // Common social media app package identifiers
+    // Using broader keywords to catch different package naming patterns
+    const socialKeywords = [
+      'facebook',
+      'instagram',
+      'twitter',
+      'tiktok',
+      'zhiliaoapp', // TikTok
+      'snapchat',
+      'youtube',
+      'whatsapp',
+      'telegram',
+      'pinterest',
+      'linkedin',
+      'reddit',
+      'discord',
+      'messenger',
+      'meta',
+      'vanced',
+      'newpipe',
+      'skype',
+      'viber',
+      'wechat',
+      'kik',
+      'tumblr',
+      'badoo',
+      'meetme',
+      'tagged',
+      'twitch',
+    ];
+
+    // Check package name (case-insensitive)
+    final packageLower = app.packageName.toLowerCase();
+    final nameLower = app.name.toLowerCase();
+
+    for (final keyword in socialKeywords) {
+      if (packageLower.contains(keyword) || nameLower.contains(keyword)) {
+        return true;
+      }
     }
 
     // Check category
@@ -156,6 +220,37 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                   app.category.toLowerCase().contains(query.toLowerCase()),
             )
             .toList();
+
+        // Re-apply sorting to filtered results
+        _filteredApps.sort((a, b) {
+          final aSelected = _selectedPackages.contains(a.packageName);
+          final bSelected = _selectedPackages.contains(b.packageName);
+          final aIsSocial = _isSocialApp(a);
+          final bIsSocial = _isSocialApp(b);
+          final aIsHighPriority = _isHighPrioritySocialApp(a);
+          final bIsHighPriority = _isHighPrioritySocialApp(b);
+
+          // Calculate priority: higher = appears first
+          int getPriority(bool selected, bool social, bool highPriority) {
+            if (highPriority && selected) return 6;
+            if (highPriority && !selected) return 5;
+            if (selected && social) return 4;
+            if (selected && !social) return 3;
+            if (!selected && social) return 2;
+            return 1; // !selected && !social
+          }
+
+          final aPriority = getPriority(aSelected, aIsSocial, aIsHighPriority);
+          final bPriority = getPriority(bSelected, bIsSocial, bIsHighPriority);
+
+          // Compare by priority first
+          if (aPriority != bPriority) {
+            return bPriority.compareTo(aPriority); // Higher priority first
+          }
+
+          // Same priority: sort alphabetically
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
       }
     });
   }

@@ -152,6 +152,18 @@ class DatabaseService {
     _adhkarCategoryCache.trimToSize(10);
   }
 
+  /// Helper to convert English digits to Arabic numerals
+  String _toArabicDigits(int number) {
+    const english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+    String result = number.toString();
+    for (int i = 0; i < 10; i++) {
+      result = result.replaceAll(english[i], arabic[i]);
+    }
+    return result;
+  }
+
   // Static cache for Surah list (never changes, so cache permanently)
   static List<SurahInfo>? _cachedSurahs;
 
@@ -846,6 +858,119 @@ class DatabaseService {
         print('[DatabaseService] Error querying page $pageNumber: $e');
       }
       return [];
+    }
+  }
+
+  /// Get a chunk of multiple ayahs that belong together.
+  /// Chunks are defined in the 'chunks' column of the 'ALL' table.
+  Future<ContentItem?> getChunk(int surah, int ayah) async {
+    final stopwatch = Stopwatch()..start();
+    final db = await quranDatabase;
+
+    try {
+      // 1. Find the chunk ID for this verse
+      final List<Map<String, dynamic>> chunkIdResult = await db.query(
+        '`ALL`',
+        columns: ['chunks'],
+        where: 'SURA_num = ? AND AYA_num = ?',
+        whereArgs: [surah, ayah],
+        limit: 1,
+      );
+
+      if (chunkIdResult.isEmpty) return null;
+      final int chunkId = chunkIdResult.first['chunks'] as int;
+
+      // 2. Fetch all verses in this chunk
+      final List<Map<String, dynamic>> chunkVerses = await db.query(
+        '`ALL`',
+        columns: ['id', 'SURA_num', 'AYA_num', 'AYA', 'page'],
+        where: 'chunks = ?',
+        whereArgs: [chunkId],
+        orderBy: 'id ASC',
+      );
+
+      if (chunkVerses.isEmpty) return null;
+
+      // 3. Process verses and build text
+      final List<String> texts = [];
+      int? firstAyah;
+      int? lastAyah;
+      int? firstSura;
+      int? lastSura;
+      int? startPage;
+
+      for (var row in chunkVerses) {
+        final rowSura = row['SURA_num'] as int;
+        final rowAya = row['AYA_num'] as int;
+        final rawText = row['AYA'] as String;
+
+        if (firstAyah == null) {
+          firstAyah = rowAya;
+          firstSura = rowSura;
+          startPage = row['page'] as int?;
+        }
+        lastAyah = rowAya;
+        lastSura = rowSura;
+
+        // Clean text and append ayah number decoration: (N)
+        final cleanText = _cleanVerseText(rawText);
+        // Use Arabic digits for verse ending
+        final arabicAyahNum = _toArabicDigits(rowAya);
+        texts.add('$cleanText \uFD3F$arabicAyahNum\uFD3E');
+      }
+
+      final surahInfo = await getSurahInfo(firstSura!);
+      final surahName = surahInfo?.nameAr ?? 'Surah $firstSura';
+
+      // 4. Build reference with Arabic numerals (e.g., "Al-Baqarah ٢:٤-٥")
+      // final arabicFirstSura = _toArabicDigits(firstSura);
+      final arabicFirstAyah = _toArabicDigits(firstAyah!);
+
+      String reference = '$surahName $arabicFirstAyah';
+
+      if (firstAyah != lastAyah || firstSura != lastSura) {
+        final arabicLastAyah = _toArabicDigits(lastAyah!);
+        if (firstSura == lastSura) {
+          reference += '-$arabicLastAyah';
+        } else {
+          final endSurahInfo = await getSurahInfo(lastSura!);
+          final endSurahName = endSurahInfo?.nameAr ?? 'Surah $lastSura';
+          // final arabicLastSura = _toArabicDigits(lastSura); // Unused
+          reference += ' - $endSurahName $arabicLastAyah';
+        }
+      }
+
+      stopwatch.stop();
+      if (kDebugMode && stopwatch.elapsedMilliseconds > 50) {
+        print(
+          '[DatabaseService] ⚠️ Slow query: getChunk($surah, $ayah) took ${stopwatch.elapsedMilliseconds}ms',
+        );
+      } else if (kDebugMode) {
+        print(
+          '[DatabaseService] Fetched chunk $chunkId with ${chunkVerses.length} ayahs',
+        );
+      }
+
+      return ContentItem(
+        id: 'quran_${firstSura}_$firstAyah',
+        type: 'quran',
+        category: 'quran_reading',
+        arabic: texts.join(' '),
+        reference: reference,
+        length: texts.join(' ').length > 200 ? 'long' : 'medium',
+        tone: 'peaceful',
+        ayahUQnumber: chunkVerses.first['id'] as int?,
+        page: startPage,
+        endAyahNum: lastAyah,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        ErrorHandler.logError(
+          'DatabaseService: Error getting chunk for $surah:$ayah',
+          error: e,
+        );
+      }
+      return null;
     }
   }
 

@@ -31,7 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   late AppSettings _settings;
   bool _isLoading = true;
-  bool _showPermissionsSection = false;
+  final bool _showPermissionsSection = false;
   final Set<String> _expandedSections = {};
 
   @override
@@ -134,6 +134,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             '⚙️',
             l10n.settingsFrequencyTitle,
             _buildFrequencySection(l10n),
+          ),
+          _buildFoldableSection(
+            'content_type',
+            '📖',
+            l10n.contentTypeSectionTitle,
+            _buildContentTypeSection(l10n),
           ),
           _buildFoldableSection(
             'content',
@@ -273,6 +279,66 @@ class _SettingsScreenState extends State<SettingsScreen>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildContentTypeSection(AppLocalizations l10n) {
+    final isQuran = _settings.isQuranEnabled;
+    final isAdhkar = _settings.isAdhkarEnabled;
+    final isBoth = isQuran && isAdhkar;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildRadioOption(
+          l10n.contentTypeBoth,
+          isBoth,
+          () => _updateSettings(
+            (s) => s.copyWith(contentPreferences: ['quran', 'adhkar']),
+          ),
+        ),
+        _buildRadioOption(
+          l10n.contentTypeQuran,
+          isQuran && !isAdhkar,
+          () =>
+              _updateSettings((s) => s.copyWith(contentPreferences: ['quran'])),
+        ),
+        _buildRadioOption(
+          l10n.contentTypeAdhkar,
+          isAdhkar && !isQuran,
+          () => _updateSettings(
+            (s) => s.copyWith(contentPreferences: ['adhkar']),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline,
+                size: 16,
+                color: AppConstants.primaryGreen,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.contentTypeHint,
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 12,
+                    color: AppConstants.primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -571,11 +637,6 @@ class _SettingsScreenState extends State<SettingsScreen>
           navigationArgs['adhkarId'] = content.adhkarId;
         }
       }
-      final title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
-      var body =
-          (content.arabic ?? '') +
-          (content.reference.isNotEmpty ? '\n${content.reference}' : '');
-      body = body.replaceAll(RegExp(r'[()]'), '');
       await StorageService.clearScheduledContent();
       await StorageService.addToRecentlyShownIds(notificationContentId);
       await StorageService.setContentNotificationNavigationArgs(navigationArgs);
@@ -584,10 +645,32 @@ class _SettingsScreenState extends State<SettingsScreen>
         refillOnly: true,
         refillOnlyAfterQuran: content.isQuran,
       );
-      await _contentNotificationChannel.invokeMethod(
-        'scheduleContentNotification',
-        {'title': title, 'body': body, 'delaySeconds': 3},
-      );
+
+      // Get the newly scheduled content to display in notification
+      final scheduledContent = StorageService.getNextScheduledContent();
+      if (scheduledContent == null || !mounted) return;
+
+      // Build title and body from the NEWLY scheduled content
+      final title = scheduledContent.isQuran
+          ? 'القرآن الكريم'
+          : 'حِصْن المُسلم';
+      var body =
+          (scheduledContent.arabic ?? '') +
+          (scheduledContent.reference.isNotEmpty
+              ? '\n${scheduledContent.reference}'
+              : '');
+      body = body.replaceAll(RegExp(r'[()]'), '');
+
+      await _contentNotificationChannel
+          .invokeMethod('scheduleContentNotification', {
+            'title': title,
+            'body': body,
+            'delaySeconds': 3,
+            'contentType': scheduledContent.isQuran ? 'quran' : 'hisn',
+            'surahId': scheduledContent.surahId,
+            'ayahNum': scheduledContent.ayahNum,
+            'reference': scheduledContent.reference,
+          });
       await StorageService.setContentNotificationShowing(true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

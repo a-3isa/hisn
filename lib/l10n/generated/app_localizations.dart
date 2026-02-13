@@ -883,6 +883,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'While reading Quran, tap the bookmark icon to save a verse. Access your bookmarks from the Bookmarks screen in the main menu.'**
   String get helpTopic8Content;
+
+  /// No description provided for @contentTypeSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CONTENT TYPE'**
+  String get contentTypeSectionTitle;
+
+  /// No description provided for @contentTypeQuran.
+  ///
+  /// In en, this message translates to:
+  /// **'Quran only'**
+  String get contentTypeQuran;
+
+  /// No description provided for @contentTypeAdhkar.
+  ///
+  /// In en, this message translates to:
+  /// **'Adhkar only'**
+  String get contentTypeAdhkar;
+
+  /// No description provided for @contentTypeBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Both (Quran & Adhkar)'**
+  String get contentTypeBoth;
+
+  /// No description provided for @contentTypeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what content to show in overlays and notifications'**
+  String get contentTypeHint;
 }
 
 class _AppLocalizationsDelegate

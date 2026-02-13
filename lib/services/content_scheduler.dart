@@ -106,10 +106,15 @@ class ContentScheduler {
     try {
       // 50/50 Coin Flip: True = prefer Adhkar first, False = prefer Quran first
       final bool preferAdhkar = DateTime.now().millisecond % 2 == 0;
-      
+
+      // Read user content preference
+      final settings = StorageService.loadSettings();
+      final quranEnabled = settings.isQuranEnabled;
+      final adhkarEnabled = settings.isAdhkarEnabled;
+
       if (kDebugMode) {
         ErrorHandler.logInfo(
-          'ContentScheduler: Coin flip: preferAdhkar=$preferAdhkar',
+          'ContentScheduler: Coin flip: preferAdhkar=$preferAdhkar, quran=$quranEnabled, adhkar=$adhkarEnabled',
         );
       }
 
@@ -118,21 +123,21 @@ class ContentScheduler {
             ? _scheduleQuranContentRefillOnly
             : () => _scheduleQuranContentAtCurrent(skipAdvance: true);
         if (preferAdhkar) {
-          if (await _scheduleAdhkarContent()) return;
-          if (await tryQuran()) return;
+          if (adhkarEnabled && await _scheduleAdhkarContent()) return;
+          if (quranEnabled && await tryQuran()) return;
         } else {
-          if (await tryQuran()) return;
-          if (await _scheduleAdhkarContent()) return;
+          if (quranEnabled && await tryQuran()) return;
+          if (adhkarEnabled && await _scheduleAdhkarContent()) return;
         }
         return;
       }
 
       if (preferAdhkar) {
-        if (await _scheduleAdhkarContent()) return;
-        if (await _scheduleQuranContent()) return;
+        if (adhkarEnabled && await _scheduleAdhkarContent()) return;
+        if (quranEnabled && await _scheduleQuranContent()) return;
       } else {
-        if (await _scheduleQuranContent()) return;
-        if (await _scheduleAdhkarContent()) return;
+        if (quranEnabled && await _scheduleQuranContent()) return;
+        if (adhkarEnabled && await _scheduleAdhkarContent()) return;
       }
 
       // Final Fallback: Use cached content from ContentManager (populated from DB)
@@ -261,7 +266,7 @@ class ContentScheduler {
     try {
       final dbService = DatabaseService();
       final allAdhkar = await dbService.getAllSupplications();
-      
+
       if (allAdhkar.isEmpty) return null;
 
       // Get current index and select sequentially
@@ -271,7 +276,7 @@ class ContentScheduler {
       }
 
       final selectedItem = allAdhkar[currentIndex];
-      
+
       // Advance index for next time
       final nextIndex = (currentIndex + 1) % allAdhkar.length;
       await StorageService.saveGeneralAdhkarIndex(nextIndex);
@@ -370,18 +375,18 @@ class ContentScheduler {
     }
   }
 
-  /// Advance Quran last-read position by one (e.g. after showing a verse in notification).
+  /// Advance Quran prefetch position by one (e.g. after scheduling for notification).
   Future<void> advanceQuranPositionOnce(int surah, int ayah) async {
-    await _advanceLastReadPosition(surah, ayah);
+    await _advancePrefetchPosition(surah, ayah);
   }
 
   /// Refill after Quran notification: advance by one, then save verse at new position (exactly one advance).
   Future<bool> _scheduleQuranContentRefillOnly() async {
-    final lastRead = StorageService.loadLastReadPosition();
+    final lastRead = await StorageService.loadLastReadPosition();
     if (lastRead == null) return false;
     final surah = lastRead['surah'] as int;
     final ayah = lastRead['ayah'] as int;
-    await _advanceLastReadPosition(surah, ayah);
+    await _advancePrefetchPosition(surah, ayah);
     final content = await _getLastReadQuranContent(skipAdvance: true);
     if (content != null) {
       await StorageService.saveNextScheduledContent(content);
@@ -398,10 +403,10 @@ class ContentScheduler {
   /// Schedule Quran at current last-read position without advancing.
   /// If no last-read position, uses default (1:1) so Quran can still show.
   Future<bool> _scheduleQuranContentAtCurrent({bool skipAdvance = true}) async {
-    ContentItem? content = await _getLastReadQuranContent(skipAdvance: skipAdvance);
-    if (content == null) {
-      content = await _getDefaultQuranContent();
-    }
+    ContentItem? content = await _getLastReadQuranContent(
+      skipAdvance: skipAdvance,
+    );
+    content ??= await _getDefaultQuranContent();
     if (content != null) {
       await StorageService.saveNextScheduledContent(content);
       if (kDebugMode) {
@@ -430,7 +435,7 @@ class ContentScheduler {
       }
 
       final selectedItem = favorites[currentIndex];
-      
+
       // Advance index for next time
       final nextIndex = (currentIndex + 1) % favorites.length;
       await StorageService.saveFavoriteAdhkarIndex(nextIndex);
@@ -491,7 +496,7 @@ class ContentScheduler {
       }
 
       final selectedItem = adhkarList[currentIndex];
-      
+
       // Advance index for next time
       final nextIndex = (currentIndex + 1) % adhkarList.length;
       await StorageService.saveSmartAdhkarIndex(smartCategory.id, nextIndex);
@@ -528,55 +533,54 @@ class ContentScheduler {
 
   /// Get content from the user's last-read Quran position.
   /// [skipAdvance] - If true, do not advance position (used when refilling after notification).
-  Future<ContentItem?> _getLastReadQuranContent({bool skipAdvance = false}) async {
+  Future<ContentItem?> _getLastReadQuranContent({
+    bool skipAdvance = false,
+  }) async {
     try {
-      final lastRead = StorageService.loadLastReadPosition();
-      if (lastRead == null) {
-        if (kDebugMode) {
-          ErrorHandler.logInfo('ContentScheduler: No last-read position found');
-        }
-        return null;
-      }
+      // CRITICAL FIX: Reload native prefs to get the latest index
+      // Native advances CONTENT_INDEX_QURAN when showing notifications,
+      // so we must reload before reading to avoid stale cached values.
+      await StorageService.reloadNativePrefsForLastRead();
 
-      final surah = lastRead['surah']!;
-      final ayah = lastRead['ayah']!;
+      final contentIndex = StorageService.getQuranPrefetchIndex();
+      final lastDisplayedIndex = StorageService.getLastDisplayedQuranIndex();
+
+      // Update our prefetch pointer to match native's advanced value
+      await StorageService.updatePrefetchIndex(contentIndex);
+
+      final pos = StorageService.getSurahAyahFromLinearIndex(contentIndex);
+
+      final surah = pos['surah']!;
+      final ayah = pos['ayah']!;
 
       if (kDebugMode) {
         ErrorHandler.logInfo(
-          'ContentScheduler: Fetching ayah from last read: $surah:$ayah',
+          'ContentScheduler: Fetching next ayah after index $lastDisplayedIndex: $surah:$ayah (Force-Synced Prefetch: $contentIndex)',
         );
       }
 
-      // Fetch the specific ayah from database
-      final verse = await DatabaseService().getAyah(surah, ayah);
-      if (verse == null) {
+      // Fetch the specific chunk from database
+      final contentItem = await DatabaseService().getChunk(surah, ayah);
+      if (contentItem == null) {
         if (kDebugMode) {
           ErrorHandler.logWarning(
-            'ContentScheduler: Could not fetch ayah $surah:$ayah',
+            'ContentScheduler: Could not fetch chunk for $surah:$ayah',
           );
         }
         return null;
       }
 
-      // Convert QuranVerse to ContentItem for display
-      final contentItem = ContentItem(
-        ayahUQnumber: verse.id,
-        id: 'quran_${verse.surahNumber}_${verse.ayaNumber}',
-        type: 'quran',
-        category: 'quran_reading',
-        arabic: verse.text,
-        reference: '${verse.surahName} ${verse.surahNumber}:${verse.ayaNumber}',
-        length: verse.text.length > 200
-            ? 'long'
-            : (verse.text.length > 100 ? 'medium' : 'short'),
-        tone: 'peaceful',
-        page: verse.page,
-        endAyahNum: verse.ayaNumber, // Single verse for now, so start == end
-      );
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Fetched chunk ${contentItem.id} (Surah: $surah, Start: $ayah, End: ${contentItem.endAyahNum})',
+        );
+      }
 
-      // Advance to the next ayah for the next overlay display (unless refillOnly)
+      // Advance to the END of this chunk so the next prefetch starts after it
       if (!skipAdvance) {
-        await _advanceLastReadPosition(surah, ayah);
+        // Use the end of the chunk to avoid showing the same chunk again
+        // This will update the prefetch index again to (chunkEnd + 1)
+        await _advancePrefetchPosition(surah, contentItem.endAyahNum ?? ayah);
       }
 
       return contentItem;
@@ -591,9 +595,10 @@ class ContentScheduler {
     }
   }
 
-  /// Advance the last-read position to the next ayah.
-  /// This ensures subsequent overlays show the next verse in sequence.
-  Future<void> _advanceLastReadPosition(int surah, int ayah) async {
+  /// Advance the prefetch position to the next ayah.
+  /// This ensures subsequent overlays show the next verse in sequence
+  /// WITHOUT updating the Home screen's "Last Read" pointer.
+  Future<void> _advancePrefetchPosition(int surah, int ayah) async {
     try {
       // Try to get the next ayah in the same surah
       final nextAyah = ayah + 1;
@@ -601,14 +606,11 @@ class ContentScheduler {
 
       if (nextVerse != null) {
         // Next ayah exists in the same surah
-        await StorageService.saveLastReadPosition(
-          surah: surah,
-          ayah: nextAyah,
-          page: nextVerse.page,
-        );
+        final index = StorageService.calculateGlobalIndex(surah, nextAyah);
+        await StorageService.updatePrefetchIndex(index);
         if (kDebugMode) {
           ErrorHandler.logInfo(
-            'ContentScheduler: Advanced to $surah:$nextAyah',
+            'ContentScheduler: Prefetch advanced to $surah:$nextAyah',
           );
         }
       } else {
@@ -617,31 +619,22 @@ class ContentScheduler {
         if (nextSurah <= 114) {
           final firstAyahOfNext = await DatabaseService().getAyah(nextSurah, 1);
           if (firstAyahOfNext != null) {
-            await StorageService.saveLastReadPosition(
-              surah: nextSurah,
-              ayah: 1,
-              page: firstAyahOfNext.page,
-            );
+            final index = StorageService.calculateGlobalIndex(nextSurah, 1);
+            await StorageService.updatePrefetchIndex(index);
             if (kDebugMode) {
               ErrorHandler.logInfo(
-                'ContentScheduler: Advanced to next surah $nextSurah:1',
+                'ContentScheduler: Prefetch advanced to next surah $nextSurah:1',
               );
             }
           }
         } else {
           // End of Quran, wrap to beginning
-          final firstAyah = await DatabaseService().getAyah(1, 1);
-          if (firstAyah != null) {
-            await StorageService.saveLastReadPosition(
-              surah: 1,
-              ayah: 1,
-              page: firstAyah.page,
+          const index = 0;
+          await StorageService.updatePrefetchIndex(index);
+          if (kDebugMode) {
+            ErrorHandler.logInfo(
+              'ContentScheduler: Prefetch wrapped to beginning of Quran',
             );
-            if (kDebugMode) {
-              ErrorHandler.logInfo(
-                'ContentScheduler: Wrapped to beginning of Quran',
-              );
-            }
           }
         }
       }
