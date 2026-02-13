@@ -70,7 +70,7 @@ workflows:
         script: |
           NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
           [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
-          flutter build ipa --release \
+          flutter build ipa --debug --simulator-- \
             --dart-define=HESN_USE_FAMILY_CONTROLS=false \
             --build-name=1.0.0 \
             --build-number=$NEXT_BUILD \
@@ -154,28 +154,3 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true  # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
-
-  # ---------------------------------------------------------------------------
-  # Android – optional
-  # ---------------------------------------------------------------------------
-  android-workflow:
-    name: Android
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-
-    environment:
-      flutter: stable
-      vars:
-        PACKAGE_NAME: "com.ahmed.hisn"
-
-    scripts:
-      - name: Get Flutter packages
-        script: |
-          flutter packages pub get
-
-      - name: Flutter build AAB
-        script: |
-          flutter build appbundle --debug --simulator
-
-    artifacts:
-      - build/**/outputs/**/*.aab
