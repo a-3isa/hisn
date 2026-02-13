@@ -175,7 +175,7 @@ workflows:
 
       - name: Flutter build AAB
         script: |
-          flutter build appbundle --release
+          flutter build appbundle --debug --simulator
 
     artifacts:
       - build/**/outputs/**/*.aab
