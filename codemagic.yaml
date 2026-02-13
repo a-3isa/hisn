@@ -73,8 +73,8 @@ workflows:
           flutter build ios --debug --simulator \
             --dart-define=HESN_USE_FAMILY_CONTROLS=false \
             --build-name=1.0.0 \
-            --build-number=$NEXT_BUILD \
-            --export-options-plist=/Users/builder/export_options.plist
+            --build-number=$NEXT_BUILD
+#            --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
