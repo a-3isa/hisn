@@ -106,6 +106,7 @@ class StorageService {
       'content_notification_showing';
   static const String _keyContentNotificationNavigationArgs =
       'content_notification_navigation_args';
+  static const String _keySebhaCount = 'sebha_count';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -502,6 +503,44 @@ class StorageService {
       }
       return [];
     }
+  }
+
+  // ================== Sebha (Tasbih) Counter ==================
+
+  /// Save sebha (tasbih) count. Persisted so it survives app restarts.
+  static Future<void> saveSebhaCount(int count) async {
+    _ensureInitialized();
+    try {
+      if (_nativePrefs != null) {
+        await _nativePrefs!.setInt(_keySebhaCount, count);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        ErrorHandler.logError(
+          'StorageService: Error saving sebha count',
+          error: e,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Load sebha (tasbih) count. Returns 0 if none saved.
+  static int loadSebhaCount() {
+    _ensureInitialized();
+    try {
+      if (_nativePrefs != null) {
+        return _nativePrefs!.getInt(_keySebhaCount) ?? 0;
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        ErrorHandler.logError(
+          'StorageService: Error loading sebha count',
+          error: e,
+        );
+      }
+    }
+    return 0;
   }
 
   // ================== Content Items ==================

@@ -35,6 +35,7 @@ import 'app_selection_screen.dart';
 import 'adhkar_screen.dart';
 
 import 'quran_screen.dart';
+import 'sebha_screen.dart';
 import 'donation_screen.dart';
 
 import '../services/database_service.dart';
@@ -664,6 +665,16 @@ class _HomeScreenState extends State<HomeScreen>
                 titleAr: 'القبلة',
                 color: AppConstants.secondaryGold,
                 onTap: () => _navigateTo(const QiblaScreen()),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildQuickActionCard(
+                icon: Icons.touch_app_rounded,
+                title: 'Sebha',
+                titleAr: 'سبحة',
+                color: AppConstants.primaryGreen,
+                onTap: () => _navigateTo(const SebhaScreen()),
               ),
             ),
           ],
