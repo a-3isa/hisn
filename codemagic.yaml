@@ -153,7 +153,7 @@ workflows:
             --build-number=1
 
     artifacts:
-      - build/ios/iphoneos/Runner.app
+      - build/ios/iphonesimulator/**/*.app
       - /tmp/xcodebuild_logs/*.log
 
   # ---------------------------------------------------------------------------
