@@ -35,31 +35,20 @@ private struct AppGroupHelper {
 
 class ShieldActionExtension: ShieldActionDelegate {
     
-    override func handle(action: ShieldAction, for application: Application, completionHandler: @escaping (ShieldActionResponse) -> Void) {
-        switch action {
-        case .primaryButtonPressed:
-            if let bundleId = application.bundleIdentifier {
-                print("[\(Date())] ShieldAction: Primary button pressed for \(bundleId)")
-                // Determine if we should unlock
-                // We signal the main app to start unlock flow
-                AppGroupHelper.writeUnlockRequest(bundleId: bundleId, timestamp: Date().timeIntervalSince1970)
-                completionHandler(.close)
-            } else {
-                print("[\(Date())] ShieldAction: Primary button pressed but no bundleId found, deferring")
-                completionHandler(.defer)
-            }
-        case .secondaryButtonPressed:
-            completionHandler(.close)
-        @unknown default:
-            completionHandler(.close)
+    func handleShieldAction(for application: Application, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        print("[\(Date())] ShieldAction: Dismissed for \(application.bundleIdentifier ?? "unknown")")
+        // Signal the main app to start unlock flow
+        if let bundleId = application.bundleIdentifier {
+            AppGroupHelper.writeUnlockRequest(bundleId: bundleId, timestamp: Date().timeIntervalSince1970)
         }
-    }
-    
-    override func handle(action: ShieldAction, for webDomain: WebDomain, completionHandler: @escaping (ShieldActionResponse) -> Void) {
         completionHandler(.close)
     }
     
-    override func handle(action: ShieldAction, for category: ActivityCategory, completionHandler: @escaping (ShieldActionResponse) -> Void) {
-           completionHandler(.close)
+    func handleShieldAction(for webDomain: WebDomain, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        completionHandler(.close)
+    }
+    
+    func handleShieldAction(for category: ActivityCategory, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        completionHandler(.close)
     }
 }
