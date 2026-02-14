@@ -35,6 +35,10 @@ workflows:
       app_store_connect: Hisn
 
     scripts:
+      - name: Strip Shield extensions for no-FC build
+        script: |
+          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
+
       - name: Set up code signing
         script: |
           xcode-project use-profiles
@@ -61,10 +65,6 @@ workflows:
       - name: Install CocoaPods
         script: |
           cd ios && pod install
-
-      - name: Strip Shield extensions for no-FC build
-        script: |
-          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
 
       - name: Flutter build IPA (notification-only)
         script: |
