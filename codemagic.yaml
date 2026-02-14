@@ -212,6 +212,13 @@ workflows:
         script: |
           cd ios && pod install
 
+      # Strip Shield extensions so IPA passes App Store validation (NSExtensionPointIdentifier
+      # for shield extensions is rejected by App Store Connect with Xcode 26). Main app keeps
+      # Family Controls; only the Shield UI/action plugins are omitted from the bundle.
+      - name: Strip Shield extensions for App Store
+        script: |
+          ruby ios/scripts/strip_shield_extensions_for_app_store.rb
+
       - name: Flutter build IPA (full)
         script: |
           NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
