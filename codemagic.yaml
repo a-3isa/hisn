@@ -24,6 +24,7 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ahmed.hisn
+        automatic_code_signing: true
       vars:
         # App Store Connect app ID (numeric) for version lookup / TestFlight
         APP_ID: "6758803149"
@@ -105,6 +106,10 @@ workflows:
     max_build_duration: 60
 
     environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ahmed.hisn
+        automatic_code_signing: true
       vars:
         APP_ID: "6758803149"
       flutter: stable
@@ -170,6 +175,7 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ahmed.hisn
+        automatic_code_signing: true
       vars:
         APP_ID: "6758803149"
       flutter: stable
