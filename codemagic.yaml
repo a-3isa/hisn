@@ -41,6 +41,7 @@ workflows:
 
       - name: Set up code signing
         script: |
+          echo "Setting up code signing for notification-only build..."
           xcode-project use-profiles
 
       - name: Get Flutter packages
@@ -70,11 +71,10 @@ workflows:
         script: |
           NEXT_BUILD=$(($(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0) + 1))
           [ -z "$NEXT_BUILD" ] || [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
-          flutter build ios --debug --simulator \
+          flutter build ipa --release \
             --dart-define=HESN_USE_FAMILY_CONTROLS=false \
             --build-name=1.0.0 \
             --build-number=$NEXT_BUILD
-#            --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -83,8 +83,62 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true  # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
+        submit_to_testflight: true # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
         # submit_to_app_store: false
+
+  # ---------------------------------------------------------------------------
+  # iOS: Debug Simulator Build
+  # Use for local testing without code signing. Builds for iOS Simulator.
+  # No provisioning profile or certificate needed.
+  # ---------------------------------------------------------------------------
+  ios-debug-simulator:
+    name: iOS (Debug Simulator)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    environment:
+      vars:
+        APP_ID: "1770546094"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+
+    scripts:
+      - name: Strip Shield extensions for debug build
+        script: |
+          ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
+
+      - name: Get Flutter packages
+        script: |
+          flutter packages pub get
+
+      - name: Generate iOS Flutter config
+        script: |
+          mkdir -p ios/Flutter
+          FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NUMBER=1" >> ios/Flutter/Generated.xcconfig
+          echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
+          echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
+
+      - name: Install CocoaPods
+        script: |
+          cd ios && pod install
+
+      - name: Flutter build for Simulator
+        script: |
+          flutter build ios --debug --simulator \
+            --dart-define=HESN_USE_FAMILY_CONTROLS=false \
+            --build-name=1.0.0 \
+            --build-number=1
+
+    artifacts:
+      - build/ios/iphoneos/Runner.app
+      - /tmp/xcodebuild_logs/*.log
 
   # ---------------------------------------------------------------------------
   # iOS: Full app (with Family Controls) – optional
@@ -112,11 +166,8 @@ workflows:
     scripts:
       - name: Set up code signing
         script: |
+          echo "Setting up code signing for full build..."
           xcode-project use-profiles
-
-      - name: Get Flutter packages
-        script: |
-          flutter packages pub get
 
       - name: Generate iOS Flutter config
         script: |
@@ -153,4 +204,4 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true  # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
+        submit_to_testflight: true # Requires "Beta App Description" in App Store Connect → TestFlight → Test Information
