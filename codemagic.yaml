@@ -63,6 +63,14 @@ workflows:
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
+      - name: Clean iOS build artifacts
+        script: |
+          cd ios
+          rm -rf Pods Podfile.lock
+          rm -rf Flutter/Flutter.framework
+          cd ..
+          rm -rf build/ios
+
       - name: Install CocoaPods
         script: |
           cd ios && pod install
@@ -125,6 +133,14 @@ workflows:
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
 
+      - name: Clean iOS build artifacts
+        script: |
+          cd ios
+          rm -rf Pods Podfile.lock
+          rm -rf Flutter/Flutter.framework
+          cd ..
+          rm -rf build/ios
+
       - name: Install CocoaPods
         script: |
           cd ios && pod install
@@ -183,6 +199,14 @@ workflows:
           echo "FLUTTER_BUILD_NUMBER=$NEXT_BUILD" >> ios/Flutter/Generated.xcconfig
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
+
+      - name: Clean iOS build artifacts
+        script: |
+          cd ios
+          rm -rf Pods Podfile.lock
+          rm -rf Flutter/Flutter.framework
+          cd ..
+          rm -rf build/ios
 
       - name: Install CocoaPods
         script: |
