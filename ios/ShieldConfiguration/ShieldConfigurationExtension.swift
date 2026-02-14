@@ -52,15 +52,14 @@ class ShieldConfigurationProvider: ShieldConfigurationDataSource {
             subtitleText = "\(ayahText)\n\n— \(ayahRef)"
         }
         
+        let icon = UIImage(systemName: iconName) ?? UIImage()
         return ShieldConfiguration(
             backgroundBlurStyle: .systemMaterial,
             backgroundColor: UIColor.systemBackground.withAlphaComponent(0.8),
-            icon: UIImage(systemName: iconName),
+            icon: icon,
             title: ShieldConfiguration.Label(text: titleText, color: .label),
             subtitle: ShieldConfiguration.Label(text: subtitleText, color: .label),
-            primaryButtonLabel: ShieldConfiguration.Label(text: "I have read, proceed", color: .systemBlue),
-            secondaryButtonLabel: ShieldConfiguration.Label(text: "Close", color: .systemGray),
-            schoolWork: nil
+            primaryButtonLabel: ShieldConfiguration.Label(text: "I have read, proceed", color: .systemBlue)
         )
     }
     
