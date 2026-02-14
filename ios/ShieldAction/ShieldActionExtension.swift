@@ -35,7 +35,7 @@ private struct AppGroupHelper {
 
 class ShieldActionExtension: ShieldActionDelegate {
     
-    override func handle(action: ShieldAction, for application: Application, token: ShieldActionToken, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+    override func handle(action: ShieldAction, for application: Application, completionHandler: @escaping (ShieldActionResponse) -> Void) {
         switch action {
         case .primaryButtonPressed:
             if let bundleId = application.bundleIdentifier {
@@ -55,11 +55,11 @@ class ShieldActionExtension: ShieldActionDelegate {
         }
     }
     
-    override func handle(action: ShieldAction, for webDomain: WebDomain, token: ShieldActionToken, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+    override func handle(action: ShieldAction, for webDomain: WebDomain, completionHandler: @escaping (ShieldActionResponse) -> Void) {
         completionHandler(.close)
     }
     
-    override func handle(action: ShieldAction, for category: ActivityCategory, token: ShieldActionToken, completionHandler: @escaping (ShieldActionResponse) -> Void) {
+    override func handle(action: ShieldAction, for category: ActivityCategory, completionHandler: @escaping (ShieldActionResponse) -> Void) {
            completionHandler(.close)
     }
 }
