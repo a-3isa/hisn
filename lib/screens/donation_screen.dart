@@ -64,7 +64,7 @@ class _DonationScreenState extends State<DonationScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          isArabic ? 'دعم الفريق' : 'Support Us',
+          isArabic ? 'اشتر لي قهوة' : 'Buy me a coffee',
           style: TextStyle(fontFamily: isArabic ? 'Amiri' : 'Inter'),
         ),
       ),
@@ -96,7 +96,7 @@ class _DonationScreenState extends State<DonationScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  isArabic ? 'دعم تطوير التطبيق' : 'Support App Development',
+                  isArabic ? 'دعمك يعني الكثير' : 'Support the Developer',
                   style: TextStyle(
                     fontFamily: isArabic ? 'Amiri' : 'Inter',
                     fontSize: 24,
@@ -117,8 +117,8 @@ class _DonationScreenState extends State<DonationScreen> {
                   ),
                   child: Text(
                     isArabic
-                        ? 'هذا تبرع اختياري ولا يفتح أي ميزات أو يزيل إعلانات.'
-                        : 'This is a voluntary donation and does not unlock any features.',
+                        ? 'دعمك يساعدنا على ابقاء التطبيق مجاني وخالي من الاعلانات.'
+                        : 'Support the developer to keep the app free and ad-free.',
                     style: TextStyle(
                       fontFamily: isArabic ? 'Amiri' : 'Inter',
                       fontSize: 14,
@@ -135,7 +135,7 @@ class _DonationScreenState extends State<DonationScreen> {
 
           // Donation amounts
           Text(
-            isArabic ? 'اختر المبلغ' : 'Select Amount',
+            isArabic ? 'اختر مبلغ الإكرامية' : 'Select Tip Amount',
             style: TextStyle(
               fontFamily: isArabic ? 'Amiri' : 'Inter',
               fontSize: 18,

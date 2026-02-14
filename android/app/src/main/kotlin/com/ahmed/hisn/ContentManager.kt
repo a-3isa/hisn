@@ -188,7 +188,7 @@ object ContentManager {
             val text = cursor.getString(2)
             result = ContentWithMetadata(
                 arabicText = text ?: "",
-                reference = "سورة $surahNum : آية $ayahNum",
+                reference = "سورة ${SurahNames.getName(surahNum, true)} : آية $ayahNum",
                 contentType = "quran",
                 surahId = surahNum,
                 ayahNum = ayahNum
@@ -983,10 +983,11 @@ object ContentManager {
                          }
                          Log.d(TAG, "Chunk for overlay: Surah $firstSura:Ayah $firstAya to Surah $lastSura:Ayah $lastAya (index NOT advanced here; advanced when overlay DISPLAYS)")
                          
-                         val isArabic = java.util.Locale.getDefault().language == "ar"
+                         val appLang = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
+                         val isArabic = appLang == "ar"
                          val surahName = SurahNames.getName(firstSura, isArabic)
                          
-                         val isArabicList = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") == "ar"
+
                          
                          // Construct reference: "Name Start-End" or "Name Ayah" (no 'Surah' prefix)
                          val refText = if (firstSura == lastSura) {
@@ -1002,7 +1003,7 @@ object ContentManager {
                              }
                          } else {
                              // Multi-surah chunk
-                             val lastSurahName = SurahNames.getName(lastSura, isArabicList)
+                             val lastSurahName = SurahNames.getName(lastSura, isArabic)
                              val firstAyaStr = toArabicDigits(firstAya)
                              val lastAyaStr = toArabicDigits(lastAya)
                              

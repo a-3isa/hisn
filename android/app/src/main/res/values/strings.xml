@@ -18,6 +18,7 @@
     <string name="notification_action_stop">Stop Audio</string>
     <string name="notification_action_dismiss">Dismiss</string>
     <string name="hisn_ul_muslim">Hisn ul-Muslim</string>
+    <string name="quran_kareem">The Noble Quran</string>
 
     <!-- Notification channels -->
     <string name="notification_channel_monitor">Monitoring</string>

@@ -997,7 +997,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val content = ContentManager.getContentSnapshotForNotification(applicationContext)
             // Advance index so overlay/last-read and next notification stay in sync
             when (content.contentType) {
-                "quran" -> ContentManager.advanceQuranIndexAfterDisplay(applicationContext)
+                "quran" -> ContentManager.advanceQuranIndexAfterDisplay(
+                    applicationContext, 
+                    content.lastSurahId, 
+                    content.lastAyahNum
+                )
                 "hisn" -> ContentManager.advanceHisnIndexAfterDisplay(applicationContext)
             }
             
@@ -1027,7 +1031,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             )
             val notification = NotificationCompat.Builder(this, CONTENT_NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_shield)
-                .setContentTitle(getString(R.string.hisn_ul_muslim))
+                .setContentTitle(if (content.contentType == "quran") getString(R.string.quran_kareem) else getString(R.string.hisn_ul_muslim))
                 .setContentText(content.arabicText)
                 .setStyle(NotificationCompat.BigTextStyle()
                     .bigText(content.arabicText)

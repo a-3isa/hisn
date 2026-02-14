@@ -16,6 +16,7 @@
     <string name="notification_action_stop">إيقاف الصوت</string>
     <string name="notification_action_dismiss">إغلاق</string>
     <string name="hisn_ul_muslim">حصن المسلم</string>
+    <string name="quran_kareem">القرآن الكريم</string>
 
     <!-- Notification channels -->
     <string name="notification_channel_monitor">المراقبة</string>
