@@ -27,8 +27,13 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
         if AuthorizationCenter.shared.authorizationStatus == .denied {
             os_log("Authorization revoked. Clearing shields.", log: logger, type: .info)
             let store = ManagedSettingsStore()
-            store.clearAllSettings()
-            ScreenTimeService.shared.clearBlockedApps() 
+            if #available(iOS 16.0, *) {
+                store.clearAllSettings()
+            } else {
+                store.shield.applications = nil
+                store.shield.webDomains = nil
+            }
+            ScreenTimeService.shared.clearBlockedApps()
             channel.invokeMethod("authorizationRevoked", arguments: nil)
         }
     }
@@ -99,7 +104,7 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
              store.shield.applications = matchedTokens
              
              // Persist the NEW selection so restoreShieldsOnLaunch works correctly
-             let newSelection = FamilyActivitySelection()
+             var newSelection = FamilyActivitySelection()
              newSelection.applicationTokens = matchedTokens
              ScreenTimeService.shared.saveBlockedApps(selection: newSelection)
              
@@ -129,7 +134,12 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
              result(nil)
         case "removeShields":
             let store = ManagedSettingsStore()
-            store.clearAllSettings()
+            if #available(iOS 16.0, *) {
+                store.clearAllSettings()
+            } else {
+                store.shield.applications = nil
+                store.shield.webDomains = nil
+            }
             result(nil)
         case "syncAyahDataToAppGroup":
             if let args = call.arguments as? [String: Any],
@@ -181,11 +191,17 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
     private func requestAuthorization(result: @escaping FlutterResult) {
         Task {
             do {
-                try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
-                result(true)
+                if #available(iOS 16.0, *) {
+                    try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+                    await MainActor.run { result(true) }
+                } else {
+                    await MainActor.run {
+                        result(FlutterError(code: "UNSUPPORTED", message: "Screen Time authorization requires iOS 16 or later", details: nil))
+                    }
+                }
             } catch {
                 os_log("Screen Time Authorization Failed: %{public}@", log: logger, type: .error, error.localizedDescription)
-                result(false)
+                await MainActor.run { result(false) }
             }
         }
     }
@@ -213,12 +229,16 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
             return
         }
         
-        // Create hosting controller with picker
-        let pickerStarts = AppPickerView(selection: $selection, onDismiss: { [weak self] newSelection in
+        // Create hosting controller with picker (Binding from @Published)
+        let selectionBinding = Binding<FamilyActivitySelection>(
+            get: { [weak self] in self?.selection ?? FamilyActivitySelection() },
+            set: { [weak self] newValue in self?.selection = newValue }
+        )
+        let pickerStarts = AppPickerView(selection: selectionBinding, onDismiss: { [weak self] newSelection in
             self?.handlePickerDismiss(newSelection)
         })
         let hostingController = UIHostingController(rootView: pickerStarts)
-        hostingController.modalPresentationStyle = .formSheet
+        hostingController.modalPresentationStyle = UIModalPresentationStyle.formSheet
         
         hostingController.presentationController?.delegate = self
         

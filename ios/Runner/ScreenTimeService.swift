@@ -15,9 +15,8 @@ class ScreenTimeService {
     
     func saveBlockedApps(selection: FamilyActivitySelection) {
         let defaults = AppGroupManager.getUserDefaults()
-        
         do {
-            let data = try NSKeyedArchiver.archivedData(withRootObject: selection, requiringSecureCoding: true)
+            let data = try PropertyListEncoder().encode(selection)
             defaults?.set(data, forKey: BLOCKED_APPS_KEY)
             os_log("Saved blocked apps selection to App Group", log: logger, type: .info)
         } catch {
@@ -28,10 +27,8 @@ class ScreenTimeService {
     func loadBlockedApps() -> FamilyActivitySelection? {
         let defaults = AppGroupManager.getUserDefaults()
         guard let data = defaults?.data(forKey: BLOCKED_APPS_KEY) else { return nil }
-        
         do {
-            let selection = try NSKeyedUnarchiver.unarchivedObject(ofClass: FamilyActivitySelection.self, from: data)
-            return selection
+            return try PropertyListDecoder().decode(FamilyActivitySelection.self, from: data)
         } catch {
             os_log("Failed to load blocked apps: %{public}@", log: logger, type: .error, error.localizedDescription)
             return nil
