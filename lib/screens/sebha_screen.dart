@@ -98,36 +98,36 @@ class _SebhaScreenState extends State<SebhaScreen> {
             stops: const [0.0, 0.5, 1.0],
           ),
         ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              const SizedBox(height: 24),
-              // Count label
-              Text(
-                LocaleHelper.isArabic ? 'العدد' : 'Count',
-                style: TextStyle(
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                  fontSize: 18,
-                  color: AppConstants.textSecondary,
+        child: GestureDetector(
+          onTap: _increment,
+          behavior: HitTestBehavior.opaque,
+          child: SafeArea(
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+                // Count label
+                Text(
+                  LocaleHelper.isArabic ? 'العدد' : 'Count',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 18,
+                    color: AppConstants.textSecondary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              // Big count number
-              Text(
-                '$_count',
-                style: TextStyle(
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                  fontSize: 56,
-                  fontWeight: FontWeight.bold,
-                  color: AppConstants.primaryGreen,
+                const SizedBox(height: 8),
+                // Big count number
+                Text(
+                  '$_count',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 56,
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.primaryGreen,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              // Tap area
-              GestureDetector(
-                onTap: _increment,
-                behavior: HitTestBehavior.opaque,
-                child: Center(
+                const Spacer(),
+                // Tap area (full screen tap also increments)
+                Center(
                   child: Container(
                     width: 200,
                     height: 200,
@@ -160,42 +160,45 @@ class _SebhaScreenState extends State<SebhaScreen> {
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                LocaleHelper.isArabic ? 'اضغط للعد' : 'Tap to count',
-                style: TextStyle(
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                  fontSize: 16,
-                  color: AppConstants.textSecondary,
+                const SizedBox(height: 16),
+                Text(
+                  LocaleHelper.isArabic ? 'اضغط للعد' : 'Tap to count',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    fontSize: 16,
+                    color: AppConstants.textSecondary,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              // Reset button
-              Padding(
-                padding: const EdgeInsets.only(bottom: 32),
-                child: TextButton.icon(
-                  onPressed: _count == 0 ? null : _reset,
-                  icon: const Icon(Icons.refresh_rounded, size: 22),
-                  label: Text(
-                    LocaleHelper.isArabic ? 'إعادة' : 'Reset',
-                    style: TextStyle(
-                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                const Spacer(),
+                // Reset button
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  child: TextButton.icon(
+                    onPressed: _count == 0 ? null : _reset,
+                    icon: const Icon(Icons.refresh_rounded, size: 22),
+                    label: Text(
+                      LocaleHelper.isArabic ? 'إعادة' : 'Reset',
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppConstants.secondaryGold,
+                      disabledForegroundColor:
+                          AppConstants.textSecondary.withValues(alpha: 0.5),
                     ),
                   ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppConstants.secondaryGold,
-                    disabledForegroundColor:
-                        AppConstants.textSecondary.withValues(alpha: 0.5),
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+        
+
       ),
     );
+    
   }
 }
