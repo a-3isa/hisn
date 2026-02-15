@@ -593,19 +593,19 @@ abstract class AppLocalizations {
   /// No description provided for @supportSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'SUPPORT'**
+  /// **'SUPPORT & TIPS'**
   String get supportSectionTitle;
 
   /// No description provided for @donationDescription.
   ///
   /// In en, this message translates to:
-  /// **'Donation is optional to support the team to keep developing the app and make you happy'**
+  /// **'Support the developer to keep the app free and ad-free.'**
   String get donationDescription;
 
   /// No description provided for @donateButtonLabel.
   ///
   /// In en, this message translates to:
-  /// **'Donate / Support Us'**
+  /// **'Buy me a coffee'**
   String get donateButtonLabel;
 
   /// No description provided for @otherSectionTitle.

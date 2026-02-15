@@ -267,14 +267,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get comingSoon => 'Soon';
 
   @override
-  String get supportSectionTitle => 'SUPPORT';
+  String get supportSectionTitle => 'SUPPORT & TIPS';
 
   @override
   String get donationDescription =>
-      'Donation is optional to support the team to keep developing the app and make you happy';
+      'Support the developer to keep the app free and ad-free.';
 
   @override
-  String get donateButtonLabel => 'Donate / Support Us';
+  String get donateButtonLabel => 'Buy me a coffee';
 
   @override
   String get otherSectionTitle => 'OTHER';

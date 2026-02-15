@@ -6,6 +6,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:device_apps/device_apps.dart';
 import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:hisn/main.dart' show appRouteObserver;
@@ -39,16 +40,18 @@ import 'sebha_screen.dart';
 import 'donation_screen.dart';
 
 import '../services/database_service.dart';
+import '../providers/app_state_providers.dart';
 
 /// HomeScreen is the main dashboard of the app.
-class HomeScreen extends StatefulWidget {
+/// T058: UI updates on progress change are silent (no toast/animation).
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
+class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver, RouteAware {
   static const MethodChannel _statsChannel = MethodChannel(
     'com.ahmed.app/stats',
@@ -57,7 +60,6 @@ class _HomeScreenState extends State<HomeScreen>
   // ignore: unused_field
   UserStatistics _stats = UserStatistics.initial();
   List<BlockedApp> _blockedApps = [];
-  ContentItem? _lastReadChunk; // Changed from _lastReadVerse to support chunks
   // ignore: unused_field
   // ignore: unused_field
   bool _isLoading = true;
@@ -65,7 +67,6 @@ class _HomeScreenState extends State<HomeScreen>
   double spaceConstant = 0.018;
   // Cache for app icons to prevent repeated fetching
   final Map<String, ApplicationWithIcon> _appIconCache = {};
-  QuranVerse? _lastReadVerse; // Restore for text display
 
   // OPTIMIZATION: Track last load time to debounce resume reloads
   DateTime? _lastLoadTime;
@@ -185,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Ensures the last-read card refreshes when returning from the Quran reader.
   @override
   void didPopNext() {
-    _loadLastReadVerse();
+    ref.invalidate(lastReadCardProvider);
   }
 
   @override
@@ -211,9 +212,9 @@ class _HomeScreenState extends State<HomeScreen>
         await _loadData();
       } else if (call.method == 'onLastReadUpdated') {
         // Native overlay has updated the last displayed index (last ayah in chunk)
-        // Refresh only the last read verse immediately (no throttle)
+        // Refresh only the last read card immediately (no throttle)
         if (mounted) {
-          await _loadLastReadVerse();
+          ref.invalidate(lastReadCardProvider);
         }
       }
     });
@@ -235,8 +236,7 @@ class _HomeScreenState extends State<HomeScreen>
       _isLoading = false;
     });
 
-    // Load last read chunk
-    await _loadLastReadVerse();
+    // Last read card is loaded via Riverpod (lastReadCardProvider)
 
     // Load icons in background
     await _preloadAppIcons(blockedApps);
@@ -456,12 +456,29 @@ class _HomeScreenState extends State<HomeScreen>
                 height: MediaQuery.of(context).size.height * spaceConstant,
               ),
             ],
-            if (_lastReadChunk != null) ...[
-              _buildLastReadCard(),
-              SizedBox(
-                height: MediaQuery.of(context).size.height * spaceConstant,
-              ),
-            ],
+            Consumer(
+              builder: (context, ref, _) {
+                final lastReadAsync = ref.watch(lastReadCardProvider);
+                return lastReadAsync.when(
+                  data: (data) {
+                    if (data.chunk == null || data.verse == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildLastReadCard(chunk: data.chunk!, verse: data.verse!),
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height * spaceConstant,
+                        ),
+                      ],
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, __) => const SizedBox.shrink(),
+                );
+              },
+            ),
             _buildQuickActionsSection(),
             // const SizedBox(height: 5),
             // _buildRecentContentSection(),
@@ -473,52 +490,6 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
     );
-  }
-
-  /// Load the last read verse from the last ayah in the chunk displayed by overlay.
-  /// This ensures the home screen shows the same verse as the overlay's last displayed ayah.
-  /// Uses flutter.quran_last_displayed_index which is set by the overlay when displaying a chunk.
-  Future<void> _loadLastReadVerse() async {
-    // Use fresh data so we show same position as overlay/notification (reload native prefs first)
-    // This reads flutter.quran_last_displayed_index which contains the 0-based index of ANY ayah in the chunk
-    final lastRead = await StorageService.loadLastReadPositionFresh();
-    if (kDebugMode) {
-      print(
-        '[HomeScreen] 🏠 _loadLastReadVerse: lastRead from storage: $lastRead',
-      );
-    }
-    if (lastRead != null) {
-      try {
-        // 1. Fetch the entire chunk for the Reference Range (e.g. 2:4-5)
-        final chunk = await DatabaseService().getChunk(
-          lastRead['surah']!,
-          lastRead['ayah']!,
-        );
-
-        // 2. Fetch the specific last ayah for the Text Display
-        final verse = await DatabaseService().getAyah(
-          lastRead['surah']!,
-          lastRead['ayah']!,
-        );
-
-        if (mounted && chunk != null && verse != null) {
-          if (kDebugMode) {
-            print('[HomeScreen] 🏠 Loaded Chunk: ${chunk.reference}');
-            print(
-              '[HomeScreen] 🏠 Loaded Verse Text: ${verse.surahName}:${verse.ayaNumber}',
-            );
-          }
-          setState(() {
-            _lastReadChunk = chunk;
-            _lastReadVerse = verse;
-          });
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          print('[HomeScreen] ❌ Error loading chunk/verse: $e');
-        }
-      }
-    }
   }
 
   // Helper to convert English digits to Arabic numerals (local version or generic)
@@ -533,11 +504,9 @@ class _HomeScreenState extends State<HomeScreen>
     return result;
   }
 
-  Widget _buildLastReadCard() {
-    if (_lastReadChunk == null) return const SizedBox.shrink();
-
+  Widget _buildLastReadCard({required ContentItem chunk, required QuranVerse verse}) {
     return GestureDetector(
-      onTap: _navigateToQuran,
+      onTap: () => _navigateToQuran(chunk: chunk),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(20),
@@ -590,8 +559,10 @@ class _HomeScreenState extends State<HomeScreen>
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    // Use simple "Name Ayah" format with Arabic digits
-                    '${_lastReadVerse!.surahName} ${_toArabicDigits(_lastReadVerse!.ayaNumber)}',
+                    // Chunk reference (e.g. "Al-Baqarah 10-12") or fallback to verse
+                    chunk.reference.isNotEmpty
+                        ? chunk.reference
+                        : '${verse.surahName} ${_toArabicDigits(verse.ayaNumber)}',
                     style: TextStyle(
                       fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                       fontSize: 14,
@@ -608,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen>
               width: double.infinity,
               child: Text(
                 // Show ONLY the last ayah's text, with Arabic numeral decoration
-                '${_lastReadVerse!.text.replaceAll(RegExp(r'[\d]+$'), '')} \uFD3F${_toArabicDigits(_lastReadVerse!.ayaNumber)}\uFD3E',
+                '${verse.text.replaceAll(RegExp(r'[\d]+$'), '')} \uFD3F${_toArabicDigits(verse.ayaNumber)}\uFD3E',
                 style: const TextStyle(
                   fontFamily: 'Amiri', // Quran font
                   fontSize: 22,
@@ -1001,16 +972,16 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Future<void> _navigateToQuran() async {
+  Future<void> _navigateToQuran({ContentItem? chunk}) async {
     // 1. Try to use the loaded chunk first (has accurate Page from DB)
-    if (_lastReadChunk != null) {
+    if (chunk != null) {
       try {
-        final rowId = _lastReadChunk!.ayahUQnumber;
-        final pageNum = _lastReadChunk!.page;
+        final rowId = chunk.ayahUQnumber;
+        final pageNum = chunk.page;
 
         if (kDebugMode) {
           print(
-            '[HomeScreen] 🚀 Navigating to Quran using _lastReadChunk: ID=$rowId Page=$pageNum',
+            '[HomeScreen] 🚀 Navigating to Quran using chunk: ID=$rowId Page=$pageNum',
           );
         }
 
@@ -1023,11 +994,11 @@ class _HomeScreenState extends State<HomeScreen>
             reverseTransitionDuration: Duration.zero,
           ),
         );
-        await _loadData();
+        ref.invalidate(lastReadCardProvider);
         return;
       } catch (e) {
         if (kDebugMode) {
-          print('[HomeScreen] ❌ Error navigating with _lastReadChunk: $e');
+          print('[HomeScreen] ❌ Error navigating with chunk: $e');
         }
       }
     }
@@ -1056,7 +1027,7 @@ class _HomeScreenState extends State<HomeScreen>
               builder: (_) => SurahScreen(pageNumber: page, ayahUQNum: rowId),
             ),
           );
-          await _loadData();
+          ref.invalidate(lastReadCardProvider);
           return;
         } else {
           print("rowId is null");
@@ -1074,7 +1045,7 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
             );
-            await _loadData();
+            ref.invalidate(lastReadCardProvider);
             return;
           }
         }
@@ -1115,6 +1086,8 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
+/// T054: Permission status card shown when permissions are missing.
+/// User can grant missing permissions later from home screen.
 class _PermissionStatusCard extends StatefulWidget {
   final VoidCallback? onPermissionChanged;
 

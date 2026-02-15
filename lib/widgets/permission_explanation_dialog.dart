@@ -1,5 +1,5 @@
 // lib/widgets/permission_explanation_dialog.dart
-// Reusable dialog for explaining permissions before requesting them
+// T053: Explains why each permission is needed (notification, usage, overlay, location)
 
 import 'package:flutter/material.dart';
 import '../utils/constants.dart';

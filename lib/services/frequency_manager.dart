@@ -6,7 +6,8 @@ import 'storage_service.dart';
 
 /// FrequencyManager controls how often interruptions occur.
 ///
-/// Tracks last interruption time and enforces time intervals.
+/// T049: Reads interruption_interval_minutes via initialize/updateInterval
+/// and applies to overlay timing (shouldInterrupt).
 class FrequencyManager {
   /// Singleton instance
   static final FrequencyManager _instance = FrequencyManager._internal();

@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ContentItem",
+  "description": "Content item for overlay/notification display (Quran chunk or Adhkar)",
+  "type": "object",
+  "required": ["id", "type", "category", "reference", "length", "tone"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(quran_[0-9]+_[0-9]+|[0-9]+)$",
+      "description": "quran_{surahId}_{ayahNum} or adhkar id"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["quran", "supplication"],
+      "description": "Content type"
+    },
+    "category": {
+      "type": "string",
+      "description": "Smart selection category"
+    },
+    "arabic": { "type": ["string", "null"] },
+    "transliteration": { "type": ["string", "null"] },
+    "reference": {
+      "type": "string",
+      "description": "e.g. Al-Baqarah 13-15"
+    },
+    "source": { "type": ["string", "null"] },
+    "length": {
+      "type": "string",
+      "enum": ["short", "medium", "long"]
+    },
+    "tone": {
+      "type": "string",
+      "enum": ["motivational", "reflective", "warning", "grateful", "peaceful"]
+    },
+    "ayahUQnumber": { "type": ["integer", "null"], "description": "DB row id for Quran" },
+    "page": { "type": ["integer", "null"], "description": "Quran page number" },
+    "categoryId": { "type": ["integer", "null"], "description": "Adhkar category id" },
+    "endAyahNum": { "type": ["integer", "null"], "description": "Last ayah in chunk" },
+    "surahId": { "type": ["integer", "null"], "description": "For Android overlay" },
+    "ayahNum": { "type": ["integer", "null"], "description": "For Android overlay" },
+    "adhkarId": { "type": ["integer", "null"], "description": "For Adhkar navigation" },
+    "categoryName": { "type": ["string", "null"], "description": "For Adhkar navigation" }
+  }
+}

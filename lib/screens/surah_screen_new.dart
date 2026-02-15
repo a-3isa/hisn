@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:hisn/services/database_service.dart';
 import 'package:hisn/services/storage_service.dart';
 import 'package:quran_library/quran.dart';
 
@@ -34,11 +35,7 @@ class _SurahScreenState extends State<SurahScreen> {
     });
     QuranCtrl.instance.onSaveLastRead =
         ({required int surah, required int ayah, required int page}) async {
-          await StorageService.saveLastReadPosition(
-            surah: surah,
-            ayah: ayah,
-            page: page,
-          );
+          await StorageService.setLastReadFromVerse(surah: surah, ayah: ayah);
           if (mounted) {
             ScaffoldMessenger.of(context).clearSnackBars();
             ScaffoldMessenger.of(context).showSnackBar(
@@ -68,6 +65,26 @@ class _SurahScreenState extends State<SurahScreen> {
             );
           }
         };
+  }
+
+  @override
+  void dispose() {
+    _saveCurrentPositionOnExit();
+    super.dispose();
+  }
+
+  Future<void> _saveCurrentPositionOnExit() async {
+    try {
+      final page = QuranCtrl.instance.state.currentPageNumber.value;
+      if (page < 1) return;
+      final verses = await DatabaseService().getVersesForPage(page);
+      if (verses.isEmpty) return;
+      final v = verses.first;
+      await StorageService.setLastReadFromVerse(
+        surah: v.surahNumber,
+        ayah: v.ayaNumber,
+      );
+    } catch (_) {}
   }
 
   @override

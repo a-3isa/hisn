@@ -3,31 +3,31 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 import '../models/app_settings.dart';
 import '../services/services.dart';
 import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
+import '../providers/app_state_providers.dart';
 import 'help_screen.dart';
 import 'donation_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen>
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with WidgetsBindingObserver {
   late AppSettings _settings;
   bool _isLoading = true;
@@ -57,14 +57,15 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _loadSettings() {
     setState(() {
-      _settings = StorageService.loadSettings();
+      _settings = ref.read(settingsNotifierProvider).value;
       _isLoading = false;
     });
   }
 
   Future<void> _saveSettings() async {
+    // T047: Persist Content Preferences (Quran/Adhkar) to SharedPreferences
     await StorageService.saveSettings(_settings);
-    // Update frequency manager with new interval
+    // T049: Update frequency manager with interruption_interval_minutes
     FrequencyManager().updateInterval(_settings.interruptionIntervalMinutes);
 
     // Sync with native (iOS Shield / Android Service if applicable)
@@ -669,7 +670,10 @@ class _SettingsScreenState extends State<SettingsScreen>
             'contentType': scheduledContent.isQuran ? 'quran' : 'hisn',
             'surahId': scheduledContent.surahId,
             'ayahNum': scheduledContent.ayahNum,
+            'endAyahNum': scheduledContent.endAyahNum,
             'reference': scheduledContent.reference,
+            'categoryName': scheduledContent.categoryName,
+            'adhkarId': scheduledContent.adhkarId,
           });
       await StorageService.setContentNotificationShowing(true);
       if (mounted) {

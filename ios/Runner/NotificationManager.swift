@@ -41,13 +41,29 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
-    /// Schedule the "content reminder" notification (verse/dhikr when user hasn't opened blocked app for a while)
-    func scheduleContentNotification(title: String, body: String, delaySeconds: Int) {
+    /// Build userInfo for content reminder from Flutter args (T040: navigation args for chunk)
+    func buildContentReminderUserInfo(from args: [String: Any]) -> [String: Any] {
+        var userInfo: [String: Any] = ["type": "content_reminder"]
+        if let ct = args["contentType"] as? String { userInfo["contentType"] = ct }
+        if let s = args["surahId"] as? Int { userInfo["surahId"] = s }
+        if let a = args["ayahNum"] as? Int { userInfo["ayahNum"] = a }
+        if let e = args["endAyahNum"] as? Int { userInfo["endAyahNum"] = e }
+        if let r = args["reference"] as? String { userInfo["reference"] = r }
+        if let cat = args["categoryName"] as? String { userInfo["categoryName"] = cat }
+        if let aid = args["adhkarId"] as? Int { userInfo["adhkarId"] = aid }
+        return userInfo
+    }
+    
+    /// Schedule the "content reminder" notification (US4: verse/dhikr when app backgrounded).
+    /// T038: Content comes from scheduled_content via Flutter.
+    /// T039: Title "القرآن الكريم" or "حِصْن المُسلم"; body = Arabic chunk + reference.
+    /// T040: userInfo contains chunk args so tap opens app and navigates to reader.
+    func scheduleContentNotification(title: String, body: String, delaySeconds: Int, userInfo: [String: Any] = ["type": "content_reminder"]) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        content.userInfo = ["type": "content_reminder"]
+        content.userInfo = userInfo
         
         let delay = TimeInterval(max(1, delaySeconds))
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
@@ -67,10 +83,10 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         print("Notification received with info: \(userInfo)")
         
-        // Content reminder notification: tell Flutter to advance progress and clear state
+        // T040: Pass userInfo so Flutter navigates to chunk. T041: advance prefetch (done in Flutter).
         if (userInfo["type"] as? String) == "content_reminder" {
             DispatchQueue.main.async {
-                self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: nil)
+                self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: userInfo)
             }
             completionHandler()
             return

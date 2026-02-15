@@ -26,6 +26,9 @@ import '../utils/locale_helper.dart';
 /// Uses platform channels to communicate with native Android code
 /// for usage stats access and overlay display.
 ///
+/// T046: Services communicate via event bus (MethodChannel / callbacks)—
+/// no shared mutable state. Persistence via SharedPreferences.
+///
 /// **Architecture:**
 /// - Singleton pattern ensures single instance across the app
 /// - Notifies listeners when blocked apps are detected

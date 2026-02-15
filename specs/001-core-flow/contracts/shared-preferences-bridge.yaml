@@ -1,0 +1,68 @@
+# Flutter ↔ Native SharedPreferences Bridge
+# Contract for bidirectional sync between Flutter (Dart) and Android (Kotlin) / iOS (Swift)
+
+openapi: 3.0.3
+info:
+  title: Hisn SharedPreferences Bridge
+  description: Key-value contract for Flutter ↔ Native sync (Core Flows)
+  version: 1.0.0
+
+# Keys use FlutterSharedPreferences namespace (flutter.*)
+
+components:
+  schemas:
+    QuranProgress:
+      type: object
+      properties:
+        last_displayed_index:
+          type: integer
+          minimum: 0
+          maximum: 6235
+          description: 0-based global index of last verse in displayed chunk
+        prefetch_index:
+          type: integer
+          minimum: 0
+          maximum: 6235
+          description: 0-based index of next verse to display
+      required: [last_displayed_index, prefetch_index]
+
+    ContentItemJson:
+      type: object
+      required: [id, type, category, reference, length, tone]
+      properties:
+        id: { type: string, example: "quran_2_13" }
+        type: { type: string, enum: [quran, supplication] }
+        category: { type: string }
+        arabic: { type: string, nullable: true }
+        transliteration: { type: string, nullable: true }
+        reference: { type: string }
+        source: { type: string, nullable: true }
+        length: { type: string }
+        tone: { type: string }
+        ayahUQnumber: { type: integer, nullable: true }
+        page: { type: integer, nullable: true }
+        categoryId: { type: integer, nullable: true }
+        endAyahNum: { type: integer, nullable: true }
+        surahId: { type: integer, nullable: true }
+        ayahNum: { type: integer, nullable: true }
+        adhkarId: { type: integer, nullable: true }
+        categoryName: { type: string, nullable: true }
+
+paths:
+  /prefs:
+    get:
+      summary: Read SharedPreferences keys (logical)
+      parameters:
+        - name: key
+          in: query
+          schema:
+            type: string
+            enum:
+              - flutter.quran_last_displayed_index
+              - flutter.quran_content_index
+              - flutter.scheduled_content
+              - flutter.blocked_apps_list
+              - flutter.interruption_interval_minutes
+              - flutter.content_notification_interval_minutes
+              - flutter.onboarding_complete
+              - flutter.app_settings

@@ -3,6 +3,7 @@
 // Enhanced to sync with user's last-read Quran position
 
 import 'package:flutter/foundation.dart';
+import 'package:injectable/injectable.dart';
 
 import '../models/content_item.dart';
 import 'storage_service.dart';
@@ -13,7 +14,8 @@ import 'adhkar_service.dart';
 import 'prayer_service.dart';
 import '../utils/error_handler.dart';
 
-/// ContentScheduler pre-selects content to be displayed on the next overlay.
+/// ContentScheduler pre-selects content to be displayed on the next overlay
+/// and iOS content notifications (US4, T042).
 ///
 /// **Purpose:**
 /// This service enables instant content display without any async loading delay.
@@ -41,8 +43,13 @@ import '../utils/error_handler.dart';
 ///
 /// **Now syncs with the user's last-read Quran position so overlay progress
 /// matches the home screen's "Continue Reading" card.**
+///
+/// **T042 (iOS notifications):** When app goes to background, main.dart calls
+/// scheduleNextContent(force:true, refillOnly:true) to pre-schedule the next
+/// chunk for iOS content notifications. Content is read from scheduled_content.
+@lazySingleton
 class ContentScheduler {
-  /// Singleton instance
+  /// Singleton instance (retained for backward compatibility)
   static final ContentScheduler _instance = ContentScheduler._internal();
   factory ContentScheduler() => _instance;
   ContentScheduler._internal();
@@ -107,7 +114,7 @@ class ContentScheduler {
       // 50/50 Coin Flip: True = prefer Adhkar first, False = prefer Quran first
       final bool preferAdhkar = DateTime.now().millisecond % 2 == 0;
 
-      // Read user content preference
+      // T048: Read content_enabled_quran / content_enabled_adhkar when selecting next content
       final settings = StorageService.loadSettings();
       final quranEnabled = settings.isQuranEnabled;
       final adhkarEnabled = settings.isAdhkarEnabled;

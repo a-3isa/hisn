@@ -1,0 +1,33 @@
+﻿# hisn Development Guidelines
+
+Auto-generated from all feature plans. Last updated: 2026-02-14
+
+## Active Technologies
+- Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Riverpod, get_it, injectable, shared_preferences, sqflite, quran_library, device_apps, Firebase Messaging (001-core-flow)
+- SharedPreferences only (single persistence; Hive removed; sqflite retained for Quran content in quran_library) (001-core-flow)
+
+- Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Hive, SharedPreferences, sqflite, quran_library, device_apps, Firebase Messaging, GetX (001-core-flow)
+
+## Project Structure
+
+```text
+src/
+tests/
+```
+
+## Commands
+
+# Add commands for Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS)
+
+## Code Style
+
+Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS): Follow standard conventions
+
+## Recent Changes
+- 001-core-flow: Added Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Riverpod, get_it, injectable, shared_preferences, sqflite, quran_library, device_apps, Firebase Messaging
+- 001-core-flow: Added Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Riverpod, get_it, injectable, shared_preferences, sqflite, quran_library, device_apps, Firebase Messaging
+
+- 001-core-flow: Added Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Hive, SharedPreferences, sqflite, quran_library, device_apps, Firebase Messaging, GetX
+
+<!-- MANUAL ADDITIONS START -->
+<!-- MANUAL ADDITIONS END -->

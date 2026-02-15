@@ -22,8 +22,9 @@ import 'home_screen.dart';
 import '../widgets/permission_explanation_dialog.dart';
 import '../utils/error_handler.dart';
 
-/// OnboardingScreen shows a premium 4-page introduction to the app.
-/// Only shown once on first launch.
+/// OnboardingScreen shows a premium 5-page introduction to the app. (T051, T052)
+/// T051: Feature overview (Quran, Adhkar, App Monitoring) + permission explanations.
+/// T052: Permission request flow: notification, usage (Android), overlay (Android), location.
 /// Automatically follows system language (English/Arabic).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -126,6 +127,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // Request Notification with explanation dialog
     if (!_notificationGranted) {
       await PermissionExplanationDialog.showNotification(context, () async {
+        // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
+        if (Platform.isIOS) {
+          await Future.delayed(const Duration(milliseconds: 400));
+        }
+        if (!mounted) return;
         final status = await Permission.notification.request();
         if (mounted) {
           setState(() => _notificationGranted = status.isGranted);
@@ -134,12 +140,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
 
     // Brief pause between permission dialogs
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 1000));
 
     // Request Location with explanation dialog
     if (!_locationGranted) {
       // ignore: use_build_context_synchronously - callback only uses mounted/setState after await
       await PermissionExplanationDialog.showLocation(context, () async {
+        // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
+        if (Platform.isIOS) {
+          await Future.delayed(const Duration(milliseconds: 400));
+        }
+        if (!mounted) return;
         final status = await Permission.location.request();
         if (!mounted) return;
         setState(() => _locationGranted = status.isGranted);

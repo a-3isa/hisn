@@ -8,7 +8,10 @@ import android.util.Log
 
 /**
  * BroadcastReceiver responsible for "resurrecting" the HesnMonitorService
- * when triggered by the AlarmManager heartbeat.
+ * when triggered by the AlarmManager heartbeat. (T044)
+ *
+ * Handles service-restart events: heartbeat alarm fires → check if service running →
+ * restart via HesnMonitorService.checkAndRestartIfNeeded if not.
  *
  * Strategy: Restart first, notify only on failure.
  * Also re-schedules the next heartbeat alarm so the chain never breaks,

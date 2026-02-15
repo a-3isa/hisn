@@ -1,9 +1,6 @@
 // lib/models/content_item.dart
 // ContentItem model for Islamic content (Quran, Hadith, Wisdom)
-
-import 'package:hive/hive.dart';
-
-part 'content_item.g.dart';
+// Migration: Hive removed; uses fromJson/toJson for SharedPreferences.
 
 /// Enum representing the type of Islamic content
 enum ContentType { quran, supplication }
@@ -20,61 +17,49 @@ enum ContentLength {
 
 /// ContentItem represents a piece of Islamic content to display during interruptions.
 ///
-/// This model is Hive-annotated for local database storage and supports
-/// JSON serialization for API communication and content loading.
-@HiveType(typeId: 0)
-class ContentItem extends HiveObject {
+/// Uses JSON serialization for SharedPreferences (fromJson/toJson).
+class ContentItem {
   /// Unique identifier for the content
-  @HiveField(0)
   final String id;
 
   /// Type of content (quran, hadith, wisdom, supplication)
-  @HiveField(1)
   final String type;
 
   /// Category for smart selection (e.g., 'morning_motivation', 'midday_focus')
-  @HiveField(2)
   final String category;
 
   /// Arabic text of the content (nullable for non-Arabic wisdom)
-  @HiveField(3)
   final String? arabic;
 
   /// Transliteration of the Arabic text
-  @HiveField(4)
   final String? transliteration;
 
   /// Reference for the content (e.g., "Surah Al-Baqarah 2:286")
-  @HiveField(6)
   final String reference;
 
   /// Source of the content (e.g., book name, collection)
-  @HiveField(7)
   final String? source;
 
   /// Length category (short, medium, long)
-  @HiveField(8)
   final String length;
 
   /// Tone of the content (motivational, reflective, etc.)
-  @HiveField(9)
   final String tone;
 
   /// The unique row ID of the Ayah in the database
-  @HiveField(10)
   final int? ayahUQnumber;
 
   /// The page number of the Ayah in the Quran
-  @HiveField(11)
   final int? page;
 
   /// The ID of the category (for Adhkar visibility logic)
-  @HiveField(12)
   final int? categoryId;
 
   /// The end ayah number if this content represents a chunk
-  @HiveField(13)
   final int? endAyahNum;
+
+  /// The end surah number for cross-surah chunks (same as start if single surah)
+  final int? endSurahNum;
 
   /// Creates a new ContentItem
   ContentItem({
@@ -91,6 +76,7 @@ class ContentItem extends HiveObject {
     this.page,
     this.categoryId,
     this.endAyahNum,
+    this.endSurahNum,
   });
 
   /// Creates a ContentItem from JSON map
@@ -109,6 +95,7 @@ class ContentItem extends HiveObject {
       page: json['page'] as int?,
       categoryId: json['categoryId'] as int?,
       endAyahNum: json['endAyahNum'] as int?,
+      endSurahNum: json['endSurahNum'] as int?,
     );
   }
 
@@ -128,6 +115,7 @@ class ContentItem extends HiveObject {
       'page': page,
       'categoryId': categoryId,
       'endAyahNum': endAyahNum,
+      'endSurahNum': endSurahNum,
     };
     
     // Add surahId and ayahNum explicitly for Android overlay to read
@@ -160,6 +148,7 @@ class ContentItem extends HiveObject {
     int? page,
     int? categoryId,
     int? endAyahNum,
+    int? endSurahNum,
   }) {
     return ContentItem(
       id: id ?? this.id,
@@ -175,6 +164,7 @@ class ContentItem extends HiveObject {
       page: page ?? this.page,
       categoryId: categoryId ?? this.categoryId,
       endAyahNum: endAyahNum ?? this.endAyahNum,
+      endSurahNum: endSurahNum ?? this.endSurahNum,
     );
   }
 

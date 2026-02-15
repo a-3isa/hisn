@@ -21,14 +21,17 @@ class BootWorker(context: Context, workerParams: WorkerParameters) : Worker(cont
         // Schedule alarms
         schedulePrayerAlarms(applicationContext)
         
-        
         // Re-establish heartbeat alarm chain after reboot
         ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
         
-        // Set flag so MainActivity restarts HesnMonitorService when user opens app
-        // (Can't start foreground service from background on Android 12+/15+)
-        val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("service_needs_restart", true).apply()
+        // T043: Attempt to restart HesnMonitorService and related services on failure.
+        // On Android 12+/15+ this may fail from background; then MainActivity restarts when user opens app.
+        val restarted = HesnMonitorService.checkAndRestartIfNeeded(applicationContext)
+        if (!restarted) {
+            val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("service_needs_restart", true).apply()
+            Log.d(TAG, "Service restart deferred - MainActivity will restart when user opens app")
+        }
         
         Log.d(TAG, "BootWorker finished successfully.")
         return Result.success()

@@ -1,25 +1,13 @@
 // test/services/storage_service_test.dart
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
 import 'package:hisn/models/app_settings.dart';
 import 'package:hisn/services/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('StorageService Tests', () {
-    late Directory tempDir;
-
     setUp(() async {
-      // Create temp directory for Hive
-      tempDir = await Directory.systemTemp.createTemp();
-      Hive.init(tempDir.path);
-
-      // Mock SharedPreferences
       SharedPreferences.setMockInitialValues({});
-
-      // Initialize StorageService if not already
       // Note: We might need to handle the case where it's already initialized static usage
       // But for unit tests running in isolation/groups it's often okay.
       // However, StorageService check _isInitialized.
@@ -30,11 +18,6 @@ void main() {
 
     tearDown(() async {
       await StorageService.resetForTesting();
-      // await Hive.deleteFromDisk(); // resetForTesting closes the box, delete might fail if not handled carefully
-      // But we need to delete the dir.
-      try {
-        await tempDir.delete(recursive: true);
-      } catch (_) {}
     });
 
     test('Save and Load Settings', () async {

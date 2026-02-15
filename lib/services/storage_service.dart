@@ -1,11 +1,13 @@
 // lib/services/storage_service.dart
-// Storage service for persisting app data using Hive (Flutter) and SharedPreferences (native bridge)
+// Storage service for persisting app data using SharedPreferences only (Flutter + native bridge)
+// Migration: Hive removed per plan (001-core-flow); single persistence layer.
+
+import 'package:injectable/injectable.dart';
 
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_monitor_service.dart';
 
@@ -58,8 +60,8 @@ import 'database_service.dart';
 /// - No external data transmission
 /// - Clear all data option available
 /// - Export data for user control
+@lazySingleton
 class StorageService {
-  // Private constructor to prevent instantiation
   StorageService();
 
   // Initialization state tracking
@@ -68,57 +70,49 @@ class StorageService {
   /// Check if storage is initialized
   static bool get isInitialized => _isInitialized;
 
-  // SharedPreferences for native code communication (Kotlin can read this)
+  // SharedPreferences: single persistence (Flutter + native bridge)
   static SharedPreferences? _nativePrefs;
 
-  // Hive boxes (Flutter-only storage)
-
-  static Box? _settingsBox;
-  // Note: _statsBox removed - statistics now stored in SharedPreferences only
-
-  // Keys for settings box
-  static const String _keyAppSettings = 'app_settings';
-  static const String _keyBlockedApps = 'blocked_apps';
-  static const String _keyLastContentUpdate = 'last_content_update';
-  static const String _keyDailyInterruptionCount = 'daily_interruption_count';
-  static const String _keyLastInterruptionDate = 'last_interruption_date';
-  static const String _keyOnboardingComplete = 'onboarding_complete';
-  static const String _keyContentIndex = 'content_index';
-  static const String _keyScheduledContent = 'scheduled_content';
-  static const String _keyRecentlyShownIds = 'recently_shown_content_ids';
-  static const String _keyAppLaunchCount = 'app_launch_count';
-  static const String _keySmartAdhkarIndex =
-      'smart_adhkar_index'; // Category ID -> index map
-  static const String _keyFavoriteAdhkarIndex = 'favorite_adhkar_index';
-  static const String _keyGeneralAdhkarIndex = 'general_adhkar_index';
-
-  static const String _keyAdhkarCounters = 'adhkar_counters';
-  static const String _keyAdhkarLastReset = 'adhkar_last_reset';
-  static const String _keyBookmarks = 'bookmarks';
-  static const String _keyLastReadSurah = 'last_read_surah';
-  static const String _keyLastReadAyah = 'last_read_ayah';
-  static const String _keyLastReadPage = 'last_read_page';
-  static const String _keyLastInterruptionTime = 'last_interruption_time';
-  static const String _keyAdhkarCountersJson = 'adhkar_counters_json';
+  // Keys: hesn_ prefix for Flutter-only; native keys (blocked_apps_list, scheduled_content, etc.) shared
+  static const String _keyAppSettings = 'hesn_app_settings';
+  static const String _keyBlockedApps = 'hesn_blocked_apps';
+  static const String _keyLastContentUpdate = 'hesn_last_content_update';
+  static const String _keyDailyInterruptionCount = 'hesn_daily_interruption_count';
+  static const String _keyLastInterruptionDate = 'hesn_last_interruption_date';
+  static const String _keyOnboardingComplete = 'hesn_onboarding_complete';
+  static const String _keyContentIndex = 'hesn_content_index';
+  static const String _keyScheduledContent = 'scheduled_content'; // shared with native
+  static const String _keyRecentlyShownIds = 'hesn_recently_shown_ids';
+  static const String _keyAppLaunchCount = 'hesn_app_launch_count';
+  static const String _keySmartAdhkarIndex = 'hesn_smart_adhkar_index';
+  static const String _keyFavoriteAdhkarIndex = 'hesn_favorite_adhkar_index';
+  static const String _keyGeneralAdhkarIndex = 'hesn_general_adhkar_index';
+  static const String _keyAdhkarCounters = 'hesn_adhkar_counters';
+  static const String _keyAdhkarLastReset = 'hesn_adhkar_last_reset';
+  static const String _keyBookmarks = 'hesn_bookmarks';
+  static const String _keyLastReadSurah = 'hesn_last_read_surah';
+  static const String _keyLastReadAyah = 'hesn_last_read_ayah';
+  static const String _keyLastReadPage = 'hesn_last_read_page';
+  static const String _keyLastInterruptionTime = 'hesn_last_interruption_time';
+  static const String _keyAdhkarCountersJson = 'adhkar_counters_json'; // shared with native
   static const String _keyLastContentNotificationDismissTime =
-      'last_content_notification_dismiss_time';
+      'hesn_last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
-      'content_notification_showing';
+      'hesn_content_notification_showing';
   static const String _keyContentNotificationNavigationArgs =
-      'content_notification_navigation_args';
-  static const String _keySebhaCount = 'sebha_count';
+      'hesn_content_notification_navigation_args';
+  static const String _keySebhaCount = 'hesn_sebha_count';
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
     AppSettings.defaults(),
   );
 
-  /// Initialize storage services (Hive + SharedPreferences for native bridge)
+  /// Initialize storage services (SharedPreferences only - single persistence)
   ///
   /// Must be called before any other storage operations.
   /// Returns early if already initialized to prevent redundant operations.
   static Future<void> init() async {
-    // Early return if already initialized
     if (_isInitialized) {
       if (kDebugMode) {
         ErrorHandler.logInfo('StorageService: Already initialized, skipping');
@@ -127,24 +121,10 @@ class StorageService {
     }
 
     try {
-      // Initialize SharedPreferences for native code communication
       _nativePrefs = await SharedPreferences.getInstance();
       if (kDebugMode) {
         ErrorHandler.logInfo(
-          'StorageService: SharedPreferences initialized (native bridge)',
-        );
-      }
-
-      // Initialize Hive (should already be initialized in main.dart)
-      // Register the ContentItem adapter
-      if (!Hive.isAdapterRegistered(0)) {}
-
-      // Open only essential settings box at startup (content box is lazy-loaded)
-      _settingsBox = await Hive.openBox(AppConstants.hiveSettingsBox);
-
-      if (kDebugMode) {
-        ErrorHandler.logInfo(
-          'StorageService: Settings box opened (content box lazy-loaded)',
+          'StorageService: SharedPreferences initialized (single persistence)',
         );
       }
 
@@ -168,6 +148,14 @@ class StorageService {
         await _nativePrefs!.setBool(
           'show_overlay_during_usage',
           settings.showOverlayDuringUsage,
+        );
+        await _nativePrefs!.setBool(
+          'content_enabled_quran',
+          settings.isQuranEnabled,
+        );
+        await _nativePrefs!.setBool(
+          'content_enabled_adhkar',
+          settings.isAdhkarEnabled,
         );
 
         // Sync app language to native SharedPreferences
@@ -220,21 +208,51 @@ class StorageService {
   @visibleForTesting
   static Future<void> resetForTesting() async {
     _isInitialized = false;
-    if (_settingsBox != null && _settingsBox!.isOpen) {
-      // Don't close, just nullify, as Hive.deleteFromDisk handles cleanup usually
-      // But for robustness in tests:
-      await _settingsBox!.close();
-    }
-    _settingsBox = null;
     _nativePrefs = null;
   }
 
-  /// Ensure Hive boxes are initialized
+  /// Ensure storage is initialized
   static void _ensureInitialized() {
-    if (_settingsBox == null) {
+    if (_nativePrefs == null) {
       throw StateError('StorageService not initialized. Call init() first.');
     }
   }
+
+  /// Read string from SharedPreferences (replaces Hive box get)
+  static String? _getString(String key) =>
+      _nativePrefs!.getString(key);
+
+  /// Write string to SharedPreferences (replaces Hive box put)
+  static Future<void> _setString(String key, String value) =>
+      _nativePrefs!.setString(key, value);
+
+  /// Read int from SharedPreferences
+  static int? _getInt(String key) => _nativePrefs!.getInt(key);
+
+  /// Write int to SharedPreferences
+  static Future<void> _setInt(String key, int value) =>
+      _nativePrefs!.setInt(key, value);
+
+  /// Read bool from SharedPreferences
+  static bool? _getBool(String key) => _nativePrefs!.getBool(key);
+
+  /// Write bool to SharedPreferences
+  static Future<void> _setBool(String key, bool value) =>
+      _nativePrefs!.setBool(key, value);
+
+  /// Read List<String> from SharedPreferences (JSON-encoded for complex lists)
+  static List<String>? _getStringList(String key) =>
+      _nativePrefs!.getStringList(key);
+
+  /// Write List<String> to SharedPreferences
+  static Future<void> _setStringList(String key, List<String> value) =>
+      _nativePrefs!.setStringList(key, value);
+
+  /// Remove key
+  static Future<void> _remove(String key) => _nativePrefs!.remove(key);
+
+  /// Get all keys (for prayer_record_* iteration)
+  static Set<String> _getKeys() => _nativePrefs!.getKeys();
 
   // ================== Settings ==================
 
@@ -243,7 +261,7 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = settings.toJsonString();
-      await _settingsBox!.put(_keyAppSettings, jsonString);
+      await _setString(_keyAppSettings, jsonString);
 
       // Update notifier
       settingsNotifier.value = settings;
@@ -263,6 +281,15 @@ class StorageService {
         await _nativePrefs!.setBool(
           'show_overlay_during_usage',
           settings.showOverlayDuringUsage,
+        );
+        // T047: Sync content preferences for native
+        await _nativePrefs!.setBool(
+          'content_enabled_quran',
+          settings.isQuranEnabled,
+        );
+        await _nativePrefs!.setBool(
+          'content_enabled_adhkar',
+          settings.isAdhkarEnabled,
         );
 
         // Sync app language to native SharedPreferences
@@ -312,7 +339,7 @@ class StorageService {
   static AppSettings loadSettings() {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get(_keyAppSettings) as String?;
+      final jsonString = _getString(_keyAppSettings);
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
           ErrorHandler.logError(
@@ -432,7 +459,7 @@ class StorageService {
     try {
       final jsonList = apps.map((app) => app.toJson()).toList();
       final jsonString = json.encode(jsonList);
-      await _settingsBox!.put(_keyBlockedApps, jsonString);
+      await _setString(_keyBlockedApps, jsonString);
       if (kDebugMode) {
         ErrorHandler.logInfo(
           'StorageService: Blocked apps saved (${apps.length} apps)',
@@ -481,7 +508,7 @@ class StorageService {
   static List<BlockedApp> loadBlockedApps() {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get(_keyBlockedApps) as String?;
+      final jsonString = _getString(_keyBlockedApps);
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
           ErrorHandler.logInfo(
@@ -551,7 +578,7 @@ class StorageService {
   static Future<void> saveLastUpdateDate(DateTime date) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyLastContentUpdate, date.toIso8601String());
+      await _setString(_keyLastContentUpdate, date.toIso8601String());
       if (kDebugMode) {
         ErrorHandler.logInfo('StorageService: Last update date saved: $date');
       }
@@ -572,7 +599,7 @@ class StorageService {
   static DateTime? getLastUpdateDate() {
     _ensureInitialized();
     try {
-      final dateString = _settingsBox!.get(_keyLastContentUpdate) as String?;
+      final dateString = _getString(_keyLastContentUpdate);
       if (dateString == null || dateString.isEmpty) {
         return null;
       }
@@ -594,10 +621,10 @@ class StorageService {
   static Future<void> saveDailyInterruptionCount(int count) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyDailyInterruptionCount, count);
-      await _settingsBox!.put(
+      await _setInt(_keyDailyInterruptionCount, count);
+      await _setString(
         _keyLastInterruptionDate,
-        DateTime.now().toIso8601String().split('T')[0], // Just the date part
+        DateTime.now().toIso8601String().split('T')[0],
       );
     } catch (e) {
       if (kDebugMode) {
@@ -614,7 +641,7 @@ class StorageService {
   static int getDailyInterruptionCount() {
     _ensureInitialized();
     try {
-      final lastDate = _settingsBox!.get(_keyLastInterruptionDate) as String?;
+      final lastDate = _getString(_keyLastInterruptionDate);
       final today = DateTime.now().toIso8601String().split('T')[0];
 
       // Reset if it's a new day
@@ -622,7 +649,7 @@ class StorageService {
         return 0;
       }
 
-      return (_settingsBox!.get(_keyDailyInterruptionCount) as int?) ?? 0;
+      return _getInt(_keyDailyInterruptionCount) ?? 0;
     } catch (e) {
       if (kDebugMode) {
         ErrorHandler.logError(
@@ -640,7 +667,7 @@ class StorageService {
   static Future<void> saveLastInterruptionTime(DateTime time) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyLastInterruptionTime, time.toIso8601String());
+      await _setString(_keyLastInterruptionTime, time.toIso8601String());
       // Also sync to native for AccessibilityService
       await _nativePrefs!.setString(
         'last_interruption_time',
@@ -666,7 +693,7 @@ class StorageService {
   static DateTime? loadLastInterruptionTime() {
     _ensureInitialized();
     try {
-      final timeString = _settingsBox!.get(_keyLastInterruptionTime) as String?;
+      final timeString = _getString(_keyLastInterruptionTime);
       if (timeString == null || timeString.isEmpty) {
         return null;
       }
@@ -687,13 +714,13 @@ class StorageService {
   /// Check if onboarding is complete
   static bool isOnboardingComplete() {
     _ensureInitialized();
-    return (_settingsBox!.get(_keyOnboardingComplete) as bool?) ?? false;
+    return _getBool(_keyOnboardingComplete) ?? false;
   }
 
   /// Mark onboarding as complete
   static Future<void> setOnboardingComplete(bool complete) async {
     _ensureInitialized();
-    await _settingsBox!.put(_keyOnboardingComplete, complete);
+    await _setBool(_keyOnboardingComplete, complete);
     // Sync to native so HesnMonitorService knows to allow notifications
     await _nativePrefs?.setBool('onboarding_complete', complete);
   }
@@ -702,15 +729,15 @@ class StorageService {
 
   /// Get the number of times the app has been launched
   static int getAppLaunchCount() {
-    if (_settingsBox == null) return 0;
-    return (_settingsBox!.get(_keyAppLaunchCount) as int?) ?? 0;
+    if (_nativePrefs == null) return 0;
+    return _getInt(_keyAppLaunchCount) ?? 0;
   }
 
   /// Increment the app launch count
   static Future<void> incrementAppLaunchCount() async {
     _ensureInitialized();
     final current = getAppLaunchCount();
-    await _settingsBox!.put(_keyAppLaunchCount, current + 1);
+    await _setInt(_keyAppLaunchCount, current + 1);
     if (kDebugMode) {
       print('[StorageService] App launch count incremented to ${current + 1}');
     }
@@ -723,7 +750,7 @@ class StorageService {
   static Future<void> saveContentIndex(int index) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyContentIndex, index);
+      await _setInt(_keyContentIndex, index);
       // Also save to SharedPreferences for native overlay to read
       await _nativePrefs!.setInt('content_index', index);
       if (kDebugMode) {
@@ -739,10 +766,8 @@ class StorageService {
   /// Get the current content index for sequential content selection
   /// Returns 0 if not set
   static int getContentIndex() {
-    if (_settingsBox == null) {
-      return 0;
-    }
-    return (_settingsBox!.get(_keyContentIndex) as int?) ?? 0;
+    if (_nativePrefs == null) return 0;
+    return _getInt(_keyContentIndex) ?? 0;
   }
 
   // ================== Adhkar Sequential Indices ==================
@@ -751,7 +776,8 @@ class StorageService {
   static int getSmartAdhkarIndex(int categoryId) {
     _ensureInitialized();
     try {
-      final indices = _settingsBox!.get(_keySmartAdhkarIndex) as Map?;
+      final raw = _getString(_keySmartAdhkarIndex);
+      final indices = raw != null ? json.decode(raw) as Map? : null;
       if (indices == null) return 0;
       return (indices[categoryId.toString()] as int?) ?? 0;
     } catch (_) {
@@ -763,11 +789,12 @@ class StorageService {
   static Future<void> saveSmartAdhkarIndex(int categoryId, int index) async {
     _ensureInitialized();
     try {
+      final raw = _getString(_keySmartAdhkarIndex);
       final indices = Map<String, dynamic>.from(
-        (_settingsBox!.get(_keySmartAdhkarIndex) as Map?) ?? {},
+        (raw != null ? json.decode(raw) as Map? : null) ?? {},
       );
       indices[categoryId.toString()] = index;
-      await _settingsBox!.put(_keySmartAdhkarIndex, indices);
+      await _setString(_keySmartAdhkarIndex, json.encode(indices));
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving smart adhkar index: $e');
@@ -778,14 +805,14 @@ class StorageService {
   /// Get Favorite Adhkar index
   static int getFavoriteAdhkarIndex() {
     _ensureInitialized();
-    return (_settingsBox!.get(_keyFavoriteAdhkarIndex) as int?) ?? 0;
+    return _getInt(_keyFavoriteAdhkarIndex) ?? 0;
   }
 
   /// Save Favorite Adhkar index
   static Future<void> saveFavoriteAdhkarIndex(int index) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyFavoriteAdhkarIndex, index);
+      await _setInt(_keyFavoriteAdhkarIndex, index);
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving favorite adhkar index: $e');
@@ -796,14 +823,14 @@ class StorageService {
   /// Get General Adhkar index
   static int getGeneralAdhkarIndex() {
     _ensureInitialized();
-    return (_settingsBox!.get(_keyGeneralAdhkarIndex) as int?) ?? 0;
+    return _getInt(_keyGeneralAdhkarIndex) ?? 0;
   }
 
   /// Save General Adhkar index
   static Future<void> saveGeneralAdhkarIndex(int index) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyGeneralAdhkarIndex, index);
+      await _setInt(_keyGeneralAdhkarIndex, index);
       // Also sync to native for overlay
       if (_nativePrefs != null) {
         await _nativePrefs!.setInt('hisn_content_index', index);
@@ -823,7 +850,7 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = json.encode(content.toJson());
-      await _settingsBox!.put(_keyScheduledContent, jsonString);
+      await _setString(_keyScheduledContent, jsonString);
       // Sync to native (Android) so overlay can use Flutter-scheduled content
       // Android reads from "flutter.scheduled_content" (see Constants.PrefKeys.SCHEDULED_CONTENT)
       if (_nativePrefs != null) {
@@ -847,7 +874,7 @@ class StorageService {
   /// Get pre-cached content synchronously for instant display.
   /// Returns null if no content is scheduled.
   static ContentItem? getNextScheduledContent() {
-    if (_settingsBox == null) {
+    if (_nativePrefs == null) {
       if (kDebugMode) {
         print(
           '[StorageService] ⚠️ Settings box not initialized for scheduled content',
@@ -856,7 +883,7 @@ class StorageService {
       return null;
     }
     try {
-      final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
+      final jsonString = _getString(_keyScheduledContent);
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
           ErrorHandler.logError('[StorageService] No scheduled content found');
@@ -885,17 +912,13 @@ class StorageService {
         final native = _nativePrefs!.getInt(
           'last_content_notification_dismiss_time',
         );
-        if (kDebugMode) {
-          print(
-            '[StorageService] 🔍 Reading notification dismiss time from native: $native',
-          );
-        }
         if (native != null && native > 0) return native;
       }
-      final v = _settingsBox!.get(_keyLastContentNotificationDismissTime);
-      if (v == null) return 0;
-      if (v is int) return v;
-      if (v is double) return v.toInt();
+      final v = _getString(_keyLastContentNotificationDismissTime);
+      if (v != null) {
+        final parsed = int.tryParse(v);
+        if (parsed != null) return parsed;
+      }
       return 0;
     } catch (_) {
       return 0;
@@ -904,7 +927,7 @@ class StorageService {
 
   static Future<void> setLastContentNotificationDismissTime(int millis) async {
     _ensureInitialized();
-    await _settingsBox!.put(_keyLastContentNotificationDismissTime, millis);
+    await _setString(_keyLastContentNotificationDismissTime, millis.toString());
     if (_nativePrefs != null) {
       if (kDebugMode) {
         print(
@@ -932,8 +955,7 @@ class StorageService {
         }
         if (native != null) return native;
       }
-      return _settingsBox!.get(_keyContentNotificationShowing) as bool? ??
-          false;
+      return _getBool(_keyContentNotificationShowing) ?? false;
     } catch (_) {
       return false;
     }
@@ -941,7 +963,7 @@ class StorageService {
 
   static Future<void> setContentNotificationShowing(bool showing) async {
     _ensureInitialized();
-    await _settingsBox!.put(_keyContentNotificationShowing, showing);
+    await _setBool(_keyContentNotificationShowing, showing);
     if (_nativePrefs != null) {
       if (kDebugMode) {
         print(
@@ -957,7 +979,7 @@ class StorageService {
     Map<String, dynamic> args,
   ) async {
     _ensureInitialized();
-    await _settingsBox!.put(
+    await _setString(
       _keyContentNotificationNavigationArgs,
       json.encode(args),
     );
@@ -968,7 +990,7 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString =
-          _settingsBox!.get(_keyContentNotificationNavigationArgs) as String?;
+          _getString(_keyContentNotificationNavigationArgs);
       if (jsonString == null || jsonString.isEmpty) return null;
       return json.decode(jsonString) as Map<String, dynamic>;
     } catch (_) {
@@ -979,15 +1001,13 @@ class StorageService {
   /// Clear navigation args after notification is handled
   static Future<void> clearContentNotificationNavigationArgs() async {
     _ensureInitialized();
-    await _settingsBox!.delete(_keyContentNotificationNavigationArgs);
+    await _remove(_keyContentNotificationNavigationArgs);
   }
 
   /// Check if there is scheduled content available (sync check).
   static bool hasScheduledContent() {
-    if (_settingsBox == null) {
-      return false;
-    }
-    final jsonString = _settingsBox!.get(_keyScheduledContent) as String?;
+    if (_nativePrefs == null) return false;
+    final jsonString = _getString(_keyScheduledContent);
     return jsonString != null && jsonString.isNotEmpty;
   }
 
@@ -995,7 +1015,7 @@ class StorageService {
   /// Also clears native prefs so overlay/notification use the same source of truth.
   static Future<void> clearScheduledContent() async {
     _ensureInitialized();
-    await _settingsBox!.delete(_keyScheduledContent);
+    await _remove(_keyScheduledContent);
     if (_nativePrefs != null) {
       await _nativePrefs!.remove('scheduled_content');
     }
@@ -1010,7 +1030,7 @@ class StorageService {
   static Future<void> saveRecentlyShownIds(List<String> ids) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyRecentlyShownIds, ids);
+      await _setStringList(_keyRecentlyShownIds, ids);
       if (kDebugMode) {
         print('[StorageService] Saved ${ids.length} recently shown IDs');
       }
@@ -1048,15 +1068,13 @@ class StorageService {
 
   /// Load recently shown content IDs
   static List<String> getRecentlyShownIds() {
-    if (_settingsBox == null) {
-      return [];
-    }
+    if (_nativePrefs == null) return [];
     try {
-      final ids = _settingsBox!.get(_keyRecentlyShownIds);
+      final ids = _getStringList(_keyRecentlyShownIds);
       if (ids == null) {
         return [];
       }
-      return List<String>.from(ids as List);
+      return ids ?? [];
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error loading recently shown IDs: $e');
@@ -1072,7 +1090,7 @@ class StorageService {
     _ensureInitialized();
     try {
       final jsonString = settings.toJsonString();
-      await _settingsBox!.put('prayer_settings', jsonString);
+      await _setString('hesn_prayer_settings', jsonString);
       if (kDebugMode) {
         print('[StorageService] Prayer settings saved');
       }
@@ -1090,7 +1108,7 @@ class StorageService {
   static PrayerTimeSettings loadPrayerSettings() {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get('prayer_settings') as String?;
+      final jsonString = _getString('hesn_prayer_settings');
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
           ErrorHandler.logError(
@@ -1114,9 +1132,9 @@ class StorageService {
   static Future<void> savePrayerRecord(PrayerRecord record) async {
     _ensureInitialized();
     try {
-      final key = 'prayer_record_${record.key}';
+      final key = 'hesn_prayer_record_${record.key}';
       final jsonString = record.toJsonString();
-      await _settingsBox!.put(key, jsonString);
+      await _setString(key, jsonString);
       if (kDebugMode) {
         print(
           '[StorageService] Prayer record saved: ${record.prayerName.displayName}',
@@ -1134,8 +1152,8 @@ class StorageService {
   static PrayerRecord? loadPrayerRecord(String recordKey) {
     _ensureInitialized();
     try {
-      final key = 'prayer_record_$recordKey';
-      final jsonString = _settingsBox!.get(key) as String?;
+      final key = 'hesn_prayer_record_$recordKey';
+      final jsonString = _getString(key);
       if (jsonString == null || jsonString.isEmpty) {
         return null;
       }
@@ -1159,10 +1177,9 @@ class StorageService {
     try {
       final records = <PrayerRecord>[];
 
-      // Get all keys that start with 'prayer_record_'
-      for (final key in _settingsBox!.keys) {
-        if (key.toString().startsWith('prayer_record_')) {
-          final jsonString = _settingsBox!.get(key) as String?;
+      for (final key in _getKeys()) {
+        if (key.startsWith('hesn_prayer_record_')) {
+          final jsonString = _getString(key);
           if (jsonString != null && jsonString.isNotEmpty) {
             try {
               final record = PrayerRecord.fromJsonString(jsonString);
@@ -1291,8 +1308,8 @@ class StorageService {
   static Future<void> saveAdhkarCounters(Map<String, int> counters) async {
     _ensureInitialized();
     try {
-      // 1. Save to Hive (Flutter internal)
-      await _settingsBox!.put(_keyAdhkarCounters, counters);
+      // 1. Save to SharedPreferences
+      await _setString(_keyAdhkarCounters, json.encode(counters));
 
       // 2. Save to SharedPreferences as JSON (Native Bridge)
       // Native code expects key: "flutter.adhkar_counters_json"
@@ -1340,12 +1357,11 @@ class StorageService {
       }
 
       // 2. Fallback to Hive
-      final counters = _settingsBox!.get(_keyAdhkarCounters);
-      if (counters == null) {
-        return {};
-      }
-      // Hive might return Map<dynamic, dynamic>, cast properly
-      return Map<String, int>.from(counters as Map);
+      final raw = _getString(_keyAdhkarCounters);
+      if (raw == null || raw.isEmpty) return {};
+      return Map<String, int>.from(
+        json.decode(raw).map((k, v) => MapEntry(k.toString(), v as int)),
+      );
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error loading adhkar counters: $e');
@@ -1358,7 +1374,7 @@ class StorageService {
   static Future<void> saveAdhkarLastResetDate(DateTime date) async {
     _ensureInitialized();
     try {
-      await _settingsBox!.put(_keyAdhkarLastReset, date.toIso8601String());
+      await _setString(_keyAdhkarLastReset, date.toIso8601String());
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving adhkar reset date: $e');
@@ -1370,7 +1386,7 @@ class StorageService {
   static DateTime? getAdhkarLastResetDate() {
     _ensureInitialized();
     try {
-      final dateString = _settingsBox!.get(_keyAdhkarLastReset) as String?;
+      final dateString = _getString(_keyAdhkarLastReset);
       if (dateString == null || dateString.isEmpty) {
         return null;
       }
@@ -1391,7 +1407,7 @@ class StorageService {
     try {
       final jsonList = bookmarks.map((b) => b.toMap()).toList();
       final jsonString = json.encode(jsonList);
-      await _settingsBox!.put(_keyBookmarks, jsonString);
+      await _setString(_keyBookmarks, jsonString);
       if (kDebugMode) {
         print('[StorageService] Bookmarks saved (${bookmarks.length} items)');
       }
@@ -1407,7 +1423,7 @@ class StorageService {
   static List<QuranVerse> loadBookmarks() {
     _ensureInitialized();
     try {
-      final jsonString = _settingsBox!.get(_keyBookmarks) as String?;
+      final jsonString = _getString(_keyBookmarks);
       if (jsonString == null || jsonString.isEmpty) {
         return [];
       }
@@ -1483,6 +1499,9 @@ class StorageService {
   // - flutter.quran_last_displayed_index: last verse actually shown (home reads this so it matches overlay/notification).
   // When user sets "last read", both are set. Overlay/notification set last_displayed when they show content.
   // Flutter reloads native prefs (loadLastReadPositionFresh) before reading so it sees native updates.
+  //
+  // T022: Progress writes use SharedPreferences directly (no heavy async chains). Native ContentManager.kt
+  // uses commit() for synchronous persistence. Flutter platform channel calls typically complete in <100ms.
 
   /// Calculate Surah and Ayah from global linear index (0-based) using database query
   /// Native uses ORDER BY id (id 1-based); 0-based index n = row at OFFSET n.
@@ -1549,8 +1568,58 @@ class StorageService {
     return {'surah': 1, 'ayah': 1, 'page': 1};
   }
 
-  /// Save the last read position (manually set by user via bookmark)
-  /// Also updates the global content index for the Android Overlay
+  /// Set last read from a verse (surah, ayah). Finds the chunk containing this verse,
+  /// uses the chunk END to set last_displayed_index and prefetch_index.
+  /// Per data-model: progress saved from chunk boundaries.
+  static Future<void> setLastReadFromVerse({
+    required int surah,
+    required int ayah,
+  }) async {
+    _ensureInitialized();
+    try {
+      final chunk = await DatabaseService().getChunk(surah, ayah);
+      if (chunk == null) {
+        if (kDebugMode) {
+          print('[StorageService] setLastReadFromVerse: No chunk for $surah:$ayah');
+        }
+        return;
+      }
+      final endAyah = chunk.endAyahNum ?? ayah;
+      // Chunks are usually same-surah; use chunk start surah for end (cross-surah rare)
+      final endSurah = chunk.endSurahNum ?? chunk.surahId ?? surah;
+      final globalIndex = calculateGlobalIndex(endSurah, endAyah);
+      final nextPrefetchIndex = (globalIndex + 1) % 6236;
+
+      await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
+      await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
+
+      await _setInt(_keyLastReadSurah, endSurah);
+      await _setInt(_keyLastReadAyah, endAyah);
+      final pageMap = await _getSurahAyahFromLinearIndexDb(globalIndex) ??
+          getSurahAyahFromLinearIndex(globalIndex);
+      await _setInt(_keyLastReadPage, pageMap['page'] ?? 1);
+
+      if (Platform.isAndroid) {
+        try {
+          const channel = MethodChannel('com.ahmed.app/monitor');
+          await channel.invokeMethod<void>('setQuranContentIndex', globalIndex);
+        } catch (e) {
+          if (kDebugMode) print('[StorageService] Native sync failed: $e');
+        }
+      }
+      if (kDebugMode) {
+        print(
+          '[StorageService] setLastReadFromVerse: $surah:$ayah -> chunk end $endSurah:$endAyah '
+          'index=$globalIndex prefetch=$nextPrefetchIndex',
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] setLastReadFromVerse error: $e');
+      }
+    }
+  }
+
   /// Save the last read position (manually set by user via bookmark)
   /// Also updates the global content index for the Android Overlay
   static Future<void> saveLastReadPosition({
@@ -1561,9 +1630,9 @@ class StorageService {
     _ensureInitialized();
     try {
       // 1. Save locally for Flutter navigation (Legacy/Cache)
-      await _settingsBox!.put(_keyLastReadSurah, surah);
-      await _settingsBox!.put(_keyLastReadAyah, ayah);
-      await _settingsBox!.put(_keyLastReadPage, page);
+      await _setInt(_keyLastReadSurah, surah);
+      await _setInt(_keyLastReadAyah, ayah);
+      await _setInt(_keyLastReadPage, page);
 
       // 2. Calculate global verse index for Native Overlay (0-based)
       final globalIndex = calculateGlobalIndex(surah, ayah);
@@ -1678,16 +1747,16 @@ class StorageService {
             '[StorageService] loadLastReadPosition: index=$index → Surah ${position['surah']}:Ayah ${position['ayah']}',
           );
         }
-        _settingsBox?.put(_keyLastReadSurah, position['surah']);
-        _settingsBox?.put(_keyLastReadAyah, position['ayah']);
-        _settingsBox?.put(_keyLastReadPage, position['page'] ?? 1);
+        await _setInt(_keyLastReadSurah, position['surah']!);
+        await _setInt(_keyLastReadAyah, position['ayah']!);
+        await _setInt(_keyLastReadPage, position['page'] ?? 1);
         return position;
       }
 
       // 2. Fallback to Hive (Legacy or if native key missing)
-      final surah = _settingsBox!.get(_keyLastReadSurah) as int?;
-      final ayah = _settingsBox!.get(_keyLastReadAyah) as int?;
-      final page = _settingsBox!.get(_keyLastReadPage) as int?;
+      final surah = _getInt(_keyLastReadSurah);
+      final ayah = _getInt(_keyLastReadAyah);
+      final page = _getInt(_keyLastReadPage);
 
       if (surah == null || ayah == null || page == null) {
         return null;
@@ -1721,7 +1790,7 @@ class StorageService {
   static Future<void> clearAll() async {
     _ensureInitialized();
     try {
-      await _settingsBox!.clear();
+      await _nativePrefs!.clear();
       // Also clear SharedPreferences (native bridge)
       if (_nativePrefs != null) {
         await _nativePrefs!.clear();
@@ -1735,6 +1804,10 @@ class StorageService {
       rethrow;
     }
   }
+
+  /// Get the last displayed Quran index (flutter.quran_last_displayed_index).
+  /// Alias for getLastDisplayedQuranIndex() per spec.
+  static int getLastDisplayedIndex() => getLastDisplayedQuranIndex();
 
   /// Get the last displayed Quran index (what was shown LAST)
   /// This is the "truth" for resuming reading.

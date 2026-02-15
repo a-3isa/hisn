@@ -11,6 +11,8 @@ import '../screens/surah_screen_new.dart';
 
 /// Handles navigation from overlay (native) to Quran or Adhkar screens.
 /// Extracted for testability.
+///
+/// T046: Receives events via native→Flutter (event bus style); no shared mutable state.
 class OverlayNavigationHandler {
   /// [navigator] must not be null when calling this.
   /// [contextForSnackBar] used for showing SnackBar on errors; can be null.
@@ -63,28 +65,46 @@ class OverlayNavigationHandler {
     if (surahId == null || surahId <= 0) return;
 
     try {
-      final surahInfo = await DatabaseService().getSurahInfo(surahId);
-      if (surahInfo == null) {
-        if (kDebugMode) {
-          debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
-        }
-        if (contextForSnackBar != null && contextForSnackBar.mounted) {
-          ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
-            SnackBar(content: Text('Error: Surah $surahId not found')),
-          );
-        }
-        return;
-      }
-
-      int targetPage = surahInfo.startPage;
+      // T027: Prefer chunk-based navigation (same as HomeScreen) for "Go to Source"
+      int targetPage;
       int? ayahUniqueId;
 
       if (ayahNum != null && ayahNum > 0) {
-        final verse = await DatabaseService().getAyah(surahId, ayahNum);
-        if (verse != null) {
-          targetPage = verse.page;
-          ayahUniqueId = verse.id;
+        final chunk = await DatabaseService().getChunk(surahId, ayahNum);
+        if (chunk != null &&
+            chunk.page != null &&
+            chunk.ayahUQnumber != null) {
+          targetPage = chunk.page!;
+          ayahUniqueId = chunk.ayahUQnumber;
+          if (kDebugMode) {
+            debugPrint(
+              '[OverlayNav] Quran (chunk): surah=$surahId page=$targetPage ayahUQ=$ayahUniqueId',
+            );
+          }
+        } else {
+          final verse = await DatabaseService().getAyah(surahId, ayahNum);
+          if (verse != null) {
+            targetPage = verse.page;
+            ayahUniqueId = verse.id;
+          } else {
+            final surahInfo = await DatabaseService().getSurahInfo(surahId);
+            targetPage = surahInfo?.startPage ?? 1;
+          }
         }
+      } else {
+        final surahInfo = await DatabaseService().getSurahInfo(surahId);
+        if (surahInfo == null) {
+          if (kDebugMode) {
+            debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
+          }
+          if (contextForSnackBar != null && contextForSnackBar.mounted) {
+            ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
+              SnackBar(content: Text('Error: Surah $surahId not found')),
+            );
+          }
+          return;
+        }
+        targetPage = surahInfo.startPage;
       }
 
       if (kDebugMode) {
@@ -97,7 +117,7 @@ class OverlayNavigationHandler {
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) => SurahScreen(
             pageNumber: targetPage,
-            ayahUQNum: ayahUniqueId == null ? null : ayahUniqueId + 1,
+            ayahUQNum: ayahUniqueId,
           ),
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,

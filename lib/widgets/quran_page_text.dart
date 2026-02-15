@@ -152,10 +152,9 @@ class _QuranPageTextState extends State<QuranPageText>
                   Icons.bookmark_added_rounded,
                   'Set Last Read',
                   () async {
-                    await StorageService.saveLastReadPosition(
+                    await StorageService.setLastReadFromVerse(
                       surah: verse.surahNumber,
                       ayah: verse.ayaNumber,
-                      page: widget.pageNumber,
                     );
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

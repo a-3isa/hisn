@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
+import 'package:injectable/injectable.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
@@ -107,6 +108,7 @@ class LruCache<K, V> {
 /// - All errors logged via ErrorHandler
 /// - Graceful fallbacks for missing data
 /// - Retry mechanism for initialization failures
+@lazySingleton
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
   factory DatabaseService() => _instance;
@@ -962,6 +964,7 @@ class DatabaseService {
         ayahUQnumber: chunkVerses.first['id'] as int?,
         page: startPage,
         endAyahNum: lastAyah,
+        endSurahNum: lastSura,
       );
     } catch (e) {
       if (kDebugMode) {

@@ -63,7 +63,10 @@ import UIKit
                 result(FlutterError(code: "INVALID_ARGS", message: "title, body, delaySeconds required", details: nil))
                 return
             }
-            notifManager.scheduleContentNotification(title: title, body: body, delaySeconds: delaySeconds)
+            // T038: Content comes from Flutter which reads scheduled_content or prefetch_index
+            // T039: Title "القرآن الكريم" or "حِصْن المُسلم"; body = Arabic chunk + reference
+            let userInfo = notifManager.buildContentReminderUserInfo(from: args)
+            notifManager.scheduleContentNotification(title: title, body: body, delaySeconds: delaySeconds, userInfo: userInfo)
             result(nil)
         } else {
             result(FlutterMethodNotImplemented)

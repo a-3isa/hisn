@@ -37,6 +37,10 @@ import '../utils/error_handler.dart';
 ///
 /// **This service uses the adhan package to calculate prayer times based on
 /// user's location and preferences, and tracks prayer completion.**
+///
+/// T050: Recalculates on location/calculation method change—loads fresh
+/// settings via loadPrayerSettings each time; PrayerServiceHelper.updatePrayerSettings
+/// triggers sync and scheduler restart when settings change.
 class PrayerService {
   // Singleton instance
   static final PrayerService _instance = PrayerService._internal();

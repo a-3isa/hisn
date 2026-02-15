@@ -268,14 +268,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get comingSoon => 'قريباً';
 
   @override
-  String get supportSectionTitle => 'الدعم';
+  String get supportSectionTitle => 'الدعم والإكراميات';
 
   @override
   String get donationDescription =>
-      'التبرع اختياري لدعم الفريق لمواصلة تطوير التطبيق وجعلك سعيداً';
+      'دعمك يساعدنا على ابقاء التطبيق مجاني وخالي من الاعلانات';
 
   @override
-  String get donateButtonLabel => 'تبرع الآن';
+  String get donateButtonLabel => 'اشتر لي قهوة';
 
   @override
   String get otherSectionTitle => 'أخرى';
