@@ -169,9 +169,7 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier:
-          - com.ahmed.hisn
-          - com.ahmed.hisn.DeviceActivityMonitor
+        bundle_identifier: com.ahmed.hisn
       vars:
         APP_ID: "6758803149"
       flutter: stable
