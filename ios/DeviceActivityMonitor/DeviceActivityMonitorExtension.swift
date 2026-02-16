@@ -12,7 +12,8 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         UserDefaults(suiteName: Self.APP_GROUP_ID)
     }
 
-    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activityName: String) {
+    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
+        super.eventDidReachThreshold(event, activity: activity)
         // User used a blocked app for threshold duration (e.g. 1 sec) - schedule content notification
         scheduleContentNotificationFromAppGroup()
     }
