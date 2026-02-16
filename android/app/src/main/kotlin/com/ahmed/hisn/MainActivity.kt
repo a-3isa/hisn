@@ -185,9 +185,14 @@ class MainActivity: FlutterActivity() {
                 .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
                 .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
                 .apply()
-            // DON'T call getContentWithMetadata - content was already advanced when notification was scheduled
-            // Just notify Flutter so it can navigate and update state
-            contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", null)
+            // T008: Pass intent extras to Flutter for navigation (contentType, surahId, ayahNum, adhkarId, categoryName)
+            val navArgs = mutableMapOf<String, Any?>()
+            intent.getStringExtra("contentType")?.let { navArgs["contentType"] = it }
+            if (intent.hasExtra("surahId")) navArgs["surahId"] = intent.getIntExtra("surahId", 0)
+            if (intent.hasExtra("ayahNum")) navArgs["ayahNum"] = intent.getIntExtra("ayahNum", 0)
+            if (intent.hasExtra("adhkarId")) navArgs["adhkarId"] = intent.getIntExtra("adhkarId", 0)
+            intent.getStringExtra("categoryName")?.let { navArgs["categoryName"] = it }
+            contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", if (navArgs.isNotEmpty()) navArgs else null)
             android.util.Log.d("MainActivity", "Content notification dismissed (tap); Flutter will navigate")
         }
     }
@@ -254,6 +259,25 @@ class MainActivity: FlutterActivity() {
                     requestIgnoreBatteryOptimizations()
                     result.success(true)
                 }
+                "getServiceHealthMetrics" -> {
+                    val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                    result.success(
+                        mapOf(
+                            "lastHeartbeatMs" to prefs.getLong("service_health_last_heartbeat_ms", 0L),
+                            "lastWorkerMs" to prefs.getLong("service_health_last_worker_ms", 0L),
+                            "lastFcmMs" to prefs.getLong("service_health_last_fcm_ms", 0L),
+                            "lastSuccessMs" to prefs.getLong("service_health_last_success_ms", 0L),
+                            "lastFailureMs" to prefs.getLong("service_health_last_failure_ms", 0L),
+                            "lastSource" to prefs.getString("service_health_last_source", ""),
+                            "heartbeatSuccessCount" to prefs.getInt("service_health_heartbeat_success_count", 0),
+                            "heartbeatFailureCount" to prefs.getInt("service_health_heartbeat_failure_count", 0),
+                            "workerSuccessCount" to prefs.getInt("service_health_worker_success_count", 0),
+                            "workerFailureCount" to prefs.getInt("service_health_worker_failure_count", 0),
+                            "fcmSuccessCount" to prefs.getInt("service_health_fcm_success_count", 0),
+                            "fcmFailureCount" to prefs.getInt("service_health_fcm_failure_count", 0),
+                        )
+                    )
+                }
                 "triggerInterruptionOverlay" -> {
                     // Cold start: Flutter detected pending INTERRUPT; show overlay now
                     if (android.provider.Settings.canDrawOverlays(this)) {
@@ -267,7 +291,7 @@ class MainActivity: FlutterActivity() {
                     // Sync last-read ayah index from Flutter so overlay and home "last read" match
                     val index = (call.arguments as? Number)?.toInt() ?: 0
                     val nextPrefetch = (index + 1) % 6236 // Total Quran verses
-                    android.util.Log.d("MainActivity", "📝 setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
+                    android.util.Log.d("MainActivity", "ðŸ“ setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
                     getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetch.toLong())
@@ -353,10 +377,12 @@ class MainActivity: FlutterActivity() {
                 val surahId = (args["surahId"] as? Number)?.toInt()
                 val ayahNum = (args["ayahNum"] as? Number)?.toInt()
                 val endAyahNum = (args["endAyahNum"] as? Number)?.toInt()
+                val adhkarId = (args["adhkarId"] as? Number)?.toInt()
+                val categoryName = args["categoryName"] as? String
                 
                 ensureContentNotificationChannel()
                 mainHandler.postDelayed({
-                    showContentNotificationFromFlutter(title, body, contentType, surahId, ayahNum, endAyahNum)
+                    showContentNotificationFromFlutter(title, body, contentType, surahId, ayahNum, endAyahNum, adhkarId, categoryName)
                 }, (delaySeconds * 1000L).coerceAtLeast(1000L))
                 result.success(null)
             } else {
@@ -392,7 +418,9 @@ class MainActivity: FlutterActivity() {
         contentType: String?, 
         surahId: Int?, 
         ayahNum: Int?,
-        endAyahNum: Int?
+        endAyahNum: Int?,
+        adhkarId: Int? = null,
+        categoryName: String? = null
     ) {
         val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java)
         val deletePending = PendingIntent.getBroadcast(
@@ -404,6 +432,15 @@ class MainActivity: FlutterActivity() {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            // T007: Pass content extras for navigation when user taps notification
+            putExtra("contentType", contentType ?: "quran")
+            if (contentType == "quran" && surahId != null) {
+                putExtra("surahId", surahId)
+                putExtra("ayahNum", endAyahNum ?: ayahNum ?: 1)
+            } else if (contentType == "hisn" || contentType == "supplication" || contentType == "adhkar") {
+                adhkarId?.let { putExtra("adhkarId", it) }
+                categoryName?.let { putExtra("categoryName", it) }
+            }
         }
         val contentPending = PendingIntent.getActivity(
             this,
@@ -427,7 +464,7 @@ class MainActivity: FlutterActivity() {
         // Advance index so overlay/last-read and next notification stay in sync
         // When triggered from Flutter, we must manually advance the index here
         if (contentType == "quran") {
-             android.util.Log.d("MainActivity", "🔔 showContentNotificationFromFlutter: Type=quran, invoking advanceQuranIndexAfterDisplay with $surahId:$endAyahNum")
+             android.util.Log.d("MainActivity", "ðŸ”” showContentNotificationFromFlutter: Type=quran, invoking advanceQuranIndexAfterDisplay with $surahId:$endAyahNum")
              // Use endAyahNum as the 'lastAya' to ensure we skip the whole chunk
              val lastAya = endAyahNum ?: ayahNum
              if (surahId != null && lastAya != null) {
@@ -436,10 +473,10 @@ class MainActivity: FlutterActivity() {
                  ContentManager.advanceQuranIndexAfterDisplay(this)
              }
         } else if (contentType == "hisn") {
-             android.util.Log.d("MainActivity", "🔔 showContentNotificationFromFlutter: Type=hisn, invoking advanceHisnIndexAfterDisplay")
+             android.util.Log.d("MainActivity", "ðŸ”” showContentNotificationFromFlutter: Type=hisn, invoking advanceHisnIndexAfterDisplay")
              ContentManager.advanceHisnIndexAfterDisplay(this)
         } else {
-             android.util.Log.w("MainActivity", "⚠️ showContentNotificationFromFlutter: Unknown/Missing type ($contentType), index not advanced")
+             android.util.Log.w("MainActivity", "âš ï¸ showContentNotificationFromFlutter: Unknown/Missing type ($contentType), index not advanced")
         }
 
         getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
@@ -450,6 +487,10 @@ class MainActivity: FlutterActivity() {
     
     override fun onResume() {
         super.onResume()
+
+        // Keep fallback health mechanisms alive every time app returns to foreground.
+        ServiceHealthWorker.schedulePeriodic(applicationContext)
+        ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
         
         // Always check service health when app comes to foreground
         val isServiceRunning = isServiceRunning(HesnMonitorService::class.java)
@@ -636,3 +677,4 @@ class MainActivity: FlutterActivity() {
         return false
     }
 }
+

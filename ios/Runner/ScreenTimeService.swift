@@ -44,6 +44,14 @@ class ScreenTimeService {
     func restoreShieldsOnLaunch() {
         os_log("Restoring shields on launch...", log: logger, type: .info)
         if let selection = loadBlockedApps() {
+            // T004/T011: Write blocked bundle IDs to App Group for DeviceActivityMonitor
+            var bundleIds: [String] = []
+            for token in selection.applicationTokens {
+                if let bundleId = Application(token: token).bundleIdentifier {
+                    bundleIds.append(bundleId)
+                }
+            }
+            AppGroupManager.writeBlockedBundleIds(bundleIds)
             // Re-apply shields
             store.shield.applications = selection.applicationTokens
             store.shield.webDomains = selection.webDomainTokens

@@ -1,0 +1,26 @@
+﻿Analyzing hisn...                                               
+
+   info - Missing an 'await' for the 'Future' computed by this expression - lib\main.dart:64:36 - unawaited_futures
+   info - Use 'const' with the constructor to improve performance - lib\main.dart:104:7 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\main.dart:117:7 - prefer_const_constructors
+   info - Missing an 'await' for the 'Future' computed by this expression - lib\main.dart:507:11 - unawaited_futures
+   info - The import of '../services/prayer_service.dart' is unnecessary because all of the used elements are also provided by the import of '../services/services.dart' - lib\screens\home_screen.dart:24:8 - unnecessary_import
+   info - Unnecessary use of multiple underscores - lib\screens\home_screen.dart:478:30 - unnecessary_underscores
+   info - Missing an 'await' for the 'Future' computed by this expression - lib\screens\sebha_screen.dart:38:20 - unawaited_futures
+   info - Missing an 'await' for the 'Future' computed by this expression - lib\screens\sebha_screen.dart:45:20 - unawaited_futures
+   info - Missing an 'await' for the 'Future' computed by this expression - lib\services\firebase_service.dart:48:7 - unawaited_futures
+warning - Unused import: '../utils/constants.dart' - lib\services\storage_service.dart:23:8 - unused_import
+   info - Angle brackets will be interpreted as HTML - lib\services\storage_service.dart:243:16 - unintended_html_in_doc_comment
+   info - Angle brackets will be interpreted as HTML - lib\services\storage_service.dart:247:17 - unintended_html_in_doc_comment
+warning - Dead code - lib\services\storage_service.dart:1077:18 - dead_code
+warning - The left operand can't be null, so the right operand is never executed - lib\services\storage_service.dart:1077:21 - dead_null_aware_expression
+   info - Method invocation or property access on a 'dynamic' target - lib\services\storage_service.dart:1363:9 - avoid_dynamic_calls
+   info - Use 'const' with the constructor to improve performance - test\screens\settings_screen_test.dart:23:14 - prefer_const_constructors
+
+flutter : 16 issues found. (ran in 18.7s)
+At C:\Users\user\AppData\Local\Temp\ps-script-e542733e-77f1-431b-9079-ec1b6645d713.ps1:80 char:23
++ Set-Location d:\hisn; flutter analyze 2>&1 | Out-File -FilePath "spec ...
++                       ~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (16 issues found. (ran in 18.7s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

@@ -39,6 +39,9 @@ import UIKit
     self.notificationManager = notifManager
     notifManager.contentNotificationChannel = contentNotificationChannel
 
+    // T005/T012: Pre-schedule content notification from App Group when eligible (US2: notifications when app killed)
+    scheduleContentNotificationFromAppGroupIfEligible(notificationManager: notifManager)
+
 #if !HESN_NO_FAMILY_CONTROLS
     self.screenTimeManager = ScreenTimeManager(channel: iosShieldChannel)
     self.unlockCoordinator = UnlockCoordinator(flutterChannel: iosShieldChannel, notificationManager: notifManager)
@@ -67,6 +70,36 @@ import UIKit
             // T039: Title "القرآن الكريم" or "حِصْن المُسلم"; body = Arabic chunk + reference
             let userInfo = notifManager.buildContentReminderUserInfo(from: args)
             notifManager.scheduleContentNotification(title: title, body: body, delaySeconds: delaySeconds, userInfo: userInfo)
+            // T004/T006: Write to App Group for native pre-scheduling and DeviceActivityMonitor
+            if let intervalMinutes = args["intervalMinutes"] as? Int,
+               let lastDismissTime = args["lastDismissTime"] as? Int {
+                AppGroupManager.writeContentNotification(
+                    title: title, body: body, userInfo: userInfo,
+                    intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime)
+                )
+            }
+            result(nil)
+        } else if call.method == "writeContentNotificationToAppGroup" {
+            guard let args = call.arguments as? [String: Any],
+                  let title = args["title"] as? String,
+                  let body = args["body"] as? String,
+                  let intervalMinutes = args["intervalMinutes"] as? Int,
+                  let lastDismissTime = args["lastDismissTime"] as? Int else {
+                result(FlutterError(code: "INVALID_ARGS", message: "title, body, intervalMinutes, lastDismissTime required", details: nil))
+                return
+            }
+            var userInfo: [String: Any] = ["type": "content_reminder"]
+            if let ct = args["contentType"] as? String { userInfo["contentType"] = ct }
+            if let s = args["surahId"] as? Int { userInfo["surahId"] = s }
+            if let a = args["ayahNum"] as? Int { userInfo["ayahNum"] = a }
+            if let e = args["endAyahNum"] as? Int { userInfo["endAyahNum"] = e }
+            if let r = args["reference"] as? String { userInfo["reference"] = r }
+            if let cat = args["categoryName"] as? String { userInfo["categoryName"] = cat }
+            if let aid = args["adhkarId"] as? Int { userInfo["adhkarId"] = aid }
+            AppGroupManager.writeContentNotification(
+                title: title, body: body, userInfo: userInfo,
+                intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime)
+            )
             result(nil)
         } else {
             result(FlutterMethodNotImplemented)
@@ -96,6 +129,19 @@ import UIKit
     } else {
         completionHandler([.alert, .badge, .sound])
     }
+  }
+
+  /// T005: Read from App Group and schedule content notification when eligible (for US2 pre-scheduling)
+  private func scheduleContentNotificationFromAppGroupIfEligible(notificationManager: NotificationManager) {
+    guard let data = AppGroupManager.readContentNotification() else { return }
+    let intervalMs = Int64(data.intervalMinutes) * 60 * 1000
+    let now = Int64(Date().timeIntervalSince1970 * 1000)
+    let elapsed = data.lastDismissTime > 0 ? (now - data.lastDismissTime) : intervalMs
+    guard elapsed >= intervalMs else { return }
+    let delaySeconds = max(1, Int((intervalMs - elapsed) / 1000))
+    notificationManager.scheduleContentNotification(
+      title: data.title, body: data.body, delaySeconds: delaySeconds, userInfo: data.userInfo
+    )
   }
 
   override func userNotificationCenter(

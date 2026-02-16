@@ -20,7 +20,6 @@ import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
 
 import '../models/quran_verse.dart';
-import '../utils/constants.dart';
 import '../utils/error_handler.dart';
 import 'database_service.dart';
 
@@ -240,11 +239,11 @@ class StorageService {
   static Future<void> _setBool(String key, bool value) =>
       _nativePrefs!.setBool(key, value);
 
-  /// Read List<String> from SharedPreferences (JSON-encoded for complex lists)
+  /// Read List&lt;String&gt; from SharedPreferences (JSON-encoded for complex lists)
   static List<String>? _getStringList(String key) =>
       _nativePrefs!.getStringList(key);
 
-  /// Write List<String> to SharedPreferences
+  /// Write List&lt;String&gt; to SharedPreferences
   static Future<void> _setStringList(String key, List<String> value) =>
       _nativePrefs!.setStringList(key, value);
 
@@ -1071,9 +1070,6 @@ class StorageService {
     if (_nativePrefs == null) return [];
     try {
       final ids = _getStringList(_keyRecentlyShownIds);
-      if (ids == null) {
-        return [];
-      }
       return ids ?? [];
     } catch (e) {
       if (kDebugMode) {
@@ -1359,8 +1355,9 @@ class StorageService {
       // 2. Fallback to Hive
       final raw = _getString(_keyAdhkarCounters);
       if (raw == null || raw.isEmpty) return {};
+      final decoded = json.decode(raw) as Map<String, dynamic>;
       return Map<String, int>.from(
-        json.decode(raw).map((k, v) => MapEntry(k.toString(), v as int)),
+        decoded.map((k, v) => MapEntry(k.toString(), v as int)),
       );
     } catch (e) {
       if (kDebugMode) {

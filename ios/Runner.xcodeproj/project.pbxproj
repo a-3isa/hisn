@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		D0C20001000000000000000E /* ShieldAction.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20001000000000000000D /* ShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		D0C20002000000000000000E /* ShieldConfiguration.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20002000000000000000D /* ShieldConfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		D0C20004000000000000000E /* DeviceActivityMonitor.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20004000000000000000D /* DeviceActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		D0C200040000000000000006 /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200040000000000000003 /* DeviceActivityMonitorExtension.swift */; };
 		D0C200010000000000000006 /* ShieldActionExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200010000000000000003 /* ShieldActionExtension.swift */; };
 		D0C200020000000000000006 /* ShieldConfigurationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200020000000000000003 /* ShieldConfigurationExtension.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -41,6 +43,13 @@
 			remoteGlobalIDString = D0C200020000000000000001;
 			remoteInfo = ShieldConfiguration;
 		};
+		D0C20004000000000000000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D0C200040000000000000001;
+			remoteInfo = DeviceActivityMonitor;
+		};
 		331C8085294A63A400263BE5 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
@@ -59,6 +68,7 @@
 			files = (
 				D0C20001000000000000000E /* ShieldAction.appex in Embed App Extensions */,
 				D0C20002000000000000000E /* ShieldConfiguration.appex in Embed App Extensions */,
+				D0C20004000000000000000E /* DeviceActivityMonitor.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -84,6 +94,10 @@
 		D0C200020000000000000003 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
 		D0C200020000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0C200020000000000000005 /* ShieldConfiguration.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShieldConfiguration.entitlements; sourceTree = "<group>"; };
+		D0C20004000000000000000D /* DeviceActivityMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeviceActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0C200040000000000000003 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
+		D0C200040000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D0C200040000000000000005 /* DeviceActivityMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DeviceActivityMonitor.entitlements; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -141,6 +155,16 @@
 			path = ShieldConfiguration;
 			sourceTree = "<group>";
 		};
+		D0C200040000000000000002 /* DeviceActivityMonitor */ = {
+			isa = PBXGroup;
+			children = (
+				D0C200040000000000000003 /* DeviceActivityMonitorExtension.swift */,
+				D0C200040000000000000004 /* Info.plist */,
+				D0C200040000000000000005 /* DeviceActivityMonitor.entitlements */,
+			);
+			path = DeviceActivityMonitor;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -170,6 +194,7 @@
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				D0C200010000000000000002 /* ShieldAction */,
 				D0C200020000000000000002 /* ShieldConfiguration */,
+				D0C200040000000000000002 /* DeviceActivityMonitor */,
 			);
 			sourceTree = "<group>";
 		};
@@ -180,6 +205,7 @@
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				D0C20001000000000000000D /* ShieldAction.appex */,
 				D0C20002000000000000000D /* ShieldConfiguration.appex */,
+				D0C20004000000000000000D /* DeviceActivityMonitor.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -242,6 +268,22 @@
 			productReference = D0C20002000000000000000D /* ShieldConfiguration.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D0C200040000000000000001 /* DeviceActivityMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0C200040000000000000009 /* Build configuration list for PBXNativeTarget "DeviceActivityMonitor" */;
+			buildPhases = (
+				D0C200040000000000000007 /* Sources */,
+				D0C200040000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DeviceActivityMonitor;
+			productName = DeviceActivityMonitor;
+			productReference = D0C20004000000000000000D /* DeviceActivityMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		331C8080294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "RunnerTests" */;
@@ -276,6 +318,7 @@
 			dependencies = (
 				D0C200010000000000000010 /* PBXTargetDependency */,
 				D0C200020000000000000010 /* PBXTargetDependency */,
+				D0C200040000000000000010 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
@@ -319,6 +362,7 @@
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				D0C200010000000000000001 /* ShieldAction */,
 				D0C200020000000000000001 /* ShieldConfiguration */,
+				D0C200040000000000000001 /* DeviceActivityMonitor */,
 			);
 		};
 /* End PBXProject section */
@@ -332,6 +376,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D0C200020000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0C200040000000000000008 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -410,6 +461,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0C200040000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0C200040000000000000006 /* DeviceActivityMonitorExtension.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807D294A63A400263BE5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -444,6 +503,11 @@
 			isa = PBXTargetDependency;
 			target = D0C200020000000000000001 /* ShieldConfiguration */;
 			targetProxy = D0C20002000000000000000F /* PBXContainerItemProxy */;
+		};
+		D0C200040000000000000010 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D0C200040000000000000001 /* DeviceActivityMonitor */;
+			targetProxy = D0C20004000000000000000F /* PBXContainerItemProxy */;
 		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -586,6 +650,67 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.ShieldConfiguration;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
+		D0C20004000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = DeviceActivityMonitor/DeviceActivityMonitor.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DeviceActivityMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.DeviceActivityMonitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D0C20004000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = DeviceActivityMonitor/DeviceActivityMonitor.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DeviceActivityMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.DeviceActivityMonitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D0C20004000000000000000C /* Profile */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = DeviceActivityMonitor/DeviceActivityMonitor.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DeviceActivityMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.DeviceActivityMonitor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -985,6 +1110,16 @@
 				D0C20002000000000000000A /* Debug */,
 				D0C20002000000000000000B /* Release */,
 				D0C20002000000000000000C /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D0C200040000000000000009 /* Build configuration list for PBXNativeTarget "DeviceActivityMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0C20004000000000000000A /* Debug */,
+				D0C20004000000000000000B /* Release */,
+				D0C20004000000000000000C /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

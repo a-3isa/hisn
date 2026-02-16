@@ -66,6 +66,7 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
              
              // If input bundleIds is empty, assume clear shields
              if bundleIds.isEmpty {
+                 AppGroupManager.writeBlockedBundleIds([])
                  let store = ManagedSettingsStore()
                  store.shield.applications = nil
                  store.shield.webDomains = nil
@@ -100,9 +101,11 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
              }
              
              os_log("applyShields: Applying shields for %d apps (requested: %d)", log: logger, type: .info, matchedTokens.count, bundleIds.count)
+             // T004/T011: Write blocked bundle IDs to App Group for DeviceActivityMonitor
+             AppGroupManager.writeBlockedBundleIds(bundleIds)
              let store = ManagedSettingsStore()
              store.shield.applications = matchedTokens
-             
+
              // Persist the NEW selection so restoreShieldsOnLaunch works correctly
              var newSelection = FamilyActivitySelection()
              newSelection.applicationTokens = matchedTokens

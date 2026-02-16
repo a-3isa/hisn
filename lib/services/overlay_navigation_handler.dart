@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'database_service.dart';
 import '../models/adhkar_category.dart';
 import '../screens/adhkar_detail_screen.dart';
+import '../screens/home_screen.dart';
 import '../screens/surah_screen_new.dart';
 
 /// Handles navigation from overlay (native) to Quran or Adhkar screens.
@@ -44,13 +45,20 @@ class OverlayNavigationHandler {
     if (kDebugMode) {
       debugPrint('[OverlayNav] Unknown content type: $contentType');
     }
-    if (contextForSnackBar != null) {
-      ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
-        SnackBar(
-          content: Text('Unknown content type: $contentType'),
-          backgroundColor: Colors.orange,
-        ),
+    _navigateToHome(navigator);
+  }
+
+  /// FR-005: Navigate to home when content is invalid/unavailable (no crash, no SnackBar).
+  static void _navigateToHome(NavigatorState navigator) {
+    try {
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        (route) => false,
       );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[OverlayNav] Fallback to home failed: $e');
+      }
     }
   }
 
@@ -62,7 +70,10 @@ class OverlayNavigationHandler {
     final surahId = args['surahId'] as int?;
     final ayahNum = args['ayahNum'] as int?;
 
-    if (surahId == null || surahId <= 0) return;
+    if (surahId == null || surahId <= 0) {
+      _navigateToHome(navigator);
+      return;
+    }
 
     try {
       // T027: Prefer chunk-based navigation (same as HomeScreen) for "Go to Source"
@@ -97,11 +108,7 @@ class OverlayNavigationHandler {
           if (kDebugMode) {
             debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
           }
-          if (contextForSnackBar != null && contextForSnackBar.mounted) {
-            ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
-              SnackBar(content: Text('Error: Surah $surahId not found')),
-            );
-          }
+          _navigateToHome(navigator);
           return;
         }
         targetPage = surahInfo.startPage;
@@ -127,6 +134,7 @@ class OverlayNavigationHandler {
       if (kDebugMode) {
         debugPrint('[OverlayNav] Navigation error: $e');
       }
+      _navigateToHome(navigator);
     }
   }
 
@@ -170,19 +178,13 @@ class OverlayNavigationHandler {
         if (kDebugMode) {
           debugPrint('[OverlayNav] Category not found');
         }
-        if (contextForSnackBar != null && contextForSnackBar.mounted) {
-          ScaffoldMessenger.of(contextForSnackBar).showSnackBar(
-            const SnackBar(
-              content: Text('Category not found'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
+        _navigateToHome(navigator);
       }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[OverlayNav] Navigation error: $e');
       }
+      _navigateToHome(navigator);
     }
   }
 }

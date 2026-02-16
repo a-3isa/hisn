@@ -797,6 +797,98 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     intent.launch();
   }
 
+  void _showAndroidBatteryGuide() {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _showInfoDialog(
+        'Not available',
+        'This guide is only needed on Android devices.',
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Keep Hisn alive in background'),
+        content: const Text(
+          '1. Disable battery optimization for Hisn.\n'
+          '2. Enable auto-start on your OEM settings.\n'
+          '3. Keep notifications allowed.\n'
+          '4. Open the app once after reboot/update.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: _openBatteryOptimizationSettings,
+            child: const Text('Battery Settings'),
+          ),
+          TextButton(
+            onPressed: _openAutoStartSettings,
+            child: const Text('Auto-start'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await AppMonitorService().requestIgnoreBatteryOptimizations();
+            },
+            child: const Text('Whitelist Hisn'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openBatteryOptimizationSettings() {
+    const intent = AndroidIntent(
+      action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
+      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+    );
+    intent.launch();
+  }
+
+  Future<void> _openAutoStartSettings() async {
+    final intents = <AndroidIntent>[
+      const AndroidIntent(
+        componentName:
+            'com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity',
+        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+      ),
+      const AndroidIntent(
+        componentName:
+            'com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity',
+        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+      ),
+      const AndroidIntent(
+        componentName:
+            'com.iqoo.secure/com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity',
+        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+      ),
+      const AndroidIntent(
+        componentName:
+            'com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity',
+        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+      ),
+    ];
+
+    for (final intent in intents) {
+      try {
+        await intent.launch();
+        return;
+      } catch (_) {
+        // Try the next OEM-specific intent.
+      }
+    }
+
+    const fallback = AndroidIntent(
+      action: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+      data: 'package:com.ahmed.hisn',
+      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+    );
+    await fallback.launch();
+  }
+
   Future<void> _requestNotificationPermission() async {
     final status = await Permission.notification.status;
     if (status.isPermanentlyDenied) {
@@ -1046,6 +1138,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             MaterialPageRoute(builder: (context) => const HelpScreen()),
           );
         }),
+        _buildListTile(
+          'Battery & Auto-start Guide',
+          Icons.chevron_right,
+          _showAndroidBatteryGuide,
+        ),
         _buildListTile(
           'ℹ️ ${l10n.aboutHesn}',
           Icons.chevron_right,

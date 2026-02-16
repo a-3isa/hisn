@@ -35,14 +35,14 @@ class _SebhaScreenState extends State<SebhaScreen> {
   }
 
   Future<void> _increment() async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final next = _count + 1;
     setState(() => _count = next);
     await StorageService.saveSebhaCount(next);
   }
 
   Future<void> _reset() async {
-    HapticFeedback.mediumImpact();
+    await HapticFeedback.mediumImpact();
     setState(() => _count = 0);
     await StorageService.saveSebhaCount(0);
   }

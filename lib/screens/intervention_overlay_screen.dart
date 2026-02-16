@@ -380,52 +380,63 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
               ),
               const SizedBox(height: 24),
 
-              // Arabic Text
-              Text(
-                _content?.arabic ?? '',
-                style: AppThemes.arabicMedium.copyWith(
-                  fontSize: 26,
-                  color: const Color(0xFF2D3142), // Dark Blue-Grey
-                  height: 1.6,
-                ),
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.rtl,
-              ),
-
-              if (_content?.transliteration case final t?) ...[
-                const SizedBox(height: 16),
-                Text(
-                  t,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 15,
-                    color: Color(0xFF4F5D75), // Soft Grey
-                    fontStyle: FontStyle.italic,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-
-              const SizedBox(height: 24),
-
-              // Reference / Footer
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppConstants.primaryGreen.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _content?.reference ?? '',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    color: AppConstants.primaryGreen.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
-                  ),
+              // T004: Content/text body tappable for navigation (Arabic, transliteration, reference)
+              GestureDetector(
+                onTap: () {
+                  if (_content != null && _content!.hasNavigationData) {
+                    _handleNavigateToSource();
+                  }
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Arabic Text
+                    Text(
+                      _content?.arabic ?? '',
+                      style: AppThemes.arabicMedium.copyWith(
+                        fontSize: 26,
+                        color: const Color(0xFF2D3142), // Dark Blue-Grey
+                        height: 1.6,
+                      ),
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                    ),
+                    if (_content?.transliteration case final t?) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        t,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          color: Color(0xFF4F5D75), // Soft Grey
+                          fontStyle: FontStyle.italic,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    // Reference / Footer
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppConstants.primaryGreen.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        _content?.reference ?? '',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 12,
+                          color: AppConstants.primaryGreen.withValues(alpha: 0.8),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 

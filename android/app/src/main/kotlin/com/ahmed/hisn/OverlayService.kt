@@ -934,6 +934,15 @@ class OverlayService : Service() {
             letterSpacing = 0.06f
         })
         
+        // T005: Content body (Arabic, reference, transliteration) tappable for navigation
+        cardContainer.isClickable = true
+        cardContainer.isFocusable = true
+        cardContainer.setOnClickListener {
+            Thread { recordInteraction(closedApp = true) }.start()
+            Log.d(TAG, "Overlay content tapped: Navigating to content")
+            navigateToContent()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ dismiss() }, 100)
+        }
         // Hint at bottom of content: tap to keep reading (Arabic)
         if (showKeepReading) {
             cardContainer.addView(android.view.View(applicationContext).apply {
@@ -955,14 +964,6 @@ class OverlayService : Service() {
                 typeface = android.graphics.Typeface.SERIF
                 setPadding(dp(8), dp(6), dp(8), dp(4))
             })
-            cardContainer.isClickable = true
-            cardContainer.isFocusable = true
-            cardContainer.setOnClickListener {
-                Thread { recordInteraction(closedApp = true) }.start()
-                Log.d(TAG, "Overlay content tapped: Navigating to content")
-                navigateToContent()
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ dismiss() }, 100)
-            }
         }
         
         // ===== PROGRESS TRACKER (NEW FEATURE) =====

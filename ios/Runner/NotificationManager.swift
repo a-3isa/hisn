@@ -58,22 +58,29 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// T038: Content comes from scheduled_content via Flutter.
     /// T039: Title "القرآن الكريم" or "حِصْن المُسلم"; body = Arabic chunk + reference.
     /// T040: userInfo contains chunk args so tap opens app and navigates to reader.
+    /// FR-004: Check authorization before scheduling; gracefully skip if denied.
     func scheduleContentNotification(title: String, body: String, delaySeconds: Int, userInfo: [String: Any] = ["type": "content_reminder"]) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        content.userInfo = userInfo
-        
-        let delay = TimeInterval(max(1, delaySeconds))
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-        let request = UNNotificationRequest(identifier: "hesn_content_reminder", content: content, trigger: trigger)
-        
-        UNUserNotificationCenter.current().add(request) { error in
-            if let error = error {
-                print("Error scheduling content notification: \(error)")
-            } else {
-                print("Content reminder notification scheduled in \(delay)s")
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized else {
+                print("Content notification skipped: authorization status \(settings.authorizationStatus.rawValue)")
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            content.userInfo = userInfo
+
+            let delay = TimeInterval(max(1, delaySeconds))
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            let request = UNNotificationRequest(identifier: "hesn_content_reminder", content: content, trigger: trigger)
+
+            UNUserNotificationCenter.current().add(request) { error in
+                if let error = error {
+                    print("Error scheduling content notification: \(error)")
+                } else {
+                    print("Content reminder notification scheduled in \(delay)s")
+                }
             }
         }
     }
@@ -83,7 +90,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         print("Notification received with info: \(userInfo)")
         
-        // T040: Pass userInfo so Flutter navigates to chunk. T041: advance prefetch (done in Flutter).
+        // T009: Pass userInfo (contentType, surahId, ayahNum, adhkarId, categoryName) so Flutter navigates to chunk.
         if (userInfo["type"] as? String) == "content_reminder" {
             DispatchQueue.main.async {
                 self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: userInfo)

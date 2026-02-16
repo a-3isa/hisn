@@ -3,6 +3,34 @@ import * as admin from 'firebase-admin';
 
 admin.initializeApp();
 
+const HEALTH_CHECK_TOPIC = 'health_check';
+
+function buildHealthCheckMessage(timestamp: number): admin.messaging.Message {
+  return {
+    data: {
+      type: 'health_check',
+      timestamp: timestamp.toString(),
+    },
+    topic: HEALTH_CHECK_TOPIC,
+    android: {
+      priority: 'high',
+      ttl: 60 * 60 * 1000, // 1 hour
+      restrictedPackageName: 'com.ahmed.hisn',
+    },
+    // iOS stays silent/data-only (no user-facing push)
+    apns: {
+      headers: {
+        'apns-priority': '5',
+      },
+      payload: {
+        aps: {
+          'content-available': 1,
+        },
+      },
+    },
+  };
+}
+
 /**
  * Cloud Function to send periodic health check FCM messages
  * to all devices subscribed to the "health_check" topic.
@@ -20,21 +48,7 @@ export const sendHealthCheck = functions.pubsub
     const timestamp = Date.now();
     console.log(`[${new Date().toISOString()}] Sending periodic health check FCM messages...`);
 
-    const message = {
-      data: {
-        type: 'health_check',
-        timestamp: timestamp.toString(),
-      },
-      topic: 'health_check', // Send to all devices subscribed to this topic
-      android: {
-        priority: 'high' as const, // High priority for Android
-      },
-      apns: {
-        headers: {
-          'apns-priority': '10', // High priority for iOS
-        },
-      },
-    };
+    const message = buildHealthCheckMessage(timestamp);
 
     try {
       const response = await admin.messaging().send(message);
@@ -80,21 +94,7 @@ export const healthCheckHttp = functions.https.onRequest(async (req, res) => {
   const timestamp = Date.now();
   console.log(`[${new Date().toISOString()}] HTTP health check requested`);
 
-  const message = {
-    data: {
-      type: 'health_check',
-      timestamp: timestamp.toString(),
-    },
-    topic: 'health_check',
-    android: {
-      priority: 'high' as const,
-    },
-    apns: {
-      headers: {
-        'apns-priority': '10',
-      },
-    },
-  };
+  const message = buildHealthCheckMessage(timestamp);
 
   try {
     const response = await admin.messaging().send(message);

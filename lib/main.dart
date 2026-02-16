@@ -61,6 +61,7 @@ void main() async {
   // Initialize Firebase (Crashlytics, Analytics, FCM) in background
   // We DO NOT await this to prevent offline hangs from blocking the app boot
   final firebaseService = FirebaseService();
+  // ignore: unawaited_futures
   firebaseService.safeInitialize().catchError((e) {
     ErrorHandler.logError('Firebase init background task failed', error: e);
   });
@@ -101,8 +102,8 @@ void main() async {
 
   if (isOverlay) {
     runApp(
-      ProviderScope(
-        child: const OverlayApp(),
+      const ProviderScope(
+        child: OverlayApp(),
       ),
     );
   } else {
@@ -114,8 +115,8 @@ void main() async {
       // HesnAppLoader will show error UI and retry if init failed
     }
     runApp(
-      ProviderScope(
-        child: const HesnAppLoader(),
+      const ProviderScope(
+        child: HesnAppLoader(),
       ),
     );
   }
@@ -225,6 +226,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       if (blockedApps.isNotEmpty) {
         await AppMonitorService().startMonitoring();
       }
+      await AppMonitorService().logNativeServiceHealthSnapshot();
 
       // Initialize Database (needed for content)
       await DatabaseService().initialize();
@@ -457,6 +459,10 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       // Ensure FCM health_check topic is subscribed (retry if initial sub failed)
       FirebaseService().ensureHealthCheckTopicSubscribed().catchError((_) {});
+      // T013: Refresh App Group with latest content/interval so next cold start has current data (US2)
+      if (Platform.isIOS) {
+        _writeContentNotificationToAppGroupOnResume().catchError((_) {});
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       if (Platform.isIOS) _scheduleContentNotificationIfEligible();
@@ -499,7 +505,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         }
         if (navArgs != null) {
           await StorageService.clearContentNotificationNavigationArgs();
-          _handleNavigation(_normalizeContentNotificationNavArgs(navArgs));
+          await _handleNavigation(_normalizeContentNotificationNavArgs(navArgs));
         }
         if (kDebugMode) {
           debugPrint(
@@ -587,11 +593,15 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
             'title': title,
             'body': body,
             'delaySeconds': delaySeconds.round(),
+            'intervalMinutes': intervalMinutes,
+            'lastDismissTime': lastDismiss,
             'contentType': scheduledContent.isQuran ? 'quran' : 'hisn',
             'surahId': scheduledContent.surahId,
             'ayahNum': scheduledContent.ayahNum,
             'endAyahNum': scheduledContent.endAyahNum,
             'reference': scheduledContent.reference,
+            'adhkarId': scheduledContent.adhkarId,
+            'categoryName': scheduledContent.categoryName,
           });
       await StorageService.setContentNotificationShowing(true);
       if (kDebugMode) {
@@ -602,6 +612,47 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[Main] Content notification schedule error: $e');
+      }
+    }
+  }
+
+  /// T013: Write latest content/interval to App Group on resume so next cold start has current data (US2)
+  Future<void> _writeContentNotificationToAppGroupOnResume() async {
+    try {
+      final settings = StorageService.loadSettings();
+      final intervalMinutes = settings.contentNotificationIntervalMinutes;
+      if (intervalMinutes <= 0) return;
+      final lastDismiss = StorageService.getLastContentNotificationDismissTime();
+      var content = StorageService.getNextScheduledContent();
+      if (content == null) {
+        await ContentScheduler().scheduleNextContent();
+        content = StorageService.getNextScheduledContent();
+      }
+      if (content == null) return;
+      final title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var body = (content.arabic ?? '') +
+          (content.reference.isNotEmpty ? '\n${content.reference}' : '');
+      body = body.replaceAll(RegExp(r'[()]'), '');
+      final args = <String, dynamic>{
+        'title': title,
+        'body': body,
+        'intervalMinutes': intervalMinutes,
+        'lastDismissTime': lastDismiss,
+        'contentType': content.isQuran ? 'quran' : 'hisn',
+        'surahId': content.surahId,
+        'ayahNum': content.ayahNum,
+        'endAyahNum': content.endAyahNum,
+        'reference': content.reference,
+        'adhkarId': content.adhkarId,
+        'categoryName': content.categoryName,
+      };
+      await _contentNotificationChannel.invokeMethod(
+        'writeContentNotificationToAppGroup',
+        args,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[Main] writeContentNotificationToAppGroup error: $e');
       }
     }
   }

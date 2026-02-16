@@ -1,0 +1,10 @@
+﻿lib\config
+lib\data
+lib\l10n
+lib\l10n\generated
+lib\models
+lib\providers
+lib\screens
+lib\services
+lib\utils
+lib\widgets

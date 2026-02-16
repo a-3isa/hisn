@@ -13,6 +13,7 @@ import 'dart:io';
 import '../models/content_item.dart';
 import 'content_scheduler.dart';
 import '../utils/locale_helper.dart';
+import 'analytics_service.dart';
 
 /// AppMonitorService handles monitoring of blocked apps on Android.
 ///
@@ -258,6 +259,43 @@ class AppMonitorService extends ChangeNotifier {
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
+      }
+    }
+  }
+
+  /// Request Android "Ignore battery optimizations" prompt for this app.
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } on PlatformException catch (e) {
+      if (kDebugMode) {
+        print(
+          '[AppMonitorService] Error requesting battery optimization exemption: ${e.message}',
+        );
+      }
+    } on MissingPluginException {
+      if (kDebugMode) {
+        print('[AppMonitorService] Platform channel not available');
+      }
+    }
+  }
+
+  /// Fetch native health metrics and log them to local analytics.
+  Future<void> logNativeServiceHealthSnapshot() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getServiceHealthMetrics');
+      if (raw is! Map) return;
+
+      final metrics = <String, dynamic>{};
+      raw.forEach((key, value) {
+        metrics[key.toString()] = value;
+      });
+      AnalyticsService().logServiceHealthSnapshot(metrics);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[AppMonitorService] Error reading native health metrics: $e');
       }
     }
   }

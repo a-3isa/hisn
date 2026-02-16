@@ -21,7 +21,6 @@ import '../utils/themes.dart';
 import 'hijri_calendar_screen.dart';
 import '../services/services.dart';
 import '../services/location_service.dart';
-import '../services/prayer_service.dart';
 import '../services/prayer_service_helper.dart';
 
 import '../models/blocked_app.dart';
@@ -475,7 +474,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     );
                   },
                   loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
                 );
               },
             ),

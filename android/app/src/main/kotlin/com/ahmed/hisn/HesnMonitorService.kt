@@ -1022,6 +1022,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val openIntent = Intent(this, MainActivity::class.java).apply {
                 action = ACTION_CONTENT_NOTIFICATION_TAPPED
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                // T006: Pass content extras for navigation when user taps notification
+                putExtra("contentType", content.contentType)
+                if (content.contentType == "quran") {
+                    putExtra("surahId", content.surahId)
+                    putExtra("ayahNum", content.lastAyahNum.takeIf { it > 0 } ?: content.ayahNum)
+                } else {
+                    putExtra("adhkarId", content.adhkarId)
+                    putExtra("categoryName", content.categoryName)
+                }
             }
             val contentPending = PendingIntent.getActivity(
                 this,
@@ -1031,7 +1040,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             )
             val notification = NotificationCompat.Builder(this, CONTENT_NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_shield)
-                .setContentTitle(if (content.contentType == "quran") getString(R.string.quran_kareem) else getString(R.string.hisn_ul_muslim))
+                .setContentTitle(if (content.contentType == "quran") ContentManager.getLocalizedContext(this).getString(R.string.quran_kareem) else ContentManager.getLocalizedContext(this).getString(R.string.hisn_ul_muslim))
                 .setContentText(content.arabicText)
                 .setStyle(NotificationCompat.BigTextStyle()
                     .bigText(content.arabicText)

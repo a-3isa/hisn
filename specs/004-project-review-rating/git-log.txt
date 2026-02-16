@@ -1,0 +1,120 @@
+﻿747932e 	modified:   ios/Runner/Info.plist 	modified:   macos/Runner/Info.plist
+ ios/Runner/Info.plist   | 2 +-
+ macos/Runner/Info.plist | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+beb701d 	modified:   .cursor/commands/speckit.constitution.md 	new file:   .cursor/rules/specify-rules.mdc 	modified:   .specify/scripts/powershell/update-agent-context.ps1 	modified:   android/app/src/main/kotlin/com/ahmed/hisn/BootWorker.kt 	modified:   android/app/src/main/kotlin/com/ahmed/hisn/ServiceRestartReceiver.kt 	modified:   ios/Podfile 	modified:   ios/Runner/AppDelegate.swift 	modified:   ios/Runner/NotificationManager.swift 	new file:   lib/injection.config.dart 	new file:   lib/injection.dart 	modified:   lib/l10n/generated/app_localizations.dart 	modified:   lib/l10n/generated/app_localizations_ar.dart 	modified:   lib/l10n/generated/app_localizations_en.dart 	modified:   lib/main.dart 	modified:   lib/models/content_item.dart 	deleted:    lib/models/content_item.g.dart 	new file:   lib/providers/app_state_providers.dart 	modified:   lib/screens/home_screen.dart 	modified:   lib/screens/onboarding_screen.dart 	modified:   lib/screens/settings_screen.dart 	modified:   lib/screens/surah_screen_new.dart 	modified:   lib/services/app_monitor_service.dart 	modified:   lib/services/content_scheduler.dart 	modified:   lib/services/database_service.dart 	modified:   lib/services/firebase_service.dart 	modified:   lib/services/frequency_manager.dart 	modified:   lib/services/overlay_navigation_handler.dart 	modified:   lib/services/prayer_service.dart 	modified:   lib/services/storage_service.dart 	modified:   lib/widgets/permission_explanation_dialog.dart 	modified:   lib/widgets/quran_page_text.dart 	modified:   pubspec.lock 	modified:   pubspec.yaml 	new file:   specs/001-core-flow/contracts/content-item-schema.json 	new file:   specs/001-core-flow/contracts/shared-preferences-bridge.yaml 	modified:   test/screens/settings_screen_test.dart 	modified:   test/services/content_scheduler_test.dart 	modified:   test/services/storage_service_test.dart
+ .cursor/commands/speckit.constitution.md           |   4 +-
+ .cursor/rules/specify-rules.mdc                    |  33 ++
+ .../scripts/powershell/update-agent-context.ps1    |  11 +-
+ .../src/main/kotlin/com/ahmed/hisn/BootWorker.kt   |  13 +-
+ .../com/ahmed/hisn/ServiceRestartReceiver.kt       |   5 +-
+ ios/Podfile                                        |   5 +
+ ios/Runner/AppDelegate.swift                       |   5 +-
+ ios/Runner/NotificationManager.swift               |  26 +-
+ lib/injection.config.dart                          |  34 ++
+ lib/injection.dart                                 |  19 +
+ lib/l10n/generated/app_localizations.dart          |   6 +-
+ lib/l10n/generated/app_localizations_ar.dart       |   6 +-
+ lib/l10n/generated/app_localizations_en.dart       |   6 +-
+ lib/main.dart                                      |  79 +++--
+ lib/models/content_item.dart                       |  32 +-
+ lib/models/content_item.g.dart                     |  77 -----
+ lib/providers/app_state_providers.dart             |  50 +++
+ lib/screens/home_screen.dart                       | 129 +++----
+ lib/screens/onboarding_screen.dart                 |  17 +-
+ lib/screens/settings_screen.dart                   |  18 +-
+ lib/screens/surah_screen_new.dart                  |  27 +-
+ lib/services/app_monitor_service.dart              |   3 +
+ lib/services/content_scheduler.dart                |  13 +-
+ lib/services/database_service.dart                 |   3 +
+ lib/services/firebase_service.dart                 | 136 +++++++-
+ lib/services/frequency_manager.dart                |   3 +-
+ lib/services/overlay_navigation_handler.dart       |  58 +++-
+ lib/services/prayer_service.dart                   |   4 +
+ lib/services/storage_service.dart                  | 385 ++++++++++++---------
+ lib/widgets/permission_explanation_dialog.dart     |   2 +-
+ lib/widgets/quran_page_text.dart                   |   3 +-
+ pubspec.lock                                       |  98 ++++--
+ pubspec.yaml                                       |  19 +-
+ .../contracts/content-item-schema.json             |  46 +++
+ .../contracts/shared-preferences-bridge.yaml       |  68 ++++
+ test/screens/settings_screen_test.dart             |  58 ++--
+ test/services/content_scheduler_test.dart          |  10 -
+ test/services/storage_service_test.dart            |  17 -
+ 38 files changed, 975 insertions(+), 553 deletions(-)
+1a064ef 	modified:   android/app/src/main/kotlin/com/ahmed/hisn/ContentManager.kt 	modified:   android/app/src/main/kotlin/com/ahmed/hisn/HesnMonitorService.kt 	modified:   android/app/src/main/res/values-ar/strings.xml 	modified:   android/app/src/main/res/values/strings.xml 	modified:   lib/l10n/app_ar.arb 	modified:   lib/l10n/app_en.arb 	modified:   lib/screens/donation_screen.dart 	new file:   my-project/.specify/scripts/powershell/check-prerequisites.ps1 	new file:   my-project/.specify/scripts/powershell/common.ps1 	new file:   my-project/.specify/scripts/powershell/create-new-feature.ps1 	new file:   my-project/.specify/scripts/powershell/setup-plan.ps1 	new file:   my-project/.specify/scripts/powershell/update-agent-context.ps1 	modified:   pubspec.yaml
+ .../main/kotlin/com/ahmed/hisn/ContentManager.kt   |   9 +-
+ .../kotlin/com/ahmed/hisn/HesnMonitorService.kt    |   8 +-
+ android/app/src/main/res/values-ar/strings.xml     |   1 +
+ android/app/src/main/res/values/strings.xml        |   1 +
+ lib/l10n/app_ar.arb                                |   6 +-
+ lib/l10n/app_en.arb                                |   6 +-
+ lib/screens/donation_screen.dart                   |  10 +-
+ .../scripts/powershell/check-prerequisites.ps1     | 148 +++++++
+ my-project/.specify/scripts/powershell/common.ps1  | 137 +++++++
+ .../scripts/powershell/create-new-feature.ps1      | 283 +++++++++++++
+ .../.specify/scripts/powershell/setup-plan.ps1     |  61 +++
+ .../scripts/powershell/update-agent-context.ps1    | 451 +++++++++++++++++++++
+ pubspec.yaml                                       |   2 +-
+ 13 files changed, 1105 insertions(+), 18 deletions(-)
+6a97f8e 	modified:   lib/screens/sebha_screen.dart
+ lib/screens/sebha_screen.dart | 117 ++++++++++++++++++++++--------------------
+ 1 file changed, 60 insertions(+), 57 deletions(-)
+c3c0641 	modified:   lib/screens/home_screen.dart 	new file:   lib/screens/sebha_screen.dart 	modified:   lib/services/storage_service.dart
+ lib/screens/home_screen.dart      |  11 +++
+ lib/screens/sebha_screen.dart     | 201 ++++++++++++++++++++++++++++++++++++++
+ lib/services/storage_service.dart |  39 ++++++++
+ 3 files changed, 251 insertions(+)
+ca58cb9 	modified:   codemagic.yaml 	modified:   ios/ShieldAction/Info.plist 	modified:   ios/ShieldConfiguration/Info.plist 	new file:   ios/scripts/strip_shield_extensions_for_app_store.rb
+ codemagic.yaml                                     |  7 ++++
+ ios/ShieldAction/Info.plist                        |  2 +-
+ ios/ShieldConfiguration/Info.plist                 |  2 +-
+ .../strip_shield_extensions_for_app_store.rb       | 38 ++++++++++++++++++++++
+ 4 files changed, 47 insertions(+), 2 deletions(-)
+60ab7f7 	modified:   ios/ShieldAction/Info.plist 	modified:   ios/ShieldConfiguration/Info.plist
+ ios/ShieldAction/Info.plist        | 2 +-
+ ios/ShieldConfiguration/Info.plist | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+5f05f29 	modified:   ios/Runner/ScreenTimeManager.swift 	modified:   ios/Runner/ScreenTimeService.swift
+ ios/Runner/ScreenTimeManager.swift | 40 ++++++++++++++++++++++++++++----------
+ ios/Runner/ScreenTimeService.swift |  7 ++-----
+ 2 files changed, 32 insertions(+), 15 deletions(-)
+32c1ca5 	modified:   ios/ShieldConfiguration/ShieldConfigurationExtension.swift
+ ios/ShieldConfiguration/ShieldConfigurationExtension.swift | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+1778a7d 	modified:   ios/ShieldAction/ShieldActionExtension.swift
+ ios/ShieldAction/ShieldActionExtension.swift | 29 +++++++++-------------------
+ 1 file changed, 9 insertions(+), 20 deletions(-)
+e33f09e 	modified:   ios/ShieldAction/ShieldActionExtension.swift
+ ios/ShieldAction/ShieldActionExtension.swift | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+18655a6 	renamed:    ios/ShieldConfiguration/ShieldConfigurationProvider.swift -> ios/ShieldConfiguration/ShieldConfigurationExtension.swift
+ ...ieldConfigurationProvider.swift => ShieldConfigurationExtension.swift} | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+a529d12 	modified:   codemagic.yaml
+ codemagic.yaml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+10dc3c1 	modified:   codemagic.yaml
+ codemagic.yaml | 6 ------
+ 1 file changed, 6 deletions(-)
+d972146 	modified:   codemagic.yaml 	modified:   ios/Runner.xcodeproj/project.pbxproj 	modified:   ios/Runner/Info.plist
+ codemagic.yaml                       | 6 ++++++
+ ios/Runner.xcodeproj/project.pbxproj | 2 +-
+ ios/Runner/Info.plist                | 2 ++
+ 3 files changed, 9 insertions(+), 1 deletion(-)
+ec692cc 	modified:   codemagic.yaml 	modified:   ios/Runner.xcodeproj/project.pbxproj
+ codemagic.yaml                       | 24 ++++++++++++++++++++++++
+ ios/Runner.xcodeproj/project.pbxproj | 20 ++++++++++----------
+ 2 files changed, 34 insertions(+), 10 deletions(-)
+9532776 	modified:   codemagic.yaml
+ codemagic.yaml | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+b591ee4 	modified:   codemagic.yaml
+ codemagic.yaml | 67 +++++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 59 insertions(+), 8 deletions(-)
+277b8d2 	modified:   codemagic.yaml
+ codemagic.yaml | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+713bf81 	modified:   ios/Runner.xcodeproj/project.pbxproj
+ ios/Runner.xcodeproj/project.pbxproj | 40 ++++++++++++++++++------------------
+ 1 file changed, 20 insertions(+), 20 deletions(-)

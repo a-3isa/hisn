@@ -20,8 +20,8 @@ void main() {
     });
 
     Widget createHeader() {
-      return ProviderScope(
-        child: const MaterialApp(
+      return const ProviderScope(
+        child: MaterialApp(
           localizationsDelegates: [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,

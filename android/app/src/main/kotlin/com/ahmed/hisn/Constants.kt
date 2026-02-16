@@ -21,7 +21,7 @@ object Constants {
         const val CONTENT_INDEX_HISN = "flutter.hisn_content_index"
         const val FAVORITES_CONTENT_INDEX = "flutter.favorites_content_index"
         const val ADHKAR_COUNTERS_JSON = "flutter.adhkar_counters_json"
-        const val APP_LANGUAGE = "app_language"
+        const val APP_LANGUAGE = "flutter.app_language"
         /** Flutter-scheduled content JSON for overlay (single source of truth when set). */
         const val SCHEDULED_CONTENT = "flutter.scheduled_content"
         const val ADHAN_MUTED = "flutter.adhan_muted"

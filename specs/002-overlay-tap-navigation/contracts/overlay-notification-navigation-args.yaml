@@ -1,0 +1,49 @@
+# Overlay / Notification Tap Navigation Args
+# Contract for payload passed from overlay or notification tap to Flutter OverlayNavigationHandler
+
+openapi: 3.0.3
+info:
+  title: Hisn Overlay/Notification Navigation Args
+  description: Payload for tap-to-content navigation from overlay or notification
+  version: 1.0.0
+
+components:
+  schemas:
+    NavigationArgs:
+      type: object
+      required: [contentType]
+      properties:
+        contentType:
+          type: string
+          enum: [quran, supplication, adhkar, hisn]
+          description: Content type for routing
+        surahId:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: Surah number (required for Quran)
+        ayahNum:
+          type: integer
+          minimum: 1
+          description: Verse number or last verse in chunk (required for Quran)
+        endAyahNum:
+          type: integer
+          nullable: true
+          description: Last ayah in chunk (optional, ayahNum used if absent)
+        adhkarId:
+          type: integer
+          minimum: 0
+          description: Adhkar item ID (for Adhkar detail screen)
+        categoryName:
+          type: string
+          description: Adhkar category name (for lookup)
+      oneOf:
+        - required: [contentType, surahId, ayahNum]
+          properties:
+            contentType: { enum: [quran] }
+        - required: [contentType]
+          properties:
+            contentType: { enum: [supplication, adhkar, hisn] }
+          anyOf:
+            - required: [adhkarId]
+            - required: [categoryName]

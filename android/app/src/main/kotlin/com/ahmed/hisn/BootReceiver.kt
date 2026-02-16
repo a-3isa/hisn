@@ -4,27 +4,37 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 
 /**
- * Boot receiver to restart the Hesn monitoring service after device reboot.
+ * Re-establishes background scheduling after reboot or app package replacement.
  */
 class BootReceiver : BroadcastReceiver() {
-    
-    private val TAG = "HesnBootReceiver"
-    
+
+    companion object {
+        private const val TAG = "HesnBootReceiver"
+        private const val UNIQUE_BOOT_INIT_WORK = "boot_init_once"
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == "android.intent.action.QUICKBOOT_POWERON") {
-            Log.d(TAG, "Device booted, scheduling BootWorker...")
-            
-            // Safe boot: Use WorkManager to schedule initialization
-            // This avoids "Background start not allowed" exceptions on Android 12+ and 15+
-            val workRequest = androidx.work.OneTimeWorkRequest.Builder(BootWorker::class.java).build()
-            androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
-            
-            // Note: HesnMonitorService (foreground service) is NOT started here immediately.
-            // It requires a visible UI or user interaction to start on Android 15+.
-            // It will be started when the user next opens the app.
+        val action = intent.action
+        val supportedAction = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == "android.intent.action.QUICKBOOT_POWERON" ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
+
+        if (!supportedAction) {
+            return
         }
+
+        Log.d(TAG, "Received $action - enqueueing boot init worker")
+
+        val workRequest = OneTimeWorkRequestBuilder<BootWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_BOOT_INIT_WORK,
+            ExistingWorkPolicy.REPLACE,
+            workRequest
+        )
     }
 }

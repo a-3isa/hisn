@@ -39,6 +39,11 @@ class AnalyticsService {
     // stats.recordInterruption(closedApp: ..., contentId: ...)
   }
 
+  /// Log a snapshot of native service-health metrics.
+  void logServiceHealthSnapshot(Map<String, dynamic> metrics) {
+    _log('Service health snapshot: $metrics');
+  }
+
   /// Get reading progress summary
   Map<String, int> getReadingProgress() {
     final stats = StorageService.loadStatistics();

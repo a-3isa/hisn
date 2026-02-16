@@ -116,4 +116,51 @@ class AppGroupManager {
         defaults?.removeObject(forKey: "unlock_active_bundle_id")
         defaults?.removeObject(forKey: "unlock_end_timestamp")
     }
+
+    // MARK: - Content Notification Schedule (T004, US2)
+    // Shared with DeviceActivityMonitor extension and native pre-scheduling
+    private static let KEY_CONTENT_TITLE = "content_notification_title"
+    private static let KEY_CONTENT_BODY = "content_notification_body"
+    private static let KEY_CONTENT_USERINFO = "content_notification_userinfo"
+    private static let KEY_INTERVAL_MINUTES = "content_notification_interval_minutes"
+    private static let KEY_LAST_DISMISS_TIME = "content_notification_last_dismiss_time"
+    private static let KEY_BLOCKED_BUNDLE_IDS = "blocked_apps_bundle_ids"
+
+    static func writeContentNotification(
+        title: String,
+        body: String,
+        userInfo: [String: Any],
+        intervalMinutes: Int,
+        lastDismissTime: Int64
+    ) {
+        let defaults = getUserDefaults()
+        defaults?.set(title, forKey: KEY_CONTENT_TITLE)
+        defaults?.set(body, forKey: KEY_CONTENT_BODY)
+        defaults?.set(try? JSONSerialization.data(withJSONObject: userInfo), forKey: KEY_CONTENT_USERINFO)
+        defaults?.set(intervalMinutes, forKey: KEY_INTERVAL_MINUTES)
+        defaults?.set(Int(lastDismissTime), forKey: KEY_LAST_DISMISS_TIME)
+    }
+
+    static func readContentNotification() -> (title: String, body: String, userInfo: [String: Any], intervalMinutes: Int, lastDismissTime: Int64)? {
+        guard let defaults = getUserDefaults() else { return nil }
+        guard let title = defaults.string(forKey: KEY_CONTENT_TITLE),
+              let body = defaults.string(forKey: KEY_CONTENT_BODY),
+              let intervalMinutes = defaults.object(forKey: KEY_INTERVAL_MINUTES) as? Int,
+              intervalMinutes > 0 else { return nil }
+        let lastDismissTime = Int64(defaults.integer(forKey: KEY_LAST_DISMISS_TIME))
+        var userInfo: [String: Any] = ["type": "content_reminder"]
+        if let data = defaults.data(forKey: KEY_CONTENT_USERINFO),
+           let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            userInfo = parsed
+        }
+        return (title, body, userInfo, intervalMinutes, lastDismissTime)
+    }
+
+    static func writeBlockedBundleIds(_ bundleIds: [String]) {
+        getUserDefaults()?.set(bundleIds, forKey: KEY_BLOCKED_BUNDLE_IDS)
+    }
+
+    static func readBlockedBundleIds() -> [String] {
+        getUserDefaults()?.stringArray(forKey: KEY_BLOCKED_BUNDLE_IDS) ?? []
+    }
 }
