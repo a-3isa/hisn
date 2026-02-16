@@ -36,7 +36,6 @@ import 'adhkar_screen.dart';
 
 import 'quran_screen.dart';
 import 'sebha_screen.dart';
-import 'donation_screen.dart';
 
 import '../services/database_service.dart';
 import '../providers/app_state_providers.dart';
@@ -299,14 +298,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: Tooltip(
               message: LocaleHelper.isArabic ? 'دعم' : 'Support',
               child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const DonationScreen(),
-                    ),
-                  );
-                },
+                onTap: null,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(

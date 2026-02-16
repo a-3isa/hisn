@@ -17,7 +17,6 @@ import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
 import 'help_screen.dart';
-import 'donation_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -1090,14 +1089,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const DonationScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: null,
                   icon: const Icon(Icons.favorite, size: 20),
                   label: Text(
                     l10n.donateButtonLabel,
