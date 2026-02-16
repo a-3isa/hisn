@@ -212,10 +212,9 @@ workflows:
         script: |
           cd ios && pod install
 
-      # Strip Shield extensions so IPA passes App Store validation (NSExtensionPointIdentifier
-      # for shield extensions is rejected by App Store Connect with Xcode 26). Main app keeps
-      # Family Controls; only the Shield UI/action plugins are omitted from the bundle.
-      - name: Strip Shield extensions for App Store
+      # Strip unsupported app extensions so IPA passes App Store validation with Xcode 26.
+      # Main app keeps Family Controls APIs; extension binaries are omitted from the bundle.
+      - name: Strip unsupported extensions for App Store
         script: |
           ruby ios/scripts/strip_shield_extensions_for_app_store.rb
 
