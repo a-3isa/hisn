@@ -42,7 +42,7 @@ class _DonationScreenState extends State<DonationScreen> {
           backgroundColor: theme.appBarTheme.backgroundColor,
           elevation: 0,
           title: Text(
-            isArabic ? 'التبرع' : 'Donate',
+            isArabic ? 'الدعم' : 'Support',
             style: TextStyle(fontFamily: isArabic ? 'Amiri' : 'Inter'),
           ),
           leading: IconButton(
@@ -664,8 +664,8 @@ class _DonationScreenState extends State<DonationScreen> {
           const SizedBox(height: 16),
           Text(
             isArabic
-                ? 'شكراً لدعمك! تبرعك يساعدنا على مواصلة تطوير التطبيق.'
-                : 'Thank you for your support! Your donation helps us continue developing the app.',
+                ? 'شكراً لدعمك! دعمك يساعدنا على مواصلة تطوير التطبيق.'
+                : 'Thank you for your support! Your support helps us continue developing the app.',
             style: TextStyle(
               fontFamily: isArabic ? 'Amiri' : 'Inter',
               fontSize: 16,
@@ -696,17 +696,17 @@ class _DonationScreenState extends State<DonationScreen> {
     final fawrySoon = DonationConfig.fawryComingSoon;
     if (paymobSoon && fawrySoon) {
       return isArabic
-          ? 'خيارات التبرع ستكون متاحة قريباً.'
-          : 'Donation payment options will be available soon.';
+          ? 'خيارات الدعم ستكون متاحة قريباً.'
+          : 'Support payment options will be available soon.';
     }
     if (paymobSoon) {
       return isArabic
-          ? 'الدفع عبر بطاقة/محفظة (Paymob) سيكون متاحاً قريباً. استخدم فوري أونلاين للتبرع الآن.'
-          : 'Card / Wallet (Paymob) will be available soon. Use Fawry (Online) to donate now.';
+          ? 'الدفع عبر بطاقة/محفظة (Paymob) سيكون متاحاً قريباً. استخدم فوري أونلاين للدعم الآن.'
+          : 'Card / Wallet (Paymob) will be available soon. Use Fawry (Online) to support now.';
     }
     return isArabic
-        ? 'الدفع عبر فوري سيكون متاحاً قريباً. استخدم بطاقة أو محفظة (Paymob) للتبرع الآن.'
-        : 'Fawry (Online) payment will be available soon. Use Card / Wallet (Paymob) to donate now.';
+        ? 'الدفع عبر فوري سيكون متاحاً قريباً. استخدم بطاقة أو محفظة (Paymob) للدعم الآن.'
+        : 'Fawry (Online) payment will be available soon. Use Card / Wallet (Paymob) to support now.';
   }
 
   void _showSoonDialog() {

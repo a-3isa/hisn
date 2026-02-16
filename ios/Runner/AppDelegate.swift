@@ -73,9 +73,11 @@ import UIKit
             // T004/T006: Write to App Group for native pre-scheduling and DeviceActivityMonitor
             if let intervalMinutes = args["intervalMinutes"] as? Int,
                let lastDismissTime = args["lastDismissTime"] as? Int {
+                let showDuringUsage = args["showDuringUsage"] as? Bool ?? false
                 AppGroupManager.writeContentNotification(
                     title: title, body: body, userInfo: userInfo,
-                    intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime)
+                    intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime),
+                    showDuringUsage: showDuringUsage
                 )
             }
             result(nil)
@@ -88,6 +90,7 @@ import UIKit
                 result(FlutterError(code: "INVALID_ARGS", message: "title, body, intervalMinutes, lastDismissTime required", details: nil))
                 return
             }
+            let showDuringUsage = args["showDuringUsage"] as? Bool ?? false
             var userInfo: [String: Any] = ["type": "content_reminder"]
             if let ct = args["contentType"] as? String { userInfo["contentType"] = ct }
             if let s = args["surahId"] as? Int { userInfo["surahId"] = s }
@@ -98,7 +101,8 @@ import UIKit
             if let aid = args["adhkarId"] as? Int { userInfo["adhkarId"] = aid }
             AppGroupManager.writeContentNotification(
                 title: title, body: body, userInfo: userInfo,
-                intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime)
+                intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime),
+                showDuringUsage: showDuringUsage
             )
             result(nil)
         } else {
@@ -112,6 +116,12 @@ import UIKit
     notifManager.requestPermission()
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    // T014: Cancel during-usage interval notification when user returns to Hesn
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["hesn_blocked_app_during_usage"])
+    super.applicationDidBecomeActive(application)
   }
     
   // MARK: - Notification Tracking

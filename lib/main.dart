@@ -278,78 +278,95 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     if (_initError != null && !_isRetrying) {
       return MaterialApp(
         theme: ThemeData.dark(),
+        locale: StorageService.settingsNotifier.value.appLanguage != null
+            ? Locale(StorageService.settingsNotifier.value.appLanguage!)
+            : null,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: Colors.orange,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Unable to Start App',
-                    style: Theme.of(context).textTheme.titleLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _getUserFriendlyError(_initError!),
-                    style: Theme.of(context).textTheme.bodySmall,
-                    textAlign: TextAlign.center,
-                    maxLines: 6,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
+          body: Builder(
+            builder: (context) {
+              final l10n = AppLocalizations.of(context);
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      ElevatedButton.icon(
-                        onPressed: _isRetrying || _isClearingData
-                            ? null
-                            : () async {
-                                setState(() => _isRetrying = true);
-                                await _initializeBackgroundServices();
-                                if (mounted) {
-                                  setState(() => _isRetrying = false);
-                                }
-                              },
-                        icon: _isRetrying
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.refresh),
-                        label: Text(_isRetrying ? 'Retrying...' : 'Retry'),
+                      const Icon(
+                        Icons.error_outline,
+                        size: 48,
+                        color: Colors.orange,
                       ),
-                      const SizedBox(width: 12),
-                      TextButton.icon(
-                        onPressed: _isRetrying || _isClearingData
-                            ? null
-                            : _showClearDataAndRetryDialog,
-                        icon: _isClearingData
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.delete_sweep),
-                        label: const Text('Clear Data & Retry'),
+                      const SizedBox(height: 16),
+                      Text(
+                        l10n?.startupErrorTitle ?? 'Unable to Start App',
+                        style: Theme.of(context).textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _getUserFriendlyError(_initError!, l10n),
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                        maxLines: 6,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: _isRetrying || _isClearingData
+                                ? null
+                                : () async {
+                                    setState(() => _isRetrying = true);
+                                    await _initializeBackgroundServices();
+                                    if (mounted) {
+                                      setState(() => _isRetrying = false);
+                                    }
+                                  },
+                            icon: _isRetrying
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh),
+                            label: Text(
+                              _isRetrying
+                                  ? (l10n?.startupRetrying ?? 'Retrying...')
+                                  : (l10n?.startupRetry ?? 'Retry'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          TextButton.icon(
+                            onPressed: _isRetrying || _isClearingData
+                                ? null
+                                : _showClearDataAndRetryDialog,
+                            icon: _isClearingData
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.delete_sweep),
+                            label: Text(
+                              l10n?.startupClearDataRetry ??
+                                  'Clear Data & Retry',
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       );
@@ -359,22 +376,24 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
 
   /// Clear all app data and retry initialization (for persistent failures)
   Future<void> _showClearDataAndRetryDialog() async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear Data & Retry?'),
-        content: const Text(
-          'This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. '
-          'You will need to complete setup again. Use this only if Retry keeps failing.',
+        title: Text(l10n?.startupClearDataRetryTitle ?? 'Clear Data & Retry?'),
+        content: Text(
+          l10n?.startupClearDataRetryContent ??
+              'This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. '
+                  'You will need to complete setup again. Use this only if Retry keeps failing.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Clear Data & Retry'),
+            child: Text(l10n?.startupClearDataRetry ?? 'Clear Data & Retry'),
           ),
         ],
       ),
@@ -400,22 +419,26 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
   }
 
   /// Convert technical error messages to user-friendly text
-  String _getUserFriendlyError(String error) {
+  String _getUserFriendlyError(String error, AppLocalizations? l10n) {
     final lowerError = error.toLowerCase();
     if (lowerError.contains('database') || lowerError.contains('sqlite')) {
-      return 'Unable to load app data. Please try again. If the problem persists, try restarting your device.';
+      return l10n?.startupErrorDatabase ??
+          'Unable to load app data. Please try again. If the problem persists, try restarting your device.';
     }
     if (lowerError.contains('storage') || lowerError.contains('hive')) {
-      return 'Unable to access app storage. Please check your device storage and try again.';
+      return l10n?.startupErrorStorage ??
+          'Unable to access app storage. Please check your device storage and try again.';
     }
     if (lowerError.contains('permission') || lowerError.contains('access')) {
-      return 'App needs permission to function properly. Please grant required permissions in settings.';
+      return l10n?.startupErrorPermission ??
+          'App needs permission to function properly. Please grant required permissions in settings.';
     }
     if (lowerError.contains('network') || lowerError.contains('connection')) {
-      return 'Connection issue detected. Please check your internet connection and try again.';
+      return l10n?.startupErrorNetwork ??
+          'Connection issue detected. Please check your internet connection and try again.';
     }
-    // Generic fallback
-    return 'An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.';
+    return l10n?.startupErrorGeneric ??
+        'An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.';
   }
 }
 
@@ -621,6 +644,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     try {
       final settings = StorageService.loadSettings();
       final intervalMinutes = settings.contentNotificationIntervalMinutes;
+      // T012: showOverlayDuringUsage passed for during-usage notifications
       if (intervalMinutes <= 0) return;
       final lastDismiss = StorageService.getLastContentNotificationDismissTime();
       var content = StorageService.getNextScheduledContent();
@@ -638,6 +662,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         'body': body,
         'intervalMinutes': intervalMinutes,
         'lastDismissTime': lastDismiss,
+        'showDuringUsage': settings.showOverlayDuringUsage,
         'contentType': content.isQuran ? 'quran' : 'hisn',
         'surahId': content.surahId,
         'ayahNum': content.ayahNum,

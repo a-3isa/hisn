@@ -124,6 +124,7 @@ class AppGroupManager {
     private static let KEY_CONTENT_USERINFO = "content_notification_userinfo"
     private static let KEY_INTERVAL_MINUTES = "content_notification_interval_minutes"
     private static let KEY_LAST_DISMISS_TIME = "content_notification_last_dismiss_time"
+    private static let KEY_SHOW_DURING_USAGE = "show_during_usage"
     private static let KEY_BLOCKED_BUNDLE_IDS = "blocked_apps_bundle_ids"
 
     static func writeContentNotification(
@@ -131,7 +132,8 @@ class AppGroupManager {
         body: String,
         userInfo: [String: Any],
         intervalMinutes: Int,
-        lastDismissTime: Int64
+        lastDismissTime: Int64,
+        showDuringUsage: Bool = false
     ) {
         let defaults = getUserDefaults()
         defaults?.set(title, forKey: KEY_CONTENT_TITLE)
@@ -139,6 +141,7 @@ class AppGroupManager {
         defaults?.set(try? JSONSerialization.data(withJSONObject: userInfo), forKey: KEY_CONTENT_USERINFO)
         defaults?.set(intervalMinutes, forKey: KEY_INTERVAL_MINUTES)
         defaults?.set(Int(lastDismissTime), forKey: KEY_LAST_DISMISS_TIME)
+        defaults?.set(showDuringUsage, forKey: KEY_SHOW_DURING_USAGE)
     }
 
     static func readContentNotification() -> (title: String, body: String, userInfo: [String: Any], intervalMinutes: Int, lastDismissTime: Int64)? {

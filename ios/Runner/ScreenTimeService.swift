@@ -1,8 +1,12 @@
 #if !HESN_NO_FAMILY_CONTROLS
+import DeviceActivity
 import Foundation
 import FamilyControls
 import ManagedSettings
 import os.log
+
+private let deviceActivityName = DeviceActivityName("hesn_blocked_apps")
+private let deviceActivityEventName = DeviceActivityEvent.Name("blocked_app_threshold")
 
 class ScreenTimeService {
     static let shared = ScreenTimeService()
@@ -52,12 +56,14 @@ class ScreenTimeService {
                 }
             }
             AppGroupManager.writeBlockedBundleIds(bundleIds)
-            // Re-apply shields
-            store.shield.applications = selection.applicationTokens
-            store.shield.webDomains = selection.webDomainTokens
-            os_log("Restored shields for %d apps", log: logger, type: .info, selection.applicationTokens.count)
+            // Notification-only mode: do NOT set store.shield.applications so user can open monitored apps freely
+            // store.shield.applications = selection.applicationTokens  // Removed: no overlay
+            // store.shield.webDomains = selection.webDomainTokens
+            os_log("Restored blocked bundle IDs for %d apps (notification-only mode)", log: logger, type: .info, selection.applicationTokens.count)
+            startDeviceActivityMonitoring(selection: selection)
         } else {
             os_log("No saved shields to restore", log: logger, type: .info)
+            stopDeviceActivityMonitoring()
         }
         
         // Also check if we were in the middle of an unlock and it expired
@@ -72,6 +78,36 @@ class ScreenTimeService {
                 os_log("Found active unlock state for %{public}@, remaining: %f", log: logger, type: .info, bundleId, endTimestamp - Date().timeIntervalSince1970)
             }
         }
+    }
+
+    // T006: Start DeviceActivity monitoring so eventDidReachThreshold fires in DeviceActivityMonitor extension
+    func startDeviceActivityMonitoring(selection: FamilyActivitySelection) {
+        guard !selection.applicationTokens.isEmpty else {
+            stopDeviceActivityMonitoring()
+            return
+        }
+        let schedule = DeviceActivitySchedule(
+            intervalStart: DateComponents(hour: 0, minute: 0),
+            intervalEnd: DateComponents(hour: 23, minute: 59),
+            repeats: true
+        )
+        let event = DeviceActivityEvent(
+            applications: selection.applicationTokens,
+            threshold: DateComponents(second: 1)
+        )
+        let center = DeviceActivityCenter()
+        do {
+            try center.startMonitoring(deviceActivityName, during: schedule, events: [deviceActivityEventName: event])
+            os_log("Started DeviceActivity monitoring for %d apps", log: logger, type: .info, selection.applicationTokens.count)
+        } catch {
+            os_log("Failed to start DeviceActivity monitoring: %{public}@", log: logger, type: .error, error.localizedDescription)
+        }
+    }
+
+    func stopDeviceActivityMonitoring() {
+        let center = DeviceActivityCenter()
+        center.stopMonitoring([deviceActivityName])
+        os_log("Stopped DeviceActivity monitoring", log: logger, type: .info)
     }
 }
 #endif

@@ -448,4 +448,83 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get contentTypeHint =>
       'Choose what content to show in overlays and notifications';
+
+  @override
+  String get startupErrorTitle => 'Unable to Start App';
+
+  @override
+  String get startupRetry => 'Retry';
+
+  @override
+  String get startupRetrying => 'Retrying...';
+
+  @override
+  String get startupClearDataRetry => 'Clear Data & Retry';
+
+  @override
+  String get startupClearDataRetryTitle => 'Clear Data & Retry?';
+
+  @override
+  String get startupClearDataRetryContent =>
+      'This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. You will need to complete setup again. Use this only if Retry keeps failing.';
+
+  @override
+  String get startupErrorDatabase =>
+      'Unable to load app data. Please try again. If the problem persists, try restarting your device.';
+
+  @override
+  String get startupErrorStorage =>
+      'Unable to access app storage. Please check your device storage and try again.';
+
+  @override
+  String get startupErrorPermission =>
+      'App needs permission to function properly. Please grant required permissions in settings.';
+
+  @override
+  String get startupErrorNetwork =>
+      'Connection issue detected. Please check your internet connection and try again.';
+
+  @override
+  String get startupErrorGeneric =>
+      'An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.';
+
+  @override
+  String get markedAsLastRead => 'Marked as last read';
+
+  @override
+  String get bookmarkRemoved => 'Bookmark removed';
+
+  @override
+  String get copiedToClipboard => 'Copied to clipboard';
+
+  @override
+  String get settingsTestNotificationIn3s => 'Test notification (in 3s)';
+
+  @override
+  String get settingsContentNotificationIn3s =>
+      'Content notification in 3 seconds';
+
+  @override
+  String settingsFailedWithError(String error) {
+    return 'Failed: $error';
+  }
+
+  @override
+  String get settingsBatteryGuide => 'Battery & Auto-start Guide';
+
+  @override
+  String get settingsBatteryGuideTitle => 'Keep Hisn alive in background';
+
+  @override
+  String get settingsBatteryGuideBody =>
+      '1. Disable battery optimization for Hisn.\n2. Enable auto-start on your OEM settings.\n3. Keep notifications allowed.\n4. Open the app once after reboot/update.';
+
+  @override
+  String get settingsBatterySettings => 'Battery Settings';
+
+  @override
+  String get settingsAutoStart => 'Auto-start';
+
+  @override
+  String get settingsWhitelistHisn => 'Whitelist Hisn';
 }

@@ -463,7 +463,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 : _scheduleTestContentNotification,
             icon: const Icon(Icons.notifications_active_outlined, size: 18),
             label: Text(
-              'Test notification (in 3s)',
+              l10n.settingsTestNotificationIn3s,
               style: TextStyle(
                 fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 13,
@@ -616,6 +616,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   );
 
   Future<void> _scheduleTestContentNotification() async {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+
     try {
       var content = StorageService.getNextScheduledContent();
       if (content == null) {
@@ -678,8 +681,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       await StorageService.setContentNotificationShowing(true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Content notification in 3 seconds'),
+          SnackBar(
+            content: Text(l10n.settingsContentNotificationIn3s),
             duration: Duration(seconds: 2),
           ),
         );
@@ -688,7 +691,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ).showSnackBar(
+          SnackBar(content: Text(l10n.settingsFailedWithError(e.toString()))),
+        );
       }
     }
   }
@@ -798,6 +803,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   void _showAndroidBatteryGuide() {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+
     if (defaultTargetPlatform != TargetPlatform.android) {
       _showInfoDialog(
         'Not available',
@@ -809,31 +817,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Keep Hisn alive in background'),
-        content: const Text(
-          '1. Disable battery optimization for Hisn.\n'
-          '2. Enable auto-start on your OEM settings.\n'
-          '3. Keep notifications allowed.\n'
-          '4. Open the app once after reboot/update.',
+        title: Text(l10n.settingsBatteryGuideTitle),
+        content: Text(
+          l10n.settingsBatteryGuideBody,
         ),
         actions: [
           TextButton(
             onPressed: _openBatteryOptimizationSettings,
-            child: const Text('Battery Settings'),
+            child: Text(l10n.settingsBatterySettings),
           ),
           TextButton(
             onPressed: _openAutoStartSettings,
-            child: const Text('Auto-start'),
+            child: Text(l10n.settingsAutoStart),
           ),
           TextButton(
             onPressed: () async {
               await AppMonitorService().requestIgnoreBatteryOptimizations();
             },
-            child: const Text('Whitelist Hisn'),
+            child: Text(l10n.settingsWhitelistHisn),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(l10n.cancel),
           ),
         ],
       ),
@@ -1139,7 +1144,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           );
         }),
         _buildListTile(
-          'Battery & Auto-start Guide',
+          l10n.settingsBatteryGuide,
           Icons.chevron_right,
           _showAndroidBatteryGuide,
         ),

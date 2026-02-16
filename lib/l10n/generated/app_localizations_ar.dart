@@ -310,7 +310,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get exportData => 'تصدير البيانات';
 
   @override
-  String get exportDataSubtitle => 'تحميل بيانات التطبيق كملف JSON';
+  String get exportDataSubtitle => 'تنزيل بيانات التطبيق كملف JSON';
 
   @override
   String get cancel => 'إلغاء';
@@ -447,4 +447,83 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get contentTypeHint => 'اختر نوع المحتوى المعروض في الشاشة والإشعارات';
+
+  @override
+  String get startupErrorTitle => 'تعذر تشغيل التطبيق';
+
+  @override
+  String get startupRetry => 'إعادة المحاولة';
+
+  @override
+  String get startupRetrying => 'جاري إعادة المحاولة...';
+
+  @override
+  String get startupClearDataRetry => 'مسح البيانات وإعادة المحاولة';
+
+  @override
+  String get startupClearDataRetryTitle => 'مسح البيانات وإعادة المحاولة؟';
+
+  @override
+  String get startupClearDataRetryContent =>
+      'سيؤدي هذا إلى حذف جميع بيانات التطبيق (الإعدادات والإحصائيات والمحفوظات والتطبيقات المحظورة) ثم إعادة المحاولة. ستحتاج إلى إكمال الإعداد مرة أخرى. استخدم هذا الخيار فقط إذا استمرت إعادة المحاولة بالفشل.';
+
+  @override
+  String get startupErrorDatabase =>
+      'تعذر تحميل بيانات التطبيق. حاول مرة أخرى. إذا استمرت المشكلة، أعد تشغيل جهازك.';
+
+  @override
+  String get startupErrorStorage =>
+      'تعذر الوصول إلى تخزين التطبيق. تحقق من مساحة الجهاز ثم حاول مرة أخرى.';
+
+  @override
+  String get startupErrorPermission =>
+      'يحتاج التطبيق إلى صلاحيات للعمل بشكل صحيح. يرجى منح الصلاحيات المطلوبة من الإعدادات.';
+
+  @override
+  String get startupErrorNetwork =>
+      'تم اكتشاف مشكلة في الاتصال. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get startupErrorGeneric =>
+      'حدث خطأ أثناء تشغيل التطبيق. حاول مرة أخرى. إذا استمرت المشكلة، أعد تشغيل التطبيق أو الجهاز.';
+
+  @override
+  String get markedAsLastRead => 'تم التحديد كآخر موضع قراءة';
+
+  @override
+  String get bookmarkRemoved => 'تم حذف المحفوظة';
+
+  @override
+  String get copiedToClipboard => 'تم النسخ إلى الحافظة';
+
+  @override
+  String get settingsTestNotificationIn3s => 'إشعار تجريبي (بعد 3 ثوانٍ)';
+
+  @override
+  String get settingsContentNotificationIn3s =>
+      'سيظهر إشعار المحتوى خلال 3 ثوانٍ';
+
+  @override
+  String settingsFailedWithError(String error) {
+    return 'فشل: $error';
+  }
+
+  @override
+  String get settingsBatteryGuide => 'دليل البطارية والتشغيل التلقائي';
+
+  @override
+  String get settingsBatteryGuideTitle => 'إبقاء حصن يعمل في الخلفية';
+
+  @override
+  String get settingsBatteryGuideBody =>
+      '1. عطّل تحسين البطارية لتطبيق حصن.\n2. فعّل التشغيل التلقائي من إعدادات الشركة المصنعة.\n3. تأكد من السماح بالإشعارات.\n4. افتح التطبيق مرة واحدة بعد إعادة التشغيل أو التحديث.';
+
+  @override
+  String get settingsBatterySettings => 'إعدادات البطارية';
+
+  @override
+  String get settingsAutoStart => 'التشغيل التلقائي';
+
+  @override
+  String get settingsWhitelistHisn => 'إضافة حصن للاستثناء';
 }

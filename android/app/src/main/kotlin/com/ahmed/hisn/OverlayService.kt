@@ -204,6 +204,7 @@ class OverlayService : Service() {
 
     // Store missed prayer info
     private var missedPrayersList: ArrayList<Pair<String, Long>> = ArrayList()
+    private var missedDailyChecksList: ArrayList<String> = ArrayList()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
@@ -238,7 +239,7 @@ class OverlayService : Service() {
              // Backward compatibility or fallback
              val name = intent.getStringExtra("missed_prayer_name")
              val time = intent.getLongExtra("missed_prayer_time", 0L)
-             if (name != null) {
+            if (name != null) {
                  missedPrayersList.clear()
                  missedPrayersList.add(Pair(name, time))
              }
@@ -255,6 +256,23 @@ class OverlayService : Service() {
                     missedPrayersList.clear()
                 }
              }
+        }
+
+        // Capture missing morning/evening checks if present
+        if (intent?.hasExtra("missed_daily_checks_json") == true) {
+            val jsonStr = intent.getStringExtra("missed_daily_checks_json")
+            try {
+                val jsonArray = JSONArray(jsonStr)
+                missedDailyChecksList.clear()
+                for (i in 0 until jsonArray.length()) {
+                    missedDailyChecksList.add(jsonArray.getString(i))
+                }
+                Log.d(TAG, "Received ${missedDailyChecksList.size} missing daily checks")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error parsing missed daily checks json", e)
+            }
+        } else if (packageName != null) {
+            missedDailyChecksList.clear()
         }
 
         Log.d(TAG, "OverlayService onStartCommand")
@@ -1089,8 +1107,8 @@ class OverlayService : Service() {
         
 
         
-        // ===== MISSED PRAYERS SECTION =====
-        if (missedPrayersList.isNotEmpty()) {
+        // ===== MISSED PRAYERS / DAILY CHECKS SECTION =====
+        if (missedPrayersList.isNotEmpty() || missedDailyChecksList.isNotEmpty()) {
             val prayersContainer = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1108,7 +1126,16 @@ class OverlayService : Service() {
                 setPadding(dp(20), dp(16), dp(20), dp(16))
             }
 
-            val prayerHeaderText = if (isArabic) "صلوات فائتة" else "Missed Prayers"
+            val hasPrayers = missedPrayersList.isNotEmpty()
+            val hasDailyChecks = missedDailyChecksList.isNotEmpty()
+            val prayerHeaderText = when {
+                isArabic && hasPrayers && hasDailyChecks -> "صلوات وأذكار فائتة"
+                isArabic && hasPrayers -> "صلوات فائتة"
+                isArabic -> "أذكار مطلوبة"
+                !isArabic && hasPrayers && hasDailyChecks -> "Missed Prayers & Daily Checks"
+                !isArabic && hasPrayers -> "Missed Prayers"
+                else -> "Daily Checks"
+            }
             prayersContainer.addView(android.widget.TextView(applicationContext).apply {
                 text = prayerHeaderText
                 setTextColor(android.graphics.Color.parseColor(goldColor))
@@ -1123,6 +1150,13 @@ class OverlayService : Service() {
             val today = java.time.LocalDate.now().toString()
             
             val arabicNames = mapOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
+            val checkItems = mutableListOf<Pair<String, Boolean>>() // name, isPrayer
+            for ((prayerName, _) in missedPrayersList) {
+                checkItems.add(Pair(prayerName, true))
+            }
+            for (checkName in missedDailyChecksList) {
+                checkItems.add(Pair(checkName, false))
+            }
 
             val rowsContainer = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
@@ -1132,8 +1166,8 @@ class OverlayService : Service() {
                 )
             }
 
-            val totalPrayers = missedPrayersList.size
-            val splitIndex = (totalPrayers + 1) / 2
+            val totalItems = checkItems.size
+            val splitIndex = (totalItems + 1) / 2
             
             var currentRow = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1141,14 +1175,14 @@ class OverlayService : Service() {
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    if (totalPrayers > splitIndex) bottomMargin = dp(8)
+                    if (totalItems > splitIndex) bottomMargin = dp(8)
                 }
-                weightSum = if (totalPrayers < splitIndex) totalPrayers.toFloat() else splitIndex.toFloat()
+                weightSum = if (totalItems < splitIndex) totalItems.toFloat() else splitIndex.toFloat()
             }
             rowsContainer.addView(currentRow)
 
             var index = 0
-            for ((pName, _) in missedPrayersList) {
+            for ((itemName, isPrayerItem) in checkItems) {
                 if (index == splitIndex) {
                     currentRow = android.widget.LinearLayout(applicationContext).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1156,12 +1190,28 @@ class OverlayService : Service() {
                             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                         )
-                        weightSum = (totalPrayers - splitIndex).toFloat()
+                        weightSum = (totalItems - splitIndex).toFloat()
                     }
                     rowsContainer.addView(currentRow)
                 }
 
-                val displayName = if (isArabic) "صليت ${arabicNames[pName] ?: pName}" else "$pName"
+                val displayName = if (isPrayerItem) {
+                    if (isArabic) "صليت ${arabicNames[itemName] ?: itemName}" else itemName
+                } else {
+                    if (isArabic) {
+                        when (itemName) {
+                            Constants.DailyCheckKeys.MORNING_ADHKAR -> "قرأت أذكار الصباح"
+                            Constants.DailyCheckKeys.EVENING_ADHKAR -> "قرأت أذكار المساء"
+                            else -> itemName
+                        }
+                    } else {
+                        when (itemName) {
+                            Constants.DailyCheckKeys.MORNING_ADHKAR -> "Morning Adhkar"
+                            Constants.DailyCheckKeys.EVENING_ADHKAR -> "Evening Adhkar"
+                            else -> itemName
+                        }
+                    }
+                }
             
                 // Item Container
                 val itemContainer = android.widget.LinearLayout(applicationContext).apply {
@@ -1195,11 +1245,16 @@ class OverlayService : Service() {
                     setOnCheckedChangeListener { _, isChecked ->
                         if (isChecked) {
                             try {
-                                prefs.edit().putBoolean(Constants.PrayerKeys.getCompletedKey(today, pName), true).apply()
+                                val completedKey = if (isPrayerItem) {
+                                    Constants.PrayerKeys.getCompletedKey(today, itemName)
+                                } else {
+                                    Constants.DailyCheckKeys.getCompletedKey(today, itemName)
+                                }
+                                prefs.edit().putBoolean(completedKey, true).apply()
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
                             } catch (e: Exception) {
-                                Log.e(TAG, "Error marking prayer complete", e)
+                                Log.e(TAG, "Error marking check complete", e)
                             }
                         }
                     }

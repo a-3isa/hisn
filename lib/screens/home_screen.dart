@@ -297,7 +297,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Tooltip(
-              message: LocaleHelper.isArabic ? 'تبرع' : 'Donate',
+              message: LocaleHelper.isArabic ? 'دعم' : 'Support',
               child: InkWell(
                 onTap: () {
                   Navigator.push(
@@ -328,7 +328,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       // const SizedBox(height: 1),
                       Text(
-                        LocaleHelper.isArabic ? 'تبرع' : 'Donate',
+                        LocaleHelper.isArabic ? 'دعم' : 'Support',
                         style: TextStyle(
                           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                           fontSize: 11,

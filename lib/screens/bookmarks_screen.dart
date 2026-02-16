@@ -4,6 +4,7 @@ import '../models/quran_verse.dart';
 import '../services/storage_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
+import '../l10n/generated/app_localizations.dart';
 
 import '../services/database_service.dart';
 import 'surah_screen_new.dart';
@@ -112,6 +113,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           ),
           onDismissed: (_) async {
             final messenger = ScaffoldMessenger.of(context);
+            final l10n = AppLocalizations.of(context);
             await StorageService.removeBookmark(verse);
             // Verify removal by reloading or manual removal from list
             if (!mounted) return;
@@ -120,7 +122,15 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               _bookmarks.removeAt(index);
             });
             messenger.showSnackBar(
-              const SnackBar(content: Text('Bookmark removed')),
+              // Falls back safely if localization is temporarily unavailable.
+              SnackBar(
+                content: Text(
+                  l10n?.bookmarkRemoved ??
+                      (LocaleHelper.isArabic
+                          ? 'تم حذف المحفوظة'
+                          : 'Bookmark removed'),
+                ),
+              ),
             );
           },
           child: Container(
@@ -162,13 +172,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         IconButton(
                           icon: const Icon(Icons.menu_book, size: 20),
                           color: AppConstants.textSecondary,
-                          tooltip: 'Tafseer',
+                          tooltip: LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
                           onPressed: () => _showTafseer(context, verse),
                         ),
                         IconButton(
                           icon: const Icon(Icons.arrow_forward, size: 20),
                           color: AppConstants.textSecondary,
-                          tooltip: 'Go to Page',
+                          tooltip: LocaleHelper.isArabic ? 'اذهب للصفحة' : 'Go to Page',
                           onPressed: () {
                             Navigator.push(
                               context,
@@ -192,8 +202,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                               ),
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Copied to clipboard'),
+                              SnackBar(
+                                content: Text(
+                                  AppLocalizations.of(context)
+                                          ?.copiedToClipboard ??
+                                      (LocaleHelper.isArabic
+                                          ? 'تم النسخ إلى الحافظة'
+                                          : 'Copied to clipboard'),
+                                ),
                               ),
                             );
                           },
@@ -274,9 +290,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Tafseer',
-                            style: TextStyle(
+                          Text(
+                            LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
+                            style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 14,
                               color: AppConstants.textSecondary,
@@ -320,20 +336,24 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     }
 
                     if (snapshot.hasError) {
-                      return const Center(
+                      return Center(
                         child: Text(
-                          'Error loading Tafseer',
-                          style: TextStyle(color: AppConstants.error),
+                          LocaleHelper.isArabic
+                              ? 'تعذر تحميل التفسير'
+                              : 'Error loading Tafseer',
+                          style: const TextStyle(color: AppConstants.error),
                         ),
                       );
                     }
 
                     final tafseer = snapshot.data;
                     if (tafseer == null) {
-                      return const Center(
+                      return Center(
                         child: Text(
-                          'Tafseer not available',
-                          style: TextStyle(color: AppConstants.textSecondary),
+                          LocaleHelper.isArabic
+                              ? 'التفسير غير متاح'
+                              : 'Tafseer not available',
+                          style: const TextStyle(color: AppConstants.textSecondary),
                         ),
                       );
                     }

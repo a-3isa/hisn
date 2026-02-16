@@ -51,13 +51,13 @@
 			<string>remote-notification</string>
 		</array>
 		<key>NSFamilyControlsUsageDescription</key>
-		<string>Hisn uses Screen Time to help you pause and reflect with Quranic verses when opening selected apps.</string>
+		<string>Hisn uses Screen Time to help you pause and reflect with Quranic verses when opening selected apps. يستخدم حصن ميزة مدة استخدام الجهاز لمساعدتك على التوقف والتأمل بآيات القرآن عند فتح التطبيقات المحددة.</string>
 		<key>NSUserNotificationsUsageDescription</key>
-		<string>Hisn sends gentle reminders to reflect on the verses you've read.</string>
+		<string>Hisn sends gentle reminders to reflect on the verses you've read. يرسل حصن تذكيرات لطيفة للتأمل في الآيات التي قرأتها.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Hisn may use your location to provide accurate prayer times and local reminders.</string>
+		<string>Hisn may use your location to provide accurate prayer times and local reminders. قد يستخدم حصن موقعك لتقديم أوقات صلاة دقيقة وتذكيرات محلية.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Hisn may use your location to provide accurate prayer times and local reminders.</string>
+		<string>Hisn may use your location to provide accurate prayer times and local reminders. قد يستخدم حصن موقعك لتقديم أوقات صلاة دقيقة وتذكيرات محلية.</string>
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 		<key>UIStatusBarHidden</key>

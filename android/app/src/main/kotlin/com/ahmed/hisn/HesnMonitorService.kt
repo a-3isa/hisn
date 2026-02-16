@@ -708,9 +708,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         Log.d(TAG, "Saved last shown time (pre-show): $now")
 
         try {
-            // New Feature: Prayer Check
-            // Check if ANY prayer times have passed and not been completed
+            // New Feature: Prayer + Morning/Evening checks
             val missedPrayers = checkForIncompletePrayers()
+            val missingDailyChecks = checkForIncompleteMorningEveningChecks()
             
             val intent = Intent(this, OverlayService::class.java).apply {
                 // Attach PREFETCHED content if available
@@ -731,6 +731,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     putExtra("missed_prayers_json", jsonArray.toString())
                     
                     Log.d(TAG, "Attached ${missedPrayers.size} missed prayers")
+                }
+
+                if (missingDailyChecks.isNotEmpty()) {
+                    val checksJson = org.json.JSONArray()
+                    for (check in missingDailyChecks) {
+                        checksJson.put(check)
+                    }
+                    putExtra("missed_daily_checks_json", checksJson.toString())
+                    Log.d(TAG, "Attached ${missingDailyChecks.size} missing daily checks")
                 }
             }
 
@@ -808,6 +817,45 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.e(TAG, "Error checking prayer status", e)
         }
         return missedPrayers
+    }
+
+    private fun checkForIncompleteMorningEveningChecks(): List<String> {
+        val missingChecks = mutableListOf<String>()
+        try {
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            val today = java.time.LocalDate.now().toString()
+            val now = System.currentTimeMillis()
+
+            val fajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
+            val dhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
+            val asr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
+            val maghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+
+            val inMorningWindow = fajr > 0L && dhuhr > 0L && now >= fajr && now < dhuhr
+            if (inMorningWindow) {
+                val morningKey = Constants.DailyCheckKeys.getCompletedKey(
+                    today,
+                    Constants.DailyCheckKeys.MORNING_ADHKAR
+                )
+                if (!prefs.getBoolean(morningKey, false)) {
+                    missingChecks.add(Constants.DailyCheckKeys.MORNING_ADHKAR)
+                }
+            }
+
+            val inEveningWindow = asr > 0L && maghrib > 0L && now >= asr && now < maghrib
+            if (inEveningWindow) {
+                val eveningKey = Constants.DailyCheckKeys.getCompletedKey(
+                    today,
+                    Constants.DailyCheckKeys.EVENING_ADHKAR
+                )
+                if (!prefs.getBoolean(eveningKey, false)) {
+                    missingChecks.add(Constants.DailyCheckKeys.EVENING_ADHKAR)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error checking morning/evening checks", e)
+        }
+        return missingChecks
     }
     
     /**

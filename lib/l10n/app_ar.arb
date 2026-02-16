@@ -114,8 +114,6 @@
   "ok": "حسناً",
   "privacyAndData": "الخصوصية والبيانات",
   "privacyPolicySubtitle": "عرض سياسة الخصوصية",
-  "exportData": "تصدير البيانات",
-  "exportDataSubtitle": "تحميل بيانات التطبيق كملف JSON",
   "clearDataSubtitle": "حذف جميع البيانات وإعادة تعيين الإعدادات",
   "restoreHiddenSections": "استعادة الأقسام المخفية",
   "helpTopic1Title": "كيف تعمل شاشات التذكير؟",
@@ -138,5 +136,35 @@
   "contentTypeQuran": "القرآن فقط",
   "contentTypeAdhkar": "الأذكار فقط",
   "contentTypeBoth": "الاثنان (القرآن والأذكار)",
-  "contentTypeHint": "اختر نوع المحتوى المعروض في الشاشة والإشعارات"
+  "contentTypeHint": "اختر نوع المحتوى المعروض في الشاشة والإشعارات",
+  "startupErrorTitle": "تعذر تشغيل التطبيق",
+  "startupRetry": "إعادة المحاولة",
+  "startupRetrying": "جاري إعادة المحاولة...",
+  "startupClearDataRetry": "مسح البيانات وإعادة المحاولة",
+  "startupClearDataRetryTitle": "مسح البيانات وإعادة المحاولة؟",
+  "startupClearDataRetryContent": "سيؤدي هذا إلى حذف جميع بيانات التطبيق (الإعدادات والإحصائيات والمحفوظات والتطبيقات المحظورة) ثم إعادة المحاولة. ستحتاج إلى إكمال الإعداد مرة أخرى. استخدم هذا الخيار فقط إذا استمرت إعادة المحاولة بالفشل.",
+  "startupErrorDatabase": "تعذر تحميل بيانات التطبيق. حاول مرة أخرى. إذا استمرت المشكلة، أعد تشغيل جهازك.",
+  "startupErrorStorage": "تعذر الوصول إلى تخزين التطبيق. تحقق من مساحة الجهاز ثم حاول مرة أخرى.",
+  "startupErrorPermission": "يحتاج التطبيق إلى صلاحيات للعمل بشكل صحيح. يرجى منح الصلاحيات المطلوبة من الإعدادات.",
+  "startupErrorNetwork": "تم اكتشاف مشكلة في الاتصال. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "startupErrorGeneric": "حدث خطأ أثناء تشغيل التطبيق. حاول مرة أخرى. إذا استمرت المشكلة، أعد تشغيل التطبيق أو الجهاز.",
+  "markedAsLastRead": "تم التحديد كآخر موضع قراءة",
+  "bookmarkRemoved": "تم حذف المحفوظة",
+  "copiedToClipboard": "تم النسخ إلى الحافظة",
+  "settingsTestNotificationIn3s": "إشعار تجريبي (بعد 3 ثوانٍ)",
+  "settingsContentNotificationIn3s": "سيظهر إشعار المحتوى خلال 3 ثوانٍ",
+  "settingsFailedWithError": "فشل: {error}",
+  "@settingsFailedWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBatteryGuide": "دليل البطارية والتشغيل التلقائي",
+  "settingsBatteryGuideTitle": "إبقاء حصن يعمل في الخلفية",
+  "settingsBatteryGuideBody": "1. عطّل تحسين البطارية لتطبيق حصن.\n2. فعّل التشغيل التلقائي من إعدادات الشركة المصنعة.\n3. تأكد من السماح بالإشعارات.\n4. افتح التطبيق مرة واحدة بعد إعادة التشغيل أو التحديث.",
+  "settingsBatterySettings": "إعدادات البطارية",
+  "settingsAutoStart": "التشغيل التلقائي",
+  "settingsWhitelistHisn": "إضافة حصن للاستثناء"
 }

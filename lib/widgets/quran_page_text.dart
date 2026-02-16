@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../utils/constants.dart';
+import '../utils/locale_helper.dart';
+import '../l10n/generated/app_localizations.dart';
 
 class QuranPageText extends StatefulWidget {
   final Map<int, List<QuranVerse>> versesBySurah;
@@ -150,15 +152,23 @@ class _QuranPageTextState extends State<QuranPageText>
               children: [
                 _buildActionButton(
                   Icons.bookmark_added_rounded,
-                  'Set Last Read',
+                  LocaleHelper.isArabic ? 'تحديد كآخر قراءة' : 'Set Last Read',
                   () async {
                     await StorageService.setLastReadFromVerse(
                       surah: verse.surahNumber,
                       ayah: verse.ayaNumber,
                     );
                     if (context.mounted) {
+                      final l10n = AppLocalizations.of(context);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Marked as last read')),
+                        SnackBar(
+                          content: Text(
+                            l10n?.markedAsLastRead ??
+                                (LocaleHelper.isArabic
+                                    ? 'تم التحديد كآخر موضع قراءة'
+                                    : 'Marked as last read'),
+                          ),
+                        ),
                       );
                       Navigator.pop(context);
                       setState(() {});
@@ -171,7 +181,9 @@ class _QuranPageTextState extends State<QuranPageText>
                     final isBookmarked = StorageService.isBookmarked(verse);
                     return _buildActionButton(
                       isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                      isBookmarked ? 'Saved' : 'Save',
+                      isBookmarked
+                          ? (LocaleHelper.isArabic ? 'محفوظ' : 'Saved')
+                          : (LocaleHelper.isArabic ? 'حفظ' : 'Save'),
                       () async {
                         if (isBookmarked) {
                           await StorageService.removeBookmark(verse);
@@ -184,16 +196,24 @@ class _QuranPageTextState extends State<QuranPageText>
                     );
                   },
                 ),
-                _buildActionButton(Icons.share, 'Share', () {
+                _buildActionButton(
+                  Icons.share,
+                  LocaleHelper.isArabic ? 'مشاركة' : 'Share',
+                  () {
                   Share.share(
                     '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
                   );
                   Navigator.pop(context);
-                }),
-                _buildActionButton(Icons.menu_book, 'Tafseer', () {
+                },
+                ),
+                _buildActionButton(
+                  Icons.menu_book,
+                  LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
+                  () {
                   Navigator.pop(context);
                   _showTafseer(context, verse);
-                }),
+                },
+                ),
               ],
             ),
           ],
@@ -590,9 +610,9 @@ class _QuranPageTextState extends State<QuranPageText>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Tafseer',
-                                style: TextStyle(
+                              Text(
+                                LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
+                                style: const TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 14,
                                   color: AppConstants.textSecondary,
@@ -637,20 +657,24 @@ class _QuranPageTextState extends State<QuranPageText>
                         }
 
                         if (snapshot.hasError) {
-                          return const Center(
+                          return Center(
                             child: Text(
-                              'Error loading Tafseer',
-                              style: TextStyle(color: AppConstants.error),
+                              LocaleHelper.isArabic
+                                  ? 'تعذر تحميل التفسير'
+                                  : 'Error loading Tafseer',
+                              style: const TextStyle(color: AppConstants.error),
                             ),
                           );
                         }
 
                         final tafseer = snapshot.data;
                         if (tafseer == null) {
-                          return const Center(
+                          return Center(
                             child: Text(
-                              'Tafseer not available',
-                              style: TextStyle(
+                              LocaleHelper.isArabic
+                                  ? 'التفسير غير متاح'
+                                  : 'Tafseer not available',
+                              style: const TextStyle(
                                 color: AppConstants.textSecondary,
                               ),
                             ),

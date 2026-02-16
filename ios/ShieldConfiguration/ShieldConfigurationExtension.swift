@@ -24,6 +24,7 @@ private struct AppGroupHelper {
 class ShieldConfigurationProvider: ShieldConfigurationDataSource {
     
     override func configuration(shielding application: Application) -> ShieldConfiguration {
+        let isArabic = Locale.current.languageCode == "ar"
         // Read ayah data from App Group
         let ayahData = AppGroupHelper.readAyahData()
         let ayahText = ayahData?["ayah_text"] as? String ?? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
@@ -40,8 +41,7 @@ class ShieldConfigurationProvider: ShieldConfigurationDataSource {
             iconName = "moon.stars.fill" // Appropriate for spiritual reflection
         }
         
-        // Fixed title as requested
-        let titleText = "Take a moment"
+        let titleText = isArabic ? "خذ لحظة تذكّر" : "Take a moment"
         
         // Format subtitle: Text + visual separation + Ref
         let subtitleText: String
@@ -59,7 +59,10 @@ class ShieldConfigurationProvider: ShieldConfigurationDataSource {
             icon: icon,
             title: ShieldConfiguration.Label(text: titleText, color: .label),
             subtitle: ShieldConfiguration.Label(text: subtitleText, color: .label),
-            primaryButtonLabel: ShieldConfiguration.Label(text: "I have read, proceed", color: .systemBlue)
+            primaryButtonLabel: ShieldConfiguration.Label(
+                text: isArabic ? "قرأت، متابعة" : "I have read, proceed",
+                color: .systemBlue
+            )
         )
     }
     

@@ -272,9 +272,10 @@ class UnlockCoordinator {
         
         self.flutterChannel.invokeMethod("getNotificationPayload", arguments: nil) { [weak self] result in
             guard let self = self else { return }
-            
-            var title = "Time for a moment"
-            var body = "Read an Ayah to continue using your app"
+
+            let isArabic = Locale.current.languageCode == "ar"
+            var title = isArabic ? "خذ لحظة تذكّر" : "Time for a moment"
+            var body = isArabic ? "اقرأ آية ثم تابع استخدام التطبيق" : "Read an Ayah to continue using your app"
             var finalUserInfo = userInfo
             
             if let dict = result as? [String: Any] {

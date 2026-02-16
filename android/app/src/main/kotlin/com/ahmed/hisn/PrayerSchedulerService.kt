@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import java.util.Calendar
 
 class PrayerSchedulerService : Service() {
 
@@ -202,11 +203,38 @@ class PrayerSchedulerService : Service() {
  * BroadcastReceiver that triggers when prayer time alarm fires
  */
 class PrayerAlarmReceiver : BroadcastReceiver() {
+    companion object {
+        private const val TAG = "PrayerAlarmReceiver"
+        private const val EARLY_TRIGGER_GUARD_MS = 30_000L
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val prayerName = intent.getStringExtra("prayer_name") ?: return
         val prayerTime = intent.getLongExtra("prayer_time", 0)
-        
-        Log.d("PrayerAlarmReceiver", "Prayer time reached: $prayerName")
+        val now = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+
+        Log.d(TAG, "Prayer alarm received: $prayerName, scheduledAt=$prayerTime, now=$now")
+
+        // Guard against stale alarms that fire earlier than the latest synced prayer time.
+        // This happens when an old pending alarm survives while Flutter has already synced
+        // newer prayer times to SharedPreferences.
+        val syncedPrayerTime = getSyncedPrayerTime(prefs, prayerName)
+        val isStaleEarlyAlarm =
+            prayerTime > 0 &&
+            syncedPrayerTime > 0 &&
+            prayerTime + EARLY_TRIGGER_GUARD_MS < syncedPrayerTime &&
+            now + EARLY_TRIGGER_GUARD_MS < syncedPrayerTime
+
+        if (isStaleEarlyAlarm) {
+            Log.w(
+                TAG,
+                "Ignoring stale early alarm for $prayerName. " +
+                    "scheduledAt=$prayerTime, syncedNext=$syncedPrayerTime, now=$now"
+            )
+            PrayerSchedulerService.scheduleAlarms(context)
+            return
+        }
 
         // 1. Reschedule for tomorrow (Fallback safety)
         // This ensures the chain continues even if app isn't opened.
@@ -225,7 +253,6 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         try {
             // Check if prayer already completed ...
             // (Existing logic) ...
-            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             val today = java.time.LocalDate.now().toString()
             val completionKey = Constants.PrayerKeys.getCompletedKey(today, prayerName)
             val isCompleted = prefs.getBoolean(completionKey, false)
@@ -235,16 +262,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 HesnMonitorService.checkAndRestartIfNeeded(context)
                 
                 // Start Adhan Service
-                Log.d("PrayerAlarmReceiver", "Prayer time reached ($prayerName), starting Adhan.")
+                Log.d(TAG, "Prayer time reached ($prayerName), starting Adhan.")
                 try {
                     AdhanService.start(context, prayerName)
                 } catch (e: Exception) {
-                    Log.e("PrayerAlarmReceiver", "Failed to start AdhanService", e)
+                    Log.e(TAG, "Failed to start AdhanService", e)
                     // Fallback: Post a high-priority notification if Service start fails
                     showFallbackNotification(context, prayerName)
                 }
             } else {
-                Log.d("PrayerAlarmReceiver", "$prayerName already completed, skipping overlay")
+                Log.d(TAG, "$prayerName already completed, skipping overlay")
             }
         } finally {
             if (wakeLock.isHeld) {
@@ -256,7 +283,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     private fun scheduleNextDayAlarm(context: Context, prayerName: String, lastTime: Long) {
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val nextTime = lastTime + (24 * 60 * 60 * 1000) // +24 Hours (Approximation)
+            // Add one calendar day in local timezone (safer than fixed +24h across DST).
+            val nextTime = Calendar.getInstance().apply {
+                timeInMillis = lastTime
+                add(Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
 
             val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
                 action = "com.ahmed.hisn.ACTION_PRAYER_TIME"
@@ -294,9 +325,37 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     pendingIntent
                 )
             }
-            Log.d("PrayerAlarmReceiver", "Rescheduled $prayerName (Backup) for +24h")
+            // Keep native prayer key aligned with fallback chain in case app is not opened.
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            getPrayerTimePrefKey(prayerName)?.let { key ->
+                prefs.edit().putLong(key, nextTime).apply()
+            }
+
+            Log.d(TAG, "Rescheduled $prayerName backup alarm for next local day: $nextTime")
         } catch (e: Exception) {
-            Log.e("PrayerAlarmReceiver", "Failed to reschedule backup alarm", e)
+            Log.e(TAG, "Failed to reschedule backup alarm", e)
+        }
+    }
+
+    private fun getSyncedPrayerTime(prefs: android.content.SharedPreferences, prayerName: String): Long {
+        return when (prayerName.lowercase()) {
+            "fajr" -> prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
+            "dhuhr" -> prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
+            "asr" -> prefs.getLong(Constants.PrayerKeys.ASR, 0L)
+            "maghrib" -> prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+            "isha" -> prefs.getLong(Constants.PrayerKeys.ISHA, 0L)
+            else -> 0L
+        }
+    }
+
+    private fun getPrayerTimePrefKey(prayerName: String): String? {
+        return when (prayerName.lowercase()) {
+            "fajr" -> Constants.PrayerKeys.FAJR
+            "dhuhr" -> Constants.PrayerKeys.DHUHR
+            "asr" -> Constants.PrayerKeys.ASR
+            "maghrib" -> Constants.PrayerKeys.MAGHRIB
+            "isha" -> Constants.PrayerKeys.ISHA
+            else -> null
         }
     }
 

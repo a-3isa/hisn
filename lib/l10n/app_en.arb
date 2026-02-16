@@ -150,8 +150,6 @@
 
   "privacyAndData": "Privacy & Data",
   "privacyPolicySubtitle": "View our privacy policy",
-  "exportData": "Export Data",
-  "exportDataSubtitle": "Download your app data as JSON",
   "clearDataSubtitle": "Delete all app data and reset to defaults",
   "restoreHiddenSections": "Restore Hidden Sections",
   "helpTopic1Title": "How do overlays work?",
@@ -174,5 +172,35 @@
   "contentTypeQuran": "Quran only",
   "contentTypeAdhkar": "Adhkar only",
   "contentTypeBoth": "Both (Quran & Adhkar)",
-  "contentTypeHint": "Choose what content to show in overlays and notifications"
+  "contentTypeHint": "Choose what content to show in overlays and notifications",
+  "startupErrorTitle": "Unable to Start App",
+  "startupRetry": "Retry",
+  "startupRetrying": "Retrying...",
+  "startupClearDataRetry": "Clear Data & Retry",
+  "startupClearDataRetryTitle": "Clear Data & Retry?",
+  "startupClearDataRetryContent": "This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. You will need to complete setup again. Use this only if Retry keeps failing.",
+  "startupErrorDatabase": "Unable to load app data. Please try again. If the problem persists, try restarting your device.",
+  "startupErrorStorage": "Unable to access app storage. Please check your device storage and try again.",
+  "startupErrorPermission": "App needs permission to function properly. Please grant required permissions in settings.",
+  "startupErrorNetwork": "Connection issue detected. Please check your internet connection and try again.",
+  "startupErrorGeneric": "An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.",
+  "markedAsLastRead": "Marked as last read",
+  "bookmarkRemoved": "Bookmark removed",
+  "copiedToClipboard": "Copied to clipboard",
+  "settingsTestNotificationIn3s": "Test notification (in 3s)",
+  "settingsContentNotificationIn3s": "Content notification in 3 seconds",
+  "settingsFailedWithError": "Failed: {error}",
+  "@settingsFailedWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBatteryGuide": "Battery & Auto-start Guide",
+  "settingsBatteryGuideTitle": "Keep Hisn alive in background",
+  "settingsBatteryGuideBody": "1. Disable battery optimization for Hisn.\n2. Enable auto-start on your OEM settings.\n3. Keep notifications allowed.\n4. Open the app once after reboot/update.",
+  "settingsBatterySettings": "Battery Settings",
+  "settingsAutoStart": "Auto-start",
+  "settingsWhitelistHisn": "Whitelist Hisn"
 }

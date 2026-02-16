@@ -20,6 +20,7 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
   PrayerTimes? _prayerTimes;
   Map<PrayerName, bool> _prayerStatus = {};
   bool _isLoading = true;
+  String? _lastSyncedPrayerTimesSignature;
 
   @override
   void initState() {
@@ -57,9 +58,20 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     // Sync to native for overlay
     if (times != null) {
       await prayerService.syncPrayerTimesToNative();
-      // Optimization: Don't restart scheduler on every UI refresh.
-      // Alarms are persistent and recursively verified.
-      // await PrayerServiceHelper.startPrayerScheduler();
+      final signature = [
+        times.fajr.millisecondsSinceEpoch,
+        times.dhuhr.millisecondsSinceEpoch,
+        times.asr.millisecondsSinceEpoch,
+        times.maghrib.millisecondsSinceEpoch,
+        times.isha.millisecondsSinceEpoch,
+      ].join('_');
+
+      // Re-apply alarms only when prayer times actually changed.
+      // This keeps native alarms aligned with the times shown in UI.
+      if (_lastSyncedPrayerTimesSignature != signature) {
+        await prayerService.startPrayerScheduler();
+        _lastSyncedPrayerTimesSignature = signature;
+      }
     }
 
     if (mounted) {

@@ -41,4 +41,13 @@ object Constants {
             return "flutter.prayer_completed_${date}_${prayerName.lowercase()}"
         }
     }
+
+    object DailyCheckKeys {
+        const val MORNING_ADHKAR = "morning_adhkar"
+        const val EVENING_ADHKAR = "evening_adhkar"
+
+        fun getCompletedKey(date: String, checkName: String): String {
+            return "flutter.daily_check_completed_${date}_${checkName.lowercase()}"
+        }
+    }
 }

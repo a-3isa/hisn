@@ -1,41 +1,13 @@
 #!/usr/bin/env ruby
-# Run this script before building the no–Family-Controls iOS app (e.g. on CI).
-# It removes ShieldAction and ShieldConfiguration from the Runner target so they
-# are not built or signed (no Family Controls provisioning needed).
-# Restore the project from git if you need to build the full app again.
-# Works no matter where the script is run from (repo root, ios/, or script dir).
+# T018: Shield extensions (ShieldAction, ShieldConfiguration) have been removed from the project
+# (006-ios-blocked-app-notification). This script is now a no-op.
+#
+# Previously: Removed Shield extensions and switched Runner to no-FC entitlements for CI builds.
+# The overlay has been replaced with content notifications; extensions are no longer in the project.
+puts "Shield extensions removed from project (006). Nothing to strip."
+exit 0
 
-# Try several possible locations for the Xcode project (depends on CWD and script location).
-candidates = [
-  File.expand_path('../Runner.xcodeproj/project.pbxproj', __dir__),  # run from repo root: script in ios/scripts/
-  File.expand_path('ios/Runner.xcodeproj/project.pbxproj', Dir.pwd),   # run from repo root
-  File.expand_path('Runner.xcodeproj/project.pbxproj', Dir.pwd),       # run from ios/
-]
-pbxproj = candidates.find { |p| File.exist?(p) }
-unless pbxproj
-  puts "Error: project.pbxproj not found. Tried:"
-  candidates.each { |c| puts "  - #{c}" }
-  exit 1
-end
-puts "Using: #{pbxproj}"
-
-content = File.read(pbxproj)
-
-# Remove Shield extensions from "Embed App Extensions" phase (Runner target).
-content.gsub!(/\s*D0C20001000000000000000E \/\* ShieldAction\.appex in Embed App Extensions \*\/,\n/, '')
-content.gsub!(/\s*D0C20002000000000000000E \/\* ShieldConfiguration\.appex in Embed App Extensions \*\/,\n/, '')
-
-# Remove Shield extension target dependencies from Runner target.
-content.gsub!(/\s*D0C200010000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
-content.gsub!(/\s*D0C200020000000000000010 \/\* PBXTargetDependency \*\/,\n/, '')
-
-# Override Runner's build configurations (Debug, Release, Profile, etc.) to use no-FC entitlements and Swift flag.
-# Run this script AFTER "pod install" so CocoaPods has already set baseConfigurationReference.
-# We match by looking for the CODE_SIGN_ENTITLEMENTS entry inside Runner's build settings.
-content.gsub!(
-  /(CODE_SIGN_ENTITLEMENTS = Runner\/Runner)\.entitlements;/m,
-  "\\1NoFamilyControls.entitlements;\n\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = \"$(inherited) HESN_NO_FAMILY_CONTROLS\";"
-)
-
-File.write(pbxproj, content)
-puts "Stripped Shield extensions and set Runner Release to no-FC (entitlements + Swift). Run after pod install. Use main app profile only (no Family Controls)."
+# === Original script (kept for reference) ===
+# candidates = [...]
+# content.gsub!(...) # Remove Shield extensions from embed phase
+# content.gsub!(...) # Override Runner to no-FC entitlements

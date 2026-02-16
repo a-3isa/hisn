@@ -27,7 +27,7 @@ class FirebaseService {
 
     try {
       if (kDebugMode) {
-        debugPrint('[FirebaseService] Ã°Å¸Å¡â‚¬ Starting Firebase initialization...');
+        debugPrint('[FirebaseService] Starting Firebase initialization...');
       }
 
       // Initialize Firebase core
@@ -41,7 +41,7 @@ class FirebaseService {
       _isInitialized = true;
 
       if (kDebugMode) {
-        debugPrint('[FirebaseService] Ã¢Å“â€¦ Firebase Core initialized');
+        debugPrint('[FirebaseService] Firebase Core initialized');
       }
 
       // Start FCM setup in background without awaiting it to unblock app startup
@@ -84,7 +84,7 @@ class FirebaseService {
       if (hasConnectivity && !_lastConnectivityState) {
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Ã°Å¸Å’Â Connectivity restored - retrying health_check topic subscription',
+            '[FirebaseService] Connectivity restored - retrying health_check topic subscription',
           );
         }
         ensureHealthCheckTopicSubscribed().catchError((_) {});
@@ -99,11 +99,11 @@ class FirebaseService {
       // Set up foreground message handler
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         if (kDebugMode) {
-          debugPrint('Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â');
-          debugPrint('[FirebaseService] Ã°Å¸â€â€ FCM FOREGROUND MESSAGE RECEIVED');
+          debugPrint('----------------------------------------');
+          debugPrint('[FirebaseService] FCM FOREGROUND MESSAGE RECEIVED');
           debugPrint('[FirebaseService]    MessageId: ${message.messageId}');
           debugPrint('[FirebaseService]    Data: ${message.data}');
-          debugPrint('Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â');
+          debugPrint('----------------------------------------');
         }
       });
 
@@ -125,7 +125,7 @@ class FirebaseService {
           onTimeout: () => 'timeout',
         );
         debugPrint('[FirebaseService] FCM Token: $token');
-        debugPrint('[FirebaseService] Ã¢Å“â€¦ FCM background setup complete');
+        debugPrint('[FirebaseService] FCM background setup complete');
       }
     } catch (e) {
       ErrorHandler.logError(
@@ -142,7 +142,7 @@ class FirebaseService {
     if (!await _hasConnectivity()) {
       if (kDebugMode) {
         debugPrint(
-          '[FirebaseService] Ã¢Å¡Â Ã¯Â¸Â No internet - skipping health_check topic subscription. '
+          '[FirebaseService] No internet - skipping health_check topic subscription. '
           'Will retry when connection is available.',
         );
       }
@@ -163,7 +163,7 @@ class FirebaseService {
             );
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Ã¢Å“â€¦ Subscribed to $_healthCheckTopic topic (attempt $attempt)',
+            '[FirebaseService] Subscribed to $_healthCheckTopic topic (attempt $attempt)',
           );
         }
         return;
@@ -177,7 +177,7 @@ class FirebaseService {
         }
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Ã¢Å¡Â Ã¯Â¸Â Topic subscribe attempt $attempt failed: $e. Retrying...',
+            '[FirebaseService] Topic subscribe attempt $attempt failed: $e. Retrying...',
           );
         }
         await Future<void>.delayed(Duration(seconds: attempt * 2));
@@ -207,11 +207,11 @@ class FirebaseService {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     if (kDebugMode) {
-      debugPrint('Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â');
-      debugPrint('[Background] Ã°Å¸â€â€ FCM BACKGROUND MESSAGE');
+      debugPrint('----------------------------------------');
+      debugPrint('[Background] FCM BACKGROUND MESSAGE');
       debugPrint('[Background]    MessageId: ${message.messageId}');
       debugPrint('[Background]    Data: ${message.data}');
-      debugPrint('Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â');
+      debugPrint('----------------------------------------');
     }
   }
 }

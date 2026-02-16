@@ -13,6 +13,8 @@ Auto-generated from all feature plans. Last updated: 2026-02-14
 - N/A (report is a markdown file, versioned in git) (004-project-review-rating)
 - Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + flutter_test (existing), test_coverage (for coverage reporting), flutter_analyzer (built-in), markdown documentation tools (005-implement-analysis-recommendations)
 - N/A (tests, documentation, and metrics are code/files, not data storage) (005-implement-analysis-recommendations)
+- Dart 3.x (Flutter), Swift 5.x (iOS) + Flutter, FamilyControls, ManagedSettings, DeviceActivity, UserNotifications (006-ios-blocked-app-notification)
+- App Group UserDefaults (shared with DeviceActivityMonitor); SharedPreferences (Flutter) (006-ios-blocked-app-notification)
 
 - Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Hive, SharedPreferences, sqflite, quran_library, device_apps, Firebase Messaging, GetX (001-core-flow)
 
@@ -32,9 +34,9 @@ tests/
 Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS): Follow standard conventions
 
 ## Recent Changes
+- 006-ios-blocked-app-notification: Added Dart 3.x (Flutter), Swift 5.x (iOS) + Flutter, FamilyControls, ManagedSettings, DeviceActivity, UserNotifications
 - 005-implement-analysis-recommendations: Added Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + flutter_test (existing), test_coverage (for coverage reporting), flutter_analyzer (built-in), markdown documentation tools
 - 004-project-review-rating: Added Markdown (report format), Python 3.x or Shell scripts (analysis automation), Dart 3.10.4 (analyzed codebase) + Code analysis tools (e.g., static analyzers, dependency checkers), documentation generators, git analysis tools
-- 003-ios-apps-notification-fix: Added Dart 3.10.4 (Flutter), Swift 5.x (iOS) + Flutter, FamilyControls, ManagedSettings, UserNotifications, DeviceActivity (if used for app-usage detection)
 
 
 <!-- MANUAL ADDITIONS START -->

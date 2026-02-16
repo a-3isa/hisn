@@ -913,6 +913,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose what content to show in overlays and notifications'**
   String get contentTypeHint;
+
+  /// No description provided for @startupErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to Start App'**
+  String get startupErrorTitle;
+
+  /// No description provided for @startupRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get startupRetry;
+
+  /// No description provided for @startupRetrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying...'**
+  String get startupRetrying;
+
+  /// No description provided for @startupClearDataRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Data & Retry'**
+  String get startupClearDataRetry;
+
+  /// No description provided for @startupClearDataRetryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Data & Retry?'**
+  String get startupClearDataRetryTitle;
+
+  /// No description provided for @startupClearDataRetryContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This will delete all app data (settings, statistics, bookmarks, blocked apps) and try again. You will need to complete setup again. Use this only if Retry keeps failing.'**
+  String get startupClearDataRetryContent;
+
+  /// No description provided for @startupErrorDatabase.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load app data. Please try again. If the problem persists, try restarting your device.'**
+  String get startupErrorDatabase;
+
+  /// No description provided for @startupErrorStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to access app storage. Please check your device storage and try again.'**
+  String get startupErrorStorage;
+
+  /// No description provided for @startupErrorPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'App needs permission to function properly. Please grant required permissions in settings.'**
+  String get startupErrorPermission;
+
+  /// No description provided for @startupErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection issue detected. Please check your internet connection and try again.'**
+  String get startupErrorNetwork;
+
+  /// No description provided for @startupErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'An error occurred while starting the app. Please try again. If the problem continues, try restarting the app or your device.'**
+  String get startupErrorGeneric;
+
+  /// No description provided for @markedAsLastRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as last read'**
+  String get markedAsLastRead;
+
+  /// No description provided for @bookmarkRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark removed'**
+  String get bookmarkRemoved;
+
+  /// No description provided for @copiedToClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get copiedToClipboard;
+
+  /// No description provided for @settingsTestNotificationIn3s.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification (in 3s)'**
+  String get settingsTestNotificationIn3s;
+
+  /// No description provided for @settingsContentNotificationIn3s.
+  ///
+  /// In en, this message translates to:
+  /// **'Content notification in 3 seconds'**
+  String get settingsContentNotificationIn3s;
+
+  /// No description provided for @settingsFailedWithError.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {error}'**
+  String settingsFailedWithError(String error);
+
+  /// No description provided for @settingsBatteryGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery & Auto-start Guide'**
+  String get settingsBatteryGuide;
+
+  /// No description provided for @settingsBatteryGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Hisn alive in background'**
+  String get settingsBatteryGuideTitle;
+
+  /// No description provided for @settingsBatteryGuideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Disable battery optimization for Hisn.\n2. Enable auto-start on your OEM settings.\n3. Keep notifications allowed.\n4. Open the app once after reboot/update.'**
+  String get settingsBatteryGuideBody;
+
+  /// No description provided for @settingsBatterySettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery Settings'**
+  String get settingsBatterySettings;
+
+  /// No description provided for @settingsAutoStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-start'**
+  String get settingsAutoStart;
+
+  /// No description provided for @settingsWhitelistHisn.
+  ///
+  /// In en, this message translates to:
+  /// **'Whitelist Hisn'**
+  String get settingsWhitelistHisn;
 }
 
 class _AppLocalizationsDelegate

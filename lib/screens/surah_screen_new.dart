@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:hisn/services/database_service.dart';
 import 'package:hisn/services/storage_service.dart';
+import 'package:hisn/utils/locale_helper.dart';
+import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:quran_library/quran.dart';
 
 class SurahScreen extends StatefulWidget {
@@ -48,9 +50,12 @@ class _SurahScreenState extends State<SurahScreen> {
                       size: 20,
                     ),
                     const SizedBox(width: 12),
-                    const Text(
-                      'Marked as last read',
-                      style: TextStyle(fontWeight: FontWeight.w500),
+                    Text(
+                      AppLocalizations.of(context)?.markedAsLastRead ??
+                          (LocaleHelper.isArabic
+                              ? 'تم التحديد كآخر موضع قراءة'
+                              : 'Marked as last read'),
+                      style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),

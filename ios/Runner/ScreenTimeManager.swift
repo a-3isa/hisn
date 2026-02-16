@@ -64,13 +64,14 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  return
              }
              
-             // If input bundleIds is empty, assume clear shields
+             // If input bundleIds is empty, assume clear
              if bundleIds.isEmpty {
                  AppGroupManager.writeBlockedBundleIds([])
                  let store = ManagedSettingsStore()
                  store.shield.applications = nil
                  store.shield.webDomains = nil
                  ScreenTimeService.shared.clearBlockedApps()
+                 ScreenTimeService.shared.stopDeviceActivityMonitoring()
                  result(nil)
                  return
              }
@@ -100,39 +101,18 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  return
              }
              
-             os_log("applyShields: Applying shields for %d apps (requested: %d)", log: logger, type: .info, matchedTokens.count, bundleIds.count)
+             os_log("applyShields: Applying notification-only mode for %d apps (requested: %d)", log: logger, type: .info, matchedTokens.count, bundleIds.count)
              // T004/T011: Write blocked bundle IDs to App Group for DeviceActivityMonitor
              AppGroupManager.writeBlockedBundleIds(bundleIds)
-             let store = ManagedSettingsStore()
-             store.shield.applications = matchedTokens
+             // Notification-only mode: do NOT set store.shield.applications so user can open monitored apps freely
+             // let store = ManagedSettingsStore()
+             // store.shield.applications = matchedTokens  // Removed: no overlay, only content notifications
 
              // Persist the NEW selection so restoreShieldsOnLaunch works correctly
              var newSelection = FamilyActivitySelection()
              newSelection.applicationTokens = matchedTokens
              ScreenTimeService.shared.saveBlockedApps(selection: newSelection)
-             
-             // Sync ayah data to App Group for Shield extensions
-             channel.invokeMethod("getCurrentAyahData", arguments: nil) { resultData in
-                 var text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-                 var ref = "Bismillah"
-                 var surahId = 1
-                 var ayahNum = 1
-                 var cat = "General"
-                 var contentType = "quran"
-                 var adhkarId = 0
-
-                 if let data = resultData as? [String: Any] {
-                     if let t = data["ayah_text"] as? String, !t.isEmpty { text = t }
-                     if let r = data["ayah_reference"] as? String { ref = r }
-                     if let s = data["ayah_surah_id"] as? Int { surahId = s }
-                     if let a = data["ayah_ayah_num"] as? Int { ayahNum = a }
-                     if let c = data["ayah_category_name"] as? String { cat = c }
-                     if let type = data["content_type"] as? String { contentType = type }
-                     if let aid = data["ayah_adhkar_id"] as? Int { adhkarId = aid }
-                 }
-                 
-                 AppGroupManager.writeAyahData(text: text, reference: ref, surahId: surahId, ayahNum: ayahNum, categoryName: cat, contentType: contentType, adhkarId: adhkarId)
-             }
+             ScreenTimeService.shared.startDeviceActivityMonitoring(selection: newSelection)
 
              result(nil)
         case "removeShields":
@@ -145,6 +125,7 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
             }
             result(nil)
         case "syncAyahDataToAppGroup":
+            // T016: Retained for UnlockCoordinator; ShieldConfiguration overlay consumer removed
             if let args = call.arguments as? [String: Any],
                let text = args["ayah_text"] as? String,
                let ref = args["ayah_reference"] as? String,
