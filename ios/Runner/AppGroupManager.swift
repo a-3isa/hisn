@@ -136,8 +136,10 @@ class AppGroupManager {
         showDuringUsage: Bool = false
     ) {
         let defaults = getUserDefaults()
-        defaults?.set(title, forKey: KEY_CONTENT_TITLE)
-        defaults?.set(body, forKey: KEY_CONTENT_BODY)
+        let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        let sanitizedBody = body.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        defaults?.set(sanitizedTitle, forKey: KEY_CONTENT_TITLE)
+        defaults?.set(sanitizedBody, forKey: KEY_CONTENT_BODY)
         defaults?.set(try? JSONSerialization.data(withJSONObject: userInfo), forKey: KEY_CONTENT_USERINFO)
         defaults?.set(intervalMinutes, forKey: KEY_INTERVAL_MINUTES)
         defaults?.set(Int(lastDismissTime), forKey: KEY_LAST_DISMISS_TIME)

@@ -622,6 +622,7 @@ class MainActivity: FlutterActivity() {
     }
     
     private fun stopMonitorService() {
+        HesnMonitorService.markManualStopRequested()
         val intent = Intent(this, HesnMonitorService::class.java)
         stopService(intent)
         android.util.Log.d("MainActivity", "Stopped HesnMonitorService")

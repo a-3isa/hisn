@@ -654,7 +654,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       if (scheduledContent == null || !mounted) return;
 
       // Build title and body from the NEWLY scheduled content
-      final title = scheduledContent.isQuran
+      var title = scheduledContent.isQuran
           ? 'القرآن الكريم'
           : 'حِصْن المُسلم';
       var body =
@@ -662,6 +662,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           (scheduledContent.reference.isNotEmpty
               ? '\n${scheduledContent.reference}'
               : '');
+      title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
 
       await _contentNotificationChannel
@@ -1468,3 +1469,4 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   //     }
   //   }
 }
+

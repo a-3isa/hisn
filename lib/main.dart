@@ -591,7 +591,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       if (scheduledContent == null) return;
 
       // Build title and body from the NEWLY scheduled content
-      final title = scheduledContent.isQuran
+      var title = scheduledContent.isQuran
           ? 'القرآن الكريم'
           : 'حِصْن المُسلم';
       var body =
@@ -599,6 +599,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
           (scheduledContent.reference.isNotEmpty
               ? '\n${scheduledContent.reference}'
               : '');
+      title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
 
       var delaySeconds =
@@ -653,9 +654,10 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         content = StorageService.getNextScheduledContent();
       }
       if (content == null) return;
-      final title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
       var body = (content.arabic ?? '') +
           (content.reference.isNotEmpty ? '\n${content.reference}' : '');
+      title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
       final args = <String, dynamic>{
         'title': title,
@@ -824,3 +826,4 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     );
   }
 }
+

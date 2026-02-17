@@ -268,7 +268,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get comingSoon => 'قريباً';
 
   @override
-  String get supportSectionTitle => 'الدعم والإكراميات';
+  String get supportSectionTitle => 'الدعم';
 
   @override
   String get donationDescription =>

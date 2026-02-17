@@ -102,6 +102,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val HEARTBEAT_INTERVAL_MS = 15 * 60 * 1000L 
         
         @Volatile var isCurrentlyRunning = false
+        @Volatile private var manualStopRequested = false
+
+        fun markManualStopRequested() {
+            manualStopRequested = true
+        }
         
         /**
          * Check if HesnMonitorService is running and restart it if not.
@@ -109,16 +114,26 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
          */
         fun checkAndRestartIfNeeded(context: Context): Boolean {
             try {
-                // Primary check: internal state
-                if (isCurrentlyRunning) {
-                    android.util.Log.d("HesnMonitorService", "Service is running (internal flag check)")
-                    return true
-                }
-
-                // Fallback: check system services
                 val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                 val systemCheckRunning = manager.getRunningServices(Int.MAX_VALUE).any { 
                     it.service.className == HesnMonitorService::class.java.name 
+                }
+
+                // Guard against stale in-process state when service died without onDestroy callback.
+                if (isCurrentlyRunning && !systemCheckRunning) {
+                    android.util.Log.w("HesnMonitorService", "Stale running flag detected; service missing from system list")
+                    isCurrentlyRunning = false
+                }
+
+                if (isCurrentlyRunning && systemCheckRunning) {
+                    android.util.Log.d("HesnMonitorService", "Service is running (internal + system check)")
+                    return true
+                }
+
+                if (systemCheckRunning) {
+                    android.util.Log.w("HesnMonitorService", "System reports running while internal flag was false; syncing state")
+                    isCurrentlyRunning = true
+                    return true
                 }
                 
                 if (!systemCheckRunning) {
@@ -143,9 +158,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     }
                 }
                 
-                // If system check says it's running but our flag was false, sync it
-                isCurrentlyRunning = true
-                return true
+                return false
             } catch (e: Exception) {
                 android.util.Log.e("HesnMonitorService", "Error checking/restarting service", e)
                 return false
@@ -289,41 +302,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         // Set restart flag for when user reopens app
         val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean("service_needs_restart", true).apply()
-        
-        // Try to restart via alarm (allowed even after task removal)
-        try {
-            val restartIntent = Intent(applicationContext, ServiceRestartReceiver::class.java)
-            val pendingIntent = android.app.PendingIntent.getBroadcast(
-                applicationContext,
-                12345, // Unique request code for service restart
-                restartIntent,
-                android.app.PendingIntent.FLAG_ONE_SHOT or android.app.PendingIntent.FLAG_IMMUTABLE
-            )
-            
-            val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
-            // Schedule restart in 5 seconds
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    android.app.AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 5000,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    android.app.AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 5000,
-                    pendingIntent
-                )
-            }
-            Log.d(TAG, "Scheduled service restart via alarm")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule restart alarm", e)
-        }
+
+        // Schedule both an immediate attempt and the recurring heartbeat chain.
+        ServiceRestartReceiver.scheduleImmediateRestartAlarm(applicationContext)
+        ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
     }
     
     override fun onBind(intent: Intent?): IBinder? = null
     
     override fun onDestroy() {
+        val wasManualStop = manualStopRequested
+        manualStopRequested = false
+
         super.onDestroy()
         isCurrentlyRunning = false
         isRunning = false
@@ -342,6 +332,25 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.d(TAG, "Unregistered overlay event receiver")
         } catch (e: Exception) {
             Log.e(TAG, "Error unregistering overlay event receiver", e)
+        }
+
+        if (!wasManualStop) {
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("service_needs_restart", true).apply()
+
+            ServiceRestartReceiver.scheduleImmediateRestartAlarm(applicationContext)
+            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+            ServiceHealthWorker.schedulePeriodic(applicationContext)
+
+            val restarted = checkAndRestartIfNeeded(applicationContext)
+            if (restarted) {
+                prefs.edit().putBoolean("service_needs_restart", false).apply()
+                Log.w(TAG, "Service destroyed unexpectedly - restart requested")
+            } else {
+                Log.w(TAG, "Service destroyed unexpectedly - restart deferred to next foreground")
+            }
+        } else {
+            Log.d(TAG, "Service destroyed after explicit stop request")
         }
     }
 

@@ -12,6 +12,10 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         self.flutterChannel = flutterChannel
         super.init()
     }
+
+    private func sanitizeContentText(_ text: String) -> String {
+        text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+    }
     
     func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
@@ -66,8 +70,8 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 return
             }
             let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
+            content.title = self.sanitizeContentText(title)
+            content.body = self.sanitizeContentText(body)
             content.sound = .default
             content.userInfo = userInfo
 

@@ -593,7 +593,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'SUPPORT & TIPS'**
+  /// **'SUPPORT'**
   String get supportSectionTitle;
 
   /// No description provided for @donationDescription.

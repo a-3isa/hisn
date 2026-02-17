@@ -22,6 +22,8 @@ class FCMService : FirebaseMessagingService() {
         private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val TYPE_HEALTH_CHECK = "health_check"
         private const val HEALTH_NOTIFICATION_COOLDOWN_MS = 6 * 60 * 60 * 1000L
+        private const val FCM_DIAGNOSTIC_CHANNEL_ID = "fcm_diagnostic"
+        private const val FCM_DIAGNOSTIC_NOTIFICATION_ID = 9998
     }
 
     override fun onNewToken(token: String) {
@@ -38,12 +40,14 @@ class FCMService : FirebaseMessagingService() {
         try {
             wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
 
+            val type = remoteMessage.data["type"]
+            sendFcmReceivedNotification(type, remoteMessage.messageId)
+
             if (remoteMessage.data.isEmpty()) {
                 Log.w(TAG, "FCM message has no data payload; skipping revive logic")
                 return
             }
 
-            val type = remoteMessage.data["type"]
             if (type == TYPE_HEALTH_CHECK) {
                 Log.i(TAG, "Received health_check ping via FCM")
                 handleHealthCheck()
@@ -56,6 +60,67 @@ class FCMService : FirebaseMessagingService() {
             if (wakeLock.isHeld) {
                 wakeLock.release()
             }
+        }
+    }
+
+    private fun sendFcmReceivedNotification(type: String?, messageId: String?) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!permissionGranted) {
+                    Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping FCM diagnostic notification")
+                    return
+                }
+            }
+
+            val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    FCM_DIAGNOSTIC_CHANNEL_ID,
+                    "FCM Diagnostics",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Shows every received FCM ping for health-check verification"
+                }
+                notificationManager.createNotificationChannel(channel)
+            }
+
+            val openAppIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                applicationContext,
+                FCM_DIAGNOSTIC_NOTIFICATION_ID,
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val receivedAt = java.text.SimpleDateFormat(
+                "HH:mm:ss",
+                java.util.Locale.getDefault()
+            ).format(java.util.Date())
+            val resolvedType = if (type.isNullOrBlank()) "unknown" else type
+            val idSuffix = if (messageId.isNullOrBlank()) "n/a" else messageId.take(8)
+            val contentText = "type=$resolvedType, id=$idSuffix, at=$receivedAt"
+
+            val notification = NotificationCompat.Builder(applicationContext, FCM_DIAGNOSTIC_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_shield)
+                .setContentTitle("FCM ping received")
+                .setContentText(contentText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+
+            notificationManager.notify(FCM_DIAGNOSTIC_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show FCM diagnostic notification", e)
         }
     }
 

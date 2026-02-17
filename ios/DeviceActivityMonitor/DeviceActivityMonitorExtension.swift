@@ -24,6 +24,8 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
               let body = defaults.string(forKey: "content_notification_body"),
               let intervalMinutes = defaults.object(forKey: "content_notification_interval_minutes") as? Int,
               intervalMinutes > 0 else { return }  // T008: No notification when content notifications off
+        let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        let sanitizedBody = body.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
         let lastDismissTime = Int64(defaults.integer(forKey: "content_notification_last_dismiss_time"))
         var userInfo: [String: Any] = ["type": "content_reminder"]
         if let data = defaults.data(forKey: "content_notification_userinfo"),
@@ -34,8 +36,8 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         let delaySeconds = 1
 
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
+        content.title = sanitizedTitle
+        content.body = sanitizedBody
         content.sound = .default
         content.userInfo = userInfo
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(delaySeconds), repeats: false)

@@ -267,7 +267,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get comingSoon => 'Soon';
 
   @override
-  String get supportSectionTitle => 'SUPPORT & TIPS';
+  String get supportSectionTitle => 'SUPPORT';
 
   @override
   String get donationDescription =>
