@@ -14,7 +14,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func sanitizeContentText(_ text: String) -> String {
-        text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        return text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
     }
     
     func requestPermission() {

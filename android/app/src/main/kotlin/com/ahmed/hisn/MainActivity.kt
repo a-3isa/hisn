@@ -448,11 +448,14 @@ class MainActivity: FlutterActivity() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // Remove parentheses from notification text
+        val sanitizedTitle = title.replace("(", "").replace(")", "")
+        val sanitizedBody = body.replace("(", "").replace(")", "")
         val notification = NotificationCompat.Builder(this, HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_shield)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentTitle(sanitizedTitle)
+            .setContentText(sanitizedBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(sanitizedBody))
             .setContentIntent(contentPending)
             .setDeleteIntent(deletePending)
             .setAutoCancel(true)

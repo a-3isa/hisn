@@ -281,6 +281,11 @@ class StorageService {
           'show_overlay_during_usage',
           settings.showOverlayDuringUsage,
         );
+        if (kDebugMode) {
+          ErrorHandler.logInfo(
+            '[StorageService] Synced show_overlay_during_usage=${settings.showOverlayDuringUsage} to native SharedPreferences',
+          );
+        }
         // T047: Sync content preferences for native
         await _nativePrefs!.setBool(
           'content_enabled_quran',

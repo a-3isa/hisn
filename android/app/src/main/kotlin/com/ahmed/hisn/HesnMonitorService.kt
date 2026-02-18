@@ -70,6 +70,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     overlayShowing = false
                     overlayShownThisSession = true
                     lastDismissTime = System.currentTimeMillis()
+                    Log.d(TAG, "Overlay dismissed: overlayShownThisSession set to true, lastBlockedPackageName=$lastBlockedPackageName")
                 }
                 OverlayService.ACTION_OVERLAY_SHOWN -> {
                     Log.d(TAG, "Received ACTION_OVERLAY_SHOWN - starting prefetch for next cycle")
@@ -438,6 +439,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         
                         // Session Logic: Did we already show for THIS specific app session?
                         val sameSession = overlayShownThisSession && (lastBlockedPackageName == foregroundApp)
+                        Log.d(TAG, "Session state: sameSession=$sameSession, overlayShownThisSession=$overlayShownThisSession, lastBlockedPackageName=$lastBlockedPackageName, foregroundApp=$foregroundApp")
                         
                         // Show overlay on app enter: not already showing AND not already shown for this session
                         if (!overlayShowing && !sameSession) {
@@ -459,11 +461,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         else if (!overlayShowing && sameSession) {
                             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
                             val showDuringUsage = prefs.getBoolean(KEY_SHOW_OVERLAY_DURING_USAGE, true)
+                            Log.d(TAG, "During usage check: showDuringUsage=$showDuringUsage, sameSession=$sameSession, overlayShownThisSession=$overlayShownThisSession, lastBlockedPackageName=$lastBlockedPackageName, foregroundApp=$foregroundApp")
                             if (showDuringUsage && shouldShowOverlay(isNewAppTransition = false)) {
                                 Log.d(TAG, "Triggering overlay during usage for: $foregroundApp")
                                 // Reset session flag so dismissal can set it again, enabling next cycle
                                 overlayShownThisSession = false
                                 showOverlay(isNewAppTransition = false)
+                            } else {
+                                if (!showDuringUsage) {
+                                    Log.d(TAG, "During usage overlay skipped: showDuringUsage=false")
+                                } else {
+                                    Log.d(TAG, "During usage overlay skipped: shouldShowOverlay() returned false")
+                                }
                             }
                         }
                     }
@@ -1095,12 +1104,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            // Remove parentheses from notification text
+            val sanitizedText = content.arabicText.replace("(", "").replace(")", "")
             val notification = NotificationCompat.Builder(this, CONTENT_NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_shield)
                 .setContentTitle(if (content.contentType == "quran") ContentManager.getLocalizedContext(this).getString(R.string.quran_kareem) else ContentManager.getLocalizedContext(this).getString(R.string.hisn_ul_muslim))
-                .setContentText(content.arabicText)
+                .setContentText(sanitizedText)
                 .setStyle(NotificationCompat.BigTextStyle()
-                    .bigText(content.arabicText)
+                    .bigText(sanitizedText)
                     .setSummaryText(content.reference))
                 .setContentIntent(contentPending)
                 .setDeleteIntent(deletePending)
