@@ -112,10 +112,9 @@ class FCMService : FirebaseMessagingService() {
                 .setSmallIcon(R.drawable.ic_notification_shield)
                 .setContentTitle("صلي على النبي")
                 // .setContentText(contentText)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
+                // .setContentIntent(pendingIntent)
                 .build()
 
             notificationManager.notify(FCM_DIAGNOSTIC_NOTIFICATION_ID, notification)

@@ -52,5 +52,75 @@ void main() {
       // We won't test full BlockedApp serialization here unless we mock the model fully
       // or assume BlockedApp is simple data class (it is).
     });
+
+    test('buildDailyCheckCompletedKey format is correct', () {
+      final key = StorageService.buildDailyCheckCompletedKey(
+        date: DateTime(2026, 2, 19, 15, 30),
+        checkName: 'Morning_Adhkar',
+      );
+      expect(key, 'daily_check_completed_2026-02-19_morning_adhkar');
+    });
+
+    test('markDailyCheckCompletedForNative writes expected key', () async {
+      final date = DateTime(2026, 2, 19, 9, 0);
+      await StorageService.markDailyCheckCompletedForNative(
+        checkName: StorageService.dailyCheckMorningAdhkar,
+        date: date,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getBool('daily_check_completed_2026-02-19_morning_adhkar'),
+        isTrue,
+      );
+    });
+
+    test(
+      'isDailyCheckCompletedNative returns true after write and false when absent',
+      () async {
+        final date = DateTime(2026, 2, 19);
+
+        final beforeWrite = await StorageService.isDailyCheckCompletedNative(
+          checkName: StorageService.dailyCheckEveningAdhkar,
+          date: date,
+        );
+        expect(beforeWrite, isFalse);
+
+        await StorageService.markDailyCheckCompletedForNative(
+          checkName: StorageService.dailyCheckEveningAdhkar,
+          date: date,
+        );
+
+        final afterWrite = await StorageService.isDailyCheckCompletedNative(
+          checkName: StorageService.dailyCheckEveningAdhkar,
+          date: date,
+        );
+        expect(afterWrite, isTrue);
+      },
+    );
+
+    test('unsupported daily check names are ignored', () async {
+      final date = DateTime(2026, 2, 19);
+      await StorageService.markDailyCheckCompletedForNative(
+        checkName: 'custom_check',
+        date: date,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      final unsupportedKeys = prefs
+          .getKeys()
+          .where(
+            (key) =>
+                key.contains('daily_check_completed_2026-02-19_custom_check'),
+          )
+          .toList();
+      expect(unsupportedKeys, isEmpty);
+
+      final isCompleted = await StorageService.isDailyCheckCompletedNative(
+        checkName: 'custom_check',
+        date: date,
+      );
+      expect(isCompleted, isFalse);
+    });
   });
 }

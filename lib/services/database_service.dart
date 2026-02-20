@@ -646,8 +646,7 @@ class DatabaseService {
   }
 
   /// Get SurahInfo by ID. Uses cached surah list when available to avoid DB query.
-  /// Get surah info by ID. Uses cached surah list if available to avoid DB query.
-  /// Falls back to DB query only if cache is not loaded.
+  /// Falls back to static data, then DB query if cache is not loaded.
   Future<SurahInfo?> getSurahInfo(int surahId) async {
     // Prefer cached surah list if available (faster and consistent with getSurahs)
     if (_cachedSurahs != null) {
@@ -658,25 +657,35 @@ class DatabaseService {
         );
         return surah;
       } catch (e) {
-        // If not found in cache, fall through to DB query
+        // If not found in cache, fall through to static data
         if (kDebugMode) {
-          print('[DatabaseService] Surah $surahId not in cache, querying DB');
+          print('[DatabaseService] Surah $surahId not in cache, using static data');
         }
       }
     }
 
-    // Fallback to DB query if cache not loaded
-    // Prefer cached surah list (full metadata, no extra query)
-    if (_cachedSurahs != null) {
-      for (final s in _cachedSurahs!) {
+    // Fallback to static data (no DB dependency)
+    try {
+      final staticSurah = surahStaticData.firstWhere(
+        (data) => data['id'] == surahId,
+      );
+      return SurahInfo(
+        id: staticSurah['id'] as int,
+        nameAr: staticSurah['nameAr'] as String,
+        nameEn: staticSurah['nameEn'] as String,
+        verseCount: staticSurah['verses'] as int,
+        type: staticSurah['type'] as String,
+        startPage: staticSurah['page'] as int,
+      );
+    } catch (e) {
+      // If not found in static data, try loading from DB (for page/verse count accuracy)
+      if (kDebugMode) {
+        print('[DatabaseService] Surah $surahId not in static data, querying DB');
+      }
+      final list = await getSurahs();
+      for (final s in list) {
         if (s.id == surahId) return s;
       }
-      return null;
-    }
-    // Cache not loaded yet: ensure we have it (e.g. overlay navigation before Quran screen opened)
-    final list = await getSurahs();
-    for (final s in list) {
-      if (s.id == surahId) return s;
     }
     return null;
   }

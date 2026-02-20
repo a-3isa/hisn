@@ -799,15 +799,16 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             
             val now = System.currentTimeMillis()
             
-            // Iterate through prayers to find ALL passed prayers that were not completed
+            // Iterate through prayers to find ALL prayers where adhan time has been reached (not completed)
+            // Show checkbox as soon as adhan time arrives (now >= prayerTime), not after prayer time passes
             
-            // Filter only passed prayers
-            val passedPrayers = prayerTimes.filter { it.value > 0 && it.value < now }
+            // Filter prayers where adhan time has been reached (now >= prayerTime)
+            val prayersWithAdhanReached = prayerTimes.filter { it.value > 0 && now >= it.value }
             
-            // Sort by time ascending (earliest first) or descending?
-            // Usually usually list them in order: Fajr, Dhuhr... 
-            // Let's sort by time ascending.
-            val sortedPrayers = passedPrayers.entries.sortedBy { it.value }
+            // Sort by time ascending (earliest first)
+            val sortedPrayers = prayersWithAdhanReached.entries.sortedBy { it.value }
+            
+            Log.d(TAG, "Checking prayers with adhan reached: ${sortedPrayers.size} prayers, now=$now")
             
             for ((name, time) in sortedPrayers) {
                 // Check if time matches today
@@ -815,8 +816,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     .atZone(java.time.ZoneId.systemDefault())
                     .toLocalDate()
                     .toString()
-                
-                // Log.d(TAG, "Checking prayer: $name ($timeDate) vs Today ($today). Completed? Key=$completionKey")
                 
                 if (timeDate != today) {
                     Log.d(TAG, "Skipping $name because date $timeDate != $today")
@@ -827,10 +826,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 val completionKey = Constants.PrayerKeys.getCompletedKey(today, name)
                 val isCompleted = prefs.getBoolean(completionKey, false)
                 
+                Log.d(TAG, "Prayer $name: adhanTime=$time, now=$now, completed=$isCompleted")
+                
                 if (!isCompleted) {
                     missedPrayers.add(Pair(name, time))
+                    Log.d(TAG, "Added missed prayer: $name (adhan time reached but not completed)")
                 }
             }
+            
+            Log.d(TAG, "Total missed prayers: ${missedPrayers.size}")
         } catch (e: Exception) {
             Log.e(TAG, "Error checking prayer status", e)
         }
@@ -1104,8 +1108,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            // Remove parentheses from notification text
-            val sanitizedText = content.arabicText.replace("(", "").replace(")", "")
+            // Remove parentheses from hisn/adhkar text; Quran text already uses ornamental brackets
+            val sanitizedText = if (content.contentType == "quran") content.arabicText else content.arabicText.replace("(", "").replace(")", "")
             val notification = NotificationCompat.Builder(this, CONTENT_NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_shield)
                 .setContentTitle(if (content.contentType == "quran") ContentManager.getLocalizedContext(this).getString(R.string.quran_kareem) else ContentManager.getLocalizedContext(this).getString(R.string.hisn_ul_muslim))

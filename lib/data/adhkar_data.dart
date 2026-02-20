@@ -4,33 +4,33 @@
 /// Map of Category ID to Names (Arabic and English)
 /// Used to display category names from code instead of database
 const Map<int, Map<String, String>> adhkarCategoryNames = {
-  1: {'ar': 'أذكار الصباح', 'en': 'Words of remembrance for morning'},
-  2: {'ar': 'أذكار المساء', 'en': 'Words of remembrance for evening'},
+  1: {'ar': 'أذكار الصباح', 'en': 'Morning Adhkar'},
+  2: {'ar': 'أذكار المساء', 'en': 'Evening Adhkar'},
   3: {
     'ar': 'أذكار الاستيقاظ من النوم',
-    'en': 'supplications for when you wake up',
+    'en': 'Adhkar for when you wake up',
   },
-  4: {'ar': 'أذكار النوم', 'en': 'What to say before sleeping'},
+  4: {'ar': 'أذكار النوم', 'en': 'Adhkar for before sleeping'},
   5: {
     'ar': 'دعاء الخروج من الخلاء',
-    'en': 'Invocation for leaving the restroom',
+    'en': 'Adhkar for leaving the restroom',
   },
-  6: {'ar': 'الذكر قبل الوضوء', 'en': 'What to say before performing ablution'},
+  6: {'ar': 'الذكر قبل الوضوء', 'en': 'Adhkar for before performing ablution'},
   7: {
     'ar': 'الذكر بعد الفراغ من الوضوء',
-    'en': 'What to say upon completing ablution',
+    'en': 'Adhkar for upon completing ablution',
   },
   8: {
     'ar': 'الذكر عند الخروج من المنزل',
-    'en': 'What to say when leaving the home',
+    'en': 'Adhkar for when leaving the home',
   },
   9: {
     'ar': 'الذكر عند دخول المنزل',
-    'en': 'What to say when entering the home',
+    'en': 'Adhkar for when entering the home',
   },
   10: {
     'ar': 'دعاء الذهاب إلى المسجد',
-    'en': 'Invocation for going to the mosque',
+    'en': 'Adhkar for going to the mosque',
   },
   11: {'ar': 'دعاء دخول المسجد', 'en': 'Invocation for entering the mosque'},
   12: {

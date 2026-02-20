@@ -276,6 +276,56 @@ class AdhkarService with WidgetsBindingObserver {
     await _saveCounters();
   }
 
+  String? _dailyCheckNameForCategory(int categoryId) {
+    switch (categoryId) {
+      case 1:
+        return StorageService.dailyCheckMorningAdhkar;
+      case 2:
+        return StorageService.dailyCheckEveningAdhkar;
+      default:
+        return null;
+    }
+  }
+
+  /// Sync completion status for morning/evening adhkar categories to
+  /// SharedPreferences so native overlay and Flutter badges stay in sync.
+  Future<void> syncDailyCheckCompletionForCategory({
+    required int categoryId,
+    required List<AdhkarItem> items,
+    DateTime? now,
+  }) async {
+    final checkName = _dailyCheckNameForCategory(categoryId);
+    if (checkName == null || items.isEmpty) {
+      return;
+    }
+
+    final allComplete = items.every((item) => item.isComplete);
+    if (!allComplete) {
+      return;
+    }
+
+    final targetDate = now ?? DateTime.now();
+    final isAlreadyCompleted = await StorageService.isDailyCheckCompletedNative(
+      checkName: checkName,
+      date: targetDate,
+      forceReload: false,
+    );
+    if (isAlreadyCompleted) {
+      return;
+    }
+
+    await StorageService.markDailyCheckCompletedForNative(
+      checkName: checkName,
+      date: targetDate,
+    );
+
+    if (kDebugMode) {
+      print(
+        '[AdhkarService] Synced daily completion for category $categoryId ($checkName)',
+      );
+    }
+  }
+
   /// Reset all counters (daily reset)
   Future<void> resetAllCounters() async {
     _counters.clear();

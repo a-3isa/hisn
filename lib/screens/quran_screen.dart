@@ -8,9 +8,9 @@ import 'package:hisn/screens/bookmarks_screen.dart';
 import 'package:hisn/screens/surah_screen_new.dart';
 
 import '../models/surah_info.dart';
-import '../services/database_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
+import '../data/surah_static_data.dart';
 
 /// QuranScreen displays all 114 surahs in a beautiful list layout.
 class QuranScreen extends StatefulWidget {
@@ -30,13 +30,7 @@ class _QuranScreenState extends State<QuranScreen> {
   @override
   void initState() {
     super.initState();
-    final cached = DatabaseService().cachedSurahs;
-    if (cached != null && cached.isNotEmpty) {
-      _surahs = cached;
-      _isLoading = false;
-    } else {
-      _loadSurahs();
-    }
+    _loadSurahs();
   }
 
   Future<void> _loadSurahs() async {
@@ -52,67 +46,37 @@ class _QuranScreenState extends State<QuranScreen> {
       });
     }
 
-    int retryCount = 0;
-    const maxRetries = 3;
-
-    while (retryCount < maxRetries) {
-      try {
-        debugPrint(
-          '[${DateTime.now()}] [QuranScreen] Loading surahs (Attempt ${retryCount + 1}/$maxRetries)...',
+    try {
+      // Load surahs from static array instead of database
+      final surahs = surahStaticData.map((data) {
+        return SurahInfo(
+          id: data['id'] as int,
+          nameAr: data['nameAr'] as String,
+          nameEn: data['nameEn'] as String,
+          verseCount: data['verses'] as int,
+          type: data['type'] as String,
+          startPage: data['page'] as int,
         );
+      }).toList();
 
-        // Formerly called waitForInitialization() here.
-        // We now rely on getSurahs() to lazily load only the Quran DB.
-        // This prevents blocking on Hisn DB if it's having issues.
-
-        // INCREASED TIMEOUT: 30 seconds to allow for DB copy on first run/slow devices
-        final surahs = await DatabaseService().getSurahs().timeout(
-          const Duration(seconds: 30),
-          onTimeout: () {
-            throw TimeoutException('Loading surahs timed out');
-          },
-        );
-
-        if (mounted) {
-          setState(() {
-            _surahs = surahs;
-            _isLoading = false;
-            _error = null;
-          });
-        }
-        debugPrint(
-          '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully',
-        );
-        _isFetching = false;
-        return; // Success
-      } on TimeoutException catch (e) {
-        debugPrint('[${DateTime.now()}] [QuranScreen] Timeout: $e');
-        if (retryCount >= maxRetries - 1) {
-          _handleError('Connection timed out. Please try again.', e);
-          break;
-        }
-      } catch (e) {
-        debugPrint(
-          '[${DateTime.now()}] [QuranScreen] Error loading surahs: $e',
-        );
-        if (retryCount >= maxRetries - 1) {
-          _handleError(e.toString(), e);
-          break;
-        }
+      if (mounted) {
+        setState(() {
+          _surahs = surahs;
+          _isLoading = false;
+          _error = null;
+        });
       }
-
-      // Exponential backoff: 1s, 2s, 4s...
-      final delay = Duration(seconds: 1 << retryCount);
       debugPrint(
-        '[${DateTime.now()}] [QuranScreen] Retrying in ${delay.inSeconds}s...',
+        '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully from static data',
       );
-      await Future.delayed(delay);
-      retryCount++;
-
-      // Attempt to reset DB init on retry if it was a timeout/error
-      DatabaseService().retryInitialization();
+    } catch (e) {
+      debugPrint(
+        '[${DateTime.now()}] [QuranScreen] Error loading surahs: $e',
+      );
+      _handleError(e.toString(), e);
+    } finally {
+      _isFetching = false;
     }
-    _isFetching = false;
   }
 
   void _handleError(String message, Object error) {
@@ -207,7 +171,6 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 8),
             TextButton(
               onPressed: () {
-                DatabaseService().retryInitialization();
                 setState(() {
                   _isLoading = true;
                   _error = null;

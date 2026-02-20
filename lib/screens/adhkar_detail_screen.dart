@@ -1,6 +1,7 @@
 // lib/screens/adhkar_detail_screen.dart
 // Screen for displaying individual adhkar with counter functionality
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -344,7 +345,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     }
 
     return GestureDetector(
-      onTap: () => _incrementCounter(adhkar),
+      onTap: () => unawaited(_incrementCounter(adhkar)),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
@@ -609,29 +610,34 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     );
   }
 
-  void _incrementCounter(AdhkarItem adhkar) {
-    if (!adhkar.isComplete) {
-      HapticFeedback.lightImpact();
-      _adhkarService.incrementCounter(adhkar);
-      setState(() {});
+  Future<void> _incrementCounter(AdhkarItem adhkar) async {
+    if (adhkar.isComplete) return;
 
-      // Show completion animation
-      if (adhkar.isComplete) {
-        HapticFeedback.heavyImpact();
-        // Only show completion feedback for the last adhkar
-        if (_currentIndex == _adhkarList.length - 1) {
-          _showCompletionFeedback();
-        }
+    await HapticFeedback.lightImpact();
+    await _adhkarService.incrementCounter(adhkar);
+    if (!mounted) return;
+    setState(() {});
 
-        // Auto-advance to next if available
-        if (_currentIndex < _adhkarList.length - 1) {
-          // Future.delayed(const Duration(milliseconds: 500), () {
-          _pageController.nextPage(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut,
-          );
-          // });
-        }
+    // Show completion animation
+    if (adhkar.isComplete) {
+      await HapticFeedback.heavyImpact();
+      await _adhkarService.syncDailyCheckCompletionForCategory(
+        categoryId: widget.category.id,
+        items: _adhkarList,
+      );
+      if (!mounted) return;
+
+      // Only show completion feedback for the last adhkar
+      if (_currentIndex == _adhkarList.length - 1) {
+        _showCompletionFeedback();
+      }
+
+      // Auto-advance to next if available
+      if (_currentIndex < _adhkarList.length - 1) {
+        await _pageController.nextPage(
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeInOut,
+        );
       }
     }
   }

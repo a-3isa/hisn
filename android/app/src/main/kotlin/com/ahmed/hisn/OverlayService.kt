@@ -222,11 +222,12 @@ class OverlayService : Service() {
         val packageName = intent?.getStringExtra("package_name")
         
         // Capture missed prayer info if present
+        // Always clear first, then populate if extras are present
+        missedPrayersList.clear()
         if (intent?.hasExtra("missed_prayers_json") == true) {
             val jsonStr = intent.getStringExtra("missed_prayers_json")
             try {
                 val jsonArray = JSONArray(jsonStr)
-                missedPrayersList.clear()
                 for (i in 0 until jsonArray.length()) {
                     val obj = jsonArray.getJSONObject(i)
                     missedPrayersList.add(Pair(obj.getString("name"), obj.getLong("time")))
@@ -240,30 +241,20 @@ class OverlayService : Service() {
              val name = intent.getStringExtra("missed_prayer_name")
              val time = intent.getLongExtra("missed_prayer_time", 0L)
             if (name != null) {
-                 missedPrayersList.clear()
                  missedPrayersList.add(Pair(name, time))
+                 Log.d(TAG, "Received 1 missed prayer (legacy format)")
              }
         } else {
-             if (packageName != null) {
-                // reset if new show request, but no missed prayers passed (means all completed or none passed)
-                // However, be careful not to clear if this is just an update.
-                // Assuming if HesnMonitor checks every time, it sends the current state.
-                // So if "missed_prayers_json" is missing, likely no missed prayers?
-                // Or HesnMonitor sends it ONLY if not empty? 
-                // HesnMonitor code: if (missedPrayers.isNotEmpty()) putExtra...
-                // So if not present, it means empty.
-                if (!intent.hasExtra("missed_prayers_json")) {
-                    missedPrayersList.clear()
-                }
-             }
+            Log.d(TAG, "No missed prayers extra found, list cleared")
         }
 
         // Capture missing morning/evening checks if present
+        // Always clear first, then populate if extras are present
+        missedDailyChecksList.clear()
         if (intent?.hasExtra("missed_daily_checks_json") == true) {
             val jsonStr = intent.getStringExtra("missed_daily_checks_json")
             try {
                 val jsonArray = JSONArray(jsonStr)
-                missedDailyChecksList.clear()
                 for (i in 0 until jsonArray.length()) {
                     missedDailyChecksList.add(jsonArray.getString(i))
                 }
@@ -271,8 +262,8 @@ class OverlayService : Service() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing missed daily checks json", e)
             }
-        } else if (packageName != null) {
-            missedDailyChecksList.clear()
+        } else {
+            Log.d(TAG, "No missed daily checks extra found, list cleared")
         }
 
         Log.d(TAG, "OverlayService onStartCommand")
@@ -1108,7 +1099,53 @@ class OverlayService : Service() {
 
         
         // ===== MISSED PRAYERS / DAILY CHECKS SECTION =====
-        if (missedPrayersList.isNotEmpty() || missedDailyChecksList.isNotEmpty()) {
+        Log.d(TAG, "[renderOverlayContent] Checking missed items: prayers=${missedPrayersList.size}, dailyChecks=${missedDailyChecksList.size}")
+        
+        val today = java.time.LocalDate.now().toString()
+        
+        val arabicNames = mapOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
+        val checkItems = mutableListOf<Pair<String, Boolean>>() // name, isPrayer
+        
+        // Add missed prayers (always shown)
+        for ((prayerName, _) in missedPrayersList) {
+            checkItems.add(Pair(prayerName, true))
+            Log.d(TAG, "[renderOverlayContent] Added prayer check: $prayerName")
+        }
+        
+        // Filter adhkar checks based on current time window
+        val now = System.currentTimeMillis()
+        val fajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
+        val dhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
+        val asr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
+        val maghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+        
+        val inMorningWindow = fajr > 0L && dhuhr > 0L && now >= fajr && now < dhuhr
+        val inEveningWindow = asr > 0L && maghrib > 0L && now >= asr && now < maghrib
+        
+        Log.d(TAG, "[renderOverlayContent] Time check: now=$now, fajr=$fajr, dhuhr=$dhuhr, asr=$asr, maghrib=$maghrib")
+        Log.d(TAG, "[renderOverlayContent] Time windows: morning=$inMorningWindow, evening=$inEveningWindow")
+        Log.d(TAG, "[renderOverlayContent] Daily checks list: $missedDailyChecksList")
+        
+        // Only add adhkar checks if we're in the appropriate time window
+        for (checkName in missedDailyChecksList) {
+            val shouldShow = when (checkName) {
+                Constants.DailyCheckKeys.MORNING_ADHKAR -> inMorningWindow
+                Constants.DailyCheckKeys.EVENING_ADHKAR -> inEveningWindow
+                else -> true // Show other checks regardless of time
+            }
+            if (shouldShow) {
+                checkItems.add(Pair(checkName, false))
+                Log.d(TAG, "[renderOverlayContent] Adding adhkar check: $checkName (in time window)")
+            } else {
+                Log.d(TAG, "[renderOverlayContent] Skipping adhkar check: $checkName (outside time window)")
+            }
+        }
+        
+        Log.d(TAG, "[renderOverlayContent] Total checkItems after filtering: ${checkItems.size}")
+        
+        // Only render section if there are items to show
+        if (checkItems.isNotEmpty()) {
+            Log.d(TAG, "[renderOverlayContent] Rendering missed prayers/daily checks section with ${checkItems.size} items")
             val prayersContainer = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1127,7 +1164,7 @@ class OverlayService : Service() {
             }
 
             val hasPrayers = missedPrayersList.isNotEmpty()
-            val hasDailyChecks = missedDailyChecksList.isNotEmpty()
+            val hasDailyChecks = checkItems.any { !it.second } // Check if any non-prayer items
             val prayerHeaderText = when {
                 isArabic && hasPrayers && hasDailyChecks -> "صلوات وأذكار فائتة"
                 isArabic && hasPrayers -> "صلوات فائتة"
@@ -1145,18 +1182,6 @@ class OverlayService : Service() {
                 setPadding(0, 0, 0, dp(16))
                 letterSpacing = 0.03f
             })
-
-            val prefs = applicationContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            val today = java.time.LocalDate.now().toString()
-            
-            val arabicNames = mapOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
-            val checkItems = mutableListOf<Pair<String, Boolean>>() // name, isPrayer
-            for ((prayerName, _) in missedPrayersList) {
-                checkItems.add(Pair(prayerName, true))
-            }
-            for (checkName in missedDailyChecksList) {
-                checkItems.add(Pair(checkName, false))
-            }
 
             val rowsContainer = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
@@ -1181,8 +1206,10 @@ class OverlayService : Service() {
             }
             rowsContainer.addView(currentRow)
 
+            Log.d(TAG, "[renderOverlayContent] Creating ${checkItems.size} checkboxes")
             var index = 0
             for ((itemName, isPrayerItem) in checkItems) {
+                Log.d(TAG, "[renderOverlayContent] Creating checkbox $index: $itemName (isPrayer=$isPrayerItem)")
                 if (index == splitIndex) {
                     currentRow = android.widget.LinearLayout(applicationContext).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1250,7 +1277,9 @@ class OverlayService : Service() {
                                 } else {
                                     Constants.DailyCheckKeys.getCompletedKey(today, itemName)
                                 }
+                                Log.d(TAG, "[Checkbox] Marking as complete: key=$completedKey, item=$itemName, isPrayer=$isPrayerItem")
                                 prefs.edit().putBoolean(completedKey, true).apply()
+                                Log.d(TAG, "[Checkbox] Saved to SharedPreferences: $completedKey = true")
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
                             } catch (e: Exception) {
@@ -1261,12 +1290,14 @@ class OverlayService : Service() {
                 }
                 itemContainer.addView(pCheckBox)
                 currentRow.addView(itemContainer)
+                Log.d(TAG, "[renderOverlayContent] Added checkbox $index to view hierarchy")
                 index++
             }
             
             prayersContainer.addView(rowsContainer)
             
             content.addView(prayersContainer)
+            Log.d(TAG, "[renderOverlayContent] Added prayersContainer to content view")
         }
         
         // // ===== SPACER =====

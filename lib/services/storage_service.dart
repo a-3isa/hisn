@@ -76,11 +76,13 @@ class StorageService {
   static const String _keyAppSettings = 'hesn_app_settings';
   static const String _keyBlockedApps = 'hesn_blocked_apps';
   static const String _keyLastContentUpdate = 'hesn_last_content_update';
-  static const String _keyDailyInterruptionCount = 'hesn_daily_interruption_count';
+  static const String _keyDailyInterruptionCount =
+      'hesn_daily_interruption_count';
   static const String _keyLastInterruptionDate = 'hesn_last_interruption_date';
   static const String _keyOnboardingComplete = 'hesn_onboarding_complete';
   static const String _keyContentIndex = 'hesn_content_index';
-  static const String _keyScheduledContent = 'scheduled_content'; // shared with native
+  static const String _keyScheduledContent =
+      'scheduled_content'; // shared with native
   static const String _keyRecentlyShownIds = 'hesn_recently_shown_ids';
   static const String _keyAppLaunchCount = 'hesn_app_launch_count';
   static const String _keySmartAdhkarIndex = 'hesn_smart_adhkar_index';
@@ -93,7 +95,8 @@ class StorageService {
   static const String _keyLastReadAyah = 'hesn_last_read_ayah';
   static const String _keyLastReadPage = 'hesn_last_read_page';
   static const String _keyLastInterruptionTime = 'hesn_last_interruption_time';
-  static const String _keyAdhkarCountersJson = 'adhkar_counters_json'; // shared with native
+  static const String _keyAdhkarCountersJson =
+      'adhkar_counters_json'; // shared with native
   static const String _keyLastContentNotificationDismissTime =
       'hesn_last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
@@ -101,6 +104,12 @@ class StorageService {
   static const String _keyContentNotificationNavigationArgs =
       'hesn_content_notification_navigation_args';
   static const String _keySebhaCount = 'hesn_sebha_count';
+  static const String dailyCheckMorningAdhkar = 'morning_adhkar';
+  static const String dailyCheckEveningAdhkar = 'evening_adhkar';
+  static const Set<String> _supportedDailyChecks = {
+    dailyCheckMorningAdhkar,
+    dailyCheckEveningAdhkar,
+  };
 
   /// ValueNotifier for settings to listen to changes
   static final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
@@ -218,8 +227,7 @@ class StorageService {
   }
 
   /// Read string from SharedPreferences (replaces Hive box get)
-  static String? _getString(String key) =>
-      _nativePrefs!.getString(key);
+  static String? _getString(String key) => _nativePrefs!.getString(key);
 
   /// Write string to SharedPreferences (replaces Hive box put)
   static Future<void> _setString(String key, String value) =>
@@ -983,18 +991,14 @@ class StorageService {
     Map<String, dynamic> args,
   ) async {
     _ensureInitialized();
-    await _setString(
-      _keyContentNotificationNavigationArgs,
-      json.encode(args),
-    );
+    await _setString(_keyContentNotificationNavigationArgs, json.encode(args));
   }
 
   /// Get navigation args for content notification (returns null if none stored)
   static Map<String, dynamic>? getContentNotificationNavigationArgs() {
     _ensureInitialized();
     try {
-      final jsonString =
-          _getString(_keyContentNotificationNavigationArgs);
+      final jsonString = _getString(_keyContentNotificationNavigationArgs);
       if (jsonString == null || jsonString.isEmpty) return null;
       return json.decode(jsonString) as Map<String, dynamic>;
     } catch (_) {
@@ -1303,6 +1307,83 @@ class StorageService {
     }
   }
 
+  /// Build the daily check completion key used by both Flutter and native code.
+  static String buildDailyCheckCompletedKey({
+    required DateTime date,
+    required String checkName,
+  }) {
+    final dateString = date.toIso8601String().split('T')[0];
+    return 'daily_check_completed_${dateString}_${checkName.toLowerCase()}';
+  }
+
+  /// Mark a daily check as completed in SharedPreferences.
+  static Future<void> markDailyCheckCompletedForNative({
+    required String checkName,
+    DateTime? date,
+  }) async {
+    _ensureInitialized();
+    final normalizedCheckName = checkName.toLowerCase();
+    if (!_supportedDailyChecks.contains(normalizedCheckName)) {
+      if (kDebugMode) {
+        print(
+          '[StorageService] Ignoring unsupported daily check completion write: $checkName',
+        );
+      }
+      return;
+    }
+
+    try {
+      final key = buildDailyCheckCompletedKey(
+        date: date ?? DateTime.now(),
+        checkName: normalizedCheckName,
+      );
+      await _nativePrefs!.setBool(key, true);
+      if (kDebugMode) {
+        print('[StorageService] Daily check marked completed: $key');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print(
+          '[StorageService] Error marking daily check completed for native: $e',
+        );
+      }
+    }
+  }
+
+  /// Check if a daily check is completed in SharedPreferences.
+  static Future<bool> isDailyCheckCompletedNative({
+    required String checkName,
+    DateTime? date,
+    bool forceReload = true,
+  }) async {
+    _ensureInitialized();
+    final normalizedCheckName = checkName.toLowerCase();
+    if (!_supportedDailyChecks.contains(normalizedCheckName)) {
+      if (kDebugMode) {
+        print(
+          '[StorageService] Unsupported daily check completion read: $checkName',
+        );
+      }
+      return false;
+    }
+
+    try {
+      if (forceReload) {
+        await _nativePrefs!.reload();
+      }
+      final key = buildDailyCheckCompletedKey(
+        date: date ?? DateTime.now(),
+        checkName: normalizedCheckName,
+      );
+      return _nativePrefs!.getBool(key) ?? false;
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error checking daily check completion: $e');
+      }
+      return false;
+    }
+  }
+
   // ================== Adhkar Counters ==================
 
   /// Save adhkar counters to storage
@@ -1582,7 +1663,9 @@ class StorageService {
       final chunk = await DatabaseService().getChunk(surah, ayah);
       if (chunk == null) {
         if (kDebugMode) {
-          print('[StorageService] setLastReadFromVerse: No chunk for $surah:$ayah');
+          print(
+            '[StorageService] setLastReadFromVerse: No chunk for $surah:$ayah',
+          );
         }
         return;
       }
@@ -1597,7 +1680,8 @@ class StorageService {
 
       await _setInt(_keyLastReadSurah, endSurah);
       await _setInt(_keyLastReadAyah, endAyah);
-      final pageMap = await _getSurahAyahFromLinearIndexDb(globalIndex) ??
+      final pageMap =
+          await _getSurahAyahFromLinearIndexDb(globalIndex) ??
           getSurahAyahFromLinearIndex(globalIndex);
       await _setInt(_keyLastReadPage, pageMap['page'] ?? 1);
 

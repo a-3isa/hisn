@@ -8,11 +8,13 @@ import 'package:flutter/services.dart';
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
 import '../services/database_service.dart';
+import '../services/storage_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 import 'adhkar_detail_screen.dart';
 import 'adhkar_search_results_screen.dart';
 import '../data/adhkar_data.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// AdhkarScreen displays adhkar categories in a beautiful grid layout.
 class AdhkarScreen extends StatefulWidget {
@@ -29,6 +31,7 @@ class _AdhkarScreenState extends State<AdhkarScreen>
   bool _isLoading = true;
   bool _isFetching = false; // Track active async operation separately
   String? _error;
+  final Map<int, bool> _completionStatus = {}; // categoryId -> isCompleted
 
   @override
   void initState() {
@@ -49,6 +52,8 @@ class _AdhkarScreenState extends State<AdhkarScreen>
     if (state == AppLifecycleState.resumed) {
       // Refresh categories when app resumes to update based on new time
       _loadCategories();
+      // Also refresh completion status in case it was updated from overlay
+      _checkCompletionStatus();
     }
   }
 
@@ -89,6 +94,8 @@ class _AdhkarScreenState extends State<AdhkarScreen>
         );
 
         if (mounted) {
+          // Check completion status for morning and evening adhkar
+          await _checkCompletionStatus();
           setState(() {
             _categories = categories;
             _isLoading = false;
@@ -130,6 +137,45 @@ class _AdhkarScreenState extends State<AdhkarScreen>
       _error = message;
       _isLoading = false;
     });
+  }
+
+  Future<void> _checkCompletionStatus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // CRITICAL: Reload to get latest updates from native overlay
+      await prefs.reload();
+
+      final now = DateTime.now();
+      final morningKey = StorageService.buildDailyCheckCompletedKey(
+        date: now,
+        checkName: StorageService.dailyCheckMorningAdhkar,
+      );
+      final morningCompleted = prefs.getBool(morningKey) ?? false;
+      debugPrint(
+        '[AdhkarScreen] Checking morning key: $morningKey -> $morningCompleted',
+      );
+
+      final eveningKey = StorageService.buildDailyCheckCompletedKey(
+        date: now,
+        checkName: StorageService.dailyCheckEveningAdhkar,
+      );
+      final eveningCompleted = prefs.getBool(eveningKey) ?? false;
+      debugPrint(
+        '[AdhkarScreen] Checking evening key: $eveningKey -> $eveningCompleted',
+      );
+
+      if (mounted) {
+        setState(() {
+          _completionStatus[1] = morningCompleted;
+          _completionStatus[2] = eveningCompleted;
+        });
+        debugPrint(
+          '[AdhkarScreen] Completion status updated: morning=$morningCompleted, evening=$eveningCompleted',
+        );
+      }
+    } catch (e) {
+      debugPrint('[AdhkarScreen] Error checking completion status: $e');
+    }
   }
 
   @override
@@ -259,7 +305,7 @@ class _AdhkarScreenState extends State<AdhkarScreen>
 
   Widget _buildCategoryCard(AdhkarCategory category) {
     return GestureDetector(
-      onTap: () => _navigateToCategory(category),
+      onTap: () => unawaited(_navigateToCategory(category)),
       child: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -296,6 +342,44 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                   color: AppConstants.primaryGreen.withValues(alpha: 0.08),
                 ),
               ),
+              // Completion badge (for morning/evening adhkar only)
+              if (category.id == 1 || category.id == 2)
+                Builder(
+                  builder: (context) {
+                    final isCompleted = _completionStatus[category.id] ?? false;
+                    debugPrint(
+                      '[AdhkarScreen] Category ${category.id} completion status: $isCompleted',
+                    );
+                    if (isCompleted) {
+                      return Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: AppConstants.primaryGreen,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppConstants.primaryGreen.withValues(
+                                  alpha: 0.5,
+                                ),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.check_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
               // Content
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -322,8 +406,13 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                         Text(
                           adhkarCategoryNames.containsKey(category.id)
                               ? (LocaleHelper.isArabic
-                                    ? (adhkarCategoryNames[category.id]?['ar'] ?? category.nameAr)
-                                    : (adhkarCategoryNames[category.id]?['en'] ?? category.nameEn ?? category.nameAr))
+                                    ? (adhkarCategoryNames[category
+                                              .id]?['ar'] ??
+                                          category.nameAr)
+                                    : (adhkarCategoryNames[category
+                                              .id]?['en'] ??
+                                          category.nameEn ??
+                                          category.nameAr))
                               : (LocaleHelper.isArabic
                                     ? category.nameAr
                                     : (category.nameEn ?? category.nameAr)),
@@ -380,11 +469,15 @@ class _AdhkarScreenState extends State<AdhkarScreen>
     }
   }
 
-  void _navigateToCategory(AdhkarCategory category) {
-    HapticFeedback.lightImpact();
-    Navigator.of(context).push(
+  Future<void> _navigateToCategory(AdhkarCategory category) async {
+    unawaited(HapticFeedback.lightImpact());
+    await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => AdhkarDetailScreen(category: category)),
     );
+    // Refresh completion status when returning from detail screen
+    if (mounted && (category.id == 1 || category.id == 2)) {
+      await _checkCompletionStatus();
+    }
   }
 
   void _showSearchDialog() {
