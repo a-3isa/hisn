@@ -41,8 +41,7 @@ class SurahHeaderWidget extends StatelessWidget {
           height: bannerStyle?.bannerImageHeight ?? 50.0,
           width: bannerStyle?.bannerImageWidth ?? double.infinity,
           margin: EdgeInsets.symmetric(
-              vertical: quranCtrl.state.fontsSelected.value == 1 ? 0.0 : 8.0),
-          padding: const EdgeInsets.symmetric(vertical: 0.0),
+              vertical: quranCtrl.isQpcV4Enabled ? 0.0 : 8.0),
           decoration: BoxDecoration(
             image: DecorationImage(
                 image: AssetImage(bannerStyle!.bannerImagePath!),
@@ -50,14 +49,11 @@ class SurahHeaderWidget extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: Text(
-            quranCtrl.surahsList[surahNumber - 1].name
-                .split(' ')
-                .skip(1)
-                .join(' ')
-                .replaceAll(" ", ""),
+            ' surah${(surahNumber).toString().padLeft(3, '0')} surah-icon',
             style: TextStyle(
               color: surahNameStyle?.surahNameColor ?? Colors.black,
-              fontFamily: "surahName",
+              letterSpacing: surahNumber == 113 ? 3 : 0,
+              fontFamily: "surah-name-v4",
               fontSize: surahNameStyle?.surahNameSize,
               package: "quran_library",
             ),
@@ -69,7 +65,7 @@ class SurahHeaderWidget extends StatelessWidget {
       return Center(
         child: Padding(
           padding: EdgeInsets.symmetric(
-            vertical: quranCtrl.state.fontsSelected.value == 1 ? 24.0 : 8.0,
+            vertical: quranCtrl.isQpcV4Enabled ? 8.0 : 8.0,
           ),
           child: GestureDetector(
             onTap: () {
@@ -100,27 +96,13 @@ class SurahHeaderWidget extends StatelessWidget {
                           BlendMode.modulate,
                         ),
                 ),
-                // Text(
-                //   ' surah${(surahNumber).toString().padLeft(3, '0')} surah-icon',
-                //   style: TextStyle(
-                //     color: surahNameStyle?.surahNameColor ??
-                //         AppColors.getTextColor(isDark),
-                //     letterSpacing: surahNumber == 113 ? 3 : 0,
-                //     fontFamily: "surah-name-v4",
-                //     fontSize: surahNameStyle?.surahNameSize ?? 120.0,
-                //     package: "quran_library",
-                //   ),
-                // ),
                 Text(
-                  quranCtrl.surahsList[surahNumber - 1].name
-                      .split(' ')
-                      .skip(1)
-                      .join(' '),
-                  // .replaceAll("   ", " "),
+                  ' surah${(surahNumber).toString().padLeft(3, '0')} surah-icon',
                   style: TextStyle(
                     color: surahNameStyle?.surahNameColor ??
                         (AppColors.getTextColor(isDark)),
-                    fontFamily: "surahName",
+                    letterSpacing: surahNumber == 113 ? 3 : 0,
+                    fontFamily: "surah-name-v4",
                     fontSize: surahNameStyle?.surahNameSize ?? 120.0,
                     height: 1.3,
                     package: "quran_library",

@@ -17,14 +17,9 @@ class AyahMenuDialog extends StatelessWidget {
     required this.position,
     required this.index,
     required this.pageIndex,
-    this.anotherMenuChild,
-    this.anotherMenuChildOnTap,
     required this.isDark,
-    this.secondMenuChild,
-    this.secondMenuChildOnTap,
     this.externalTafsirStyle,
     this.onDismiss,
-    this.ayahMenuStyle,
   });
 
   /// The AyahModel that is the target of the long click event.
@@ -43,15 +38,10 @@ class AyahMenuDialog extends StatelessWidget {
   final Offset position;
   final int index;
   final int pageIndex;
-  final Widget? anotherMenuChild;
-  final Widget? secondMenuChild;
-  final void Function(AyahModel ayah)? anotherMenuChildOnTap;
-  final void Function(AyahModel ayah)? secondMenuChildOnTap;
   final BuildContext context;
   final bool isDark;
   final TafsirStyle? externalTafsirStyle;
   final VoidCallback? onDismiss;
-  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext overlayContext) {
@@ -63,8 +53,7 @@ class AyahMenuDialog extends StatelessWidget {
     }
 
     final themed = AyahLongClickTheme.of(overlayContext)?.style;
-    final s = ayahMenuStyle ??
-        themed ??
+    final s = themed ??
         AyahMenuStyle.defaults(isDark: isDark, context: overlayContext);
 
     // الحصول على نمط الصوت / Get audio style
@@ -88,8 +77,6 @@ class AyahMenuDialog extends StatelessWidget {
     int itemsCount = 5 +
         customMenuItems
             .length; // عدد الأيقونات الأساسية (3 ألوان + نسخ + تفسير) / Basic icons count
-    if (anotherMenuChild != null) itemsCount += 1;
-    if (secondMenuChild != null) itemsCount += 1;
     if (customMenuItems.isNotEmpty) itemsCount += customMenuItems.length;
     double dialogWidth = (itemsCount * 40) +
         (itemsCount * 16) +
@@ -193,56 +180,41 @@ class AyahMenuDialog extends StatelessWidget {
                         }
                       }
 
-                      // عنصر إضافي أول (للتوافق مع الماضي)
-                      if (anotherMenuChild != null) {
+                      // زر حفظ آخر موضع قراءة
+                      if (QuranCtrl.instance.onSaveLastRead != null &&
+                          ayah != null) {
                         addDividerIfNeeded();
                         widgets.add(
                           GestureDetector(
+                            behavior: HitTestBehavior.translucent,
                             onTap: () {
-                              if (anotherMenuChildOnTap != null) {
-                                anotherMenuChildOnTap!(ayah!);
+                              final a = ayah!;
+                              int resolvedSurah = a.surahNumber ?? 0;
+                              if (resolvedSurah <= 0) {
+                                try {
+                                  resolvedSurah = QuranCtrl.instance
+                                      .getSurahDataByAyahUQ(a.ayahUQNumber)
+                                      .surahNumber;
+                                } catch (_) {
+                                  resolvedSurah = 0;
+                                }
                               }
-                              close();
-                            },
-                            child: anotherMenuChild!,
-                          ),
-                        );
-                      }
-
-                      // عنصر إضافي ثانٍ (للتوافق مع الماضي)
-                      if (secondMenuChild != null) {
-                        addDividerIfNeeded();
-                        widgets.add(
-                          GestureDetector(
-                            onTap: () {
-                              if (secondMenuChildOnTap != null) {
-                                secondMenuChildOnTap!(ayah!);
-                              }
-                              close();
-                            },
-                            child: secondMenuChild!,
-                          ),
-                        );
-                      }
-
-                      if (s.showPlayButton ?? true) {
-                        addDividerIfNeeded();
-                        widgets.add(
-                          GestureDetector(
-                            onTap: () async {
-                              if (QuranCtrl.instance.onSaveLastRead != null) {
-                                await QuranCtrl.instance.onSaveLastRead!(
-                                  surah: ayah!.surahNumber ?? 0,
-                                  ayah: ayah!.ayahNumber, // 1-based: last read position
-                                  page: pageIndex + 1,
-                                );
+                              if (resolvedSurah <= 0) {
                                 close();
+                                return;
                               }
+                              close();
+                              QuranCtrl.instance.onSaveLastRead!(
+                                surah: resolvedSurah,
+                                ayah: a.ayahNumber,
+                                page: QuranCtrl
+                                    .instance.state.currentPageNumber.value,
+                              );
                             },
                             child: Icon(
-                              Icons.book_rounded,
+                              Icons.menu_book_rounded,
+                              color: s.playIconColor,
                               size: s.iconSize,
-                              color: s.tafsirIconColor,
                             ),
                           ),
                         );
@@ -309,44 +281,13 @@ class AyahMenuDialog extends StatelessWidget {
                           GestureDetector(
                             onTap: () {
                               close();
-
                               showTafsirOnTap(
                                 context: rootContext,
                                 isDark: isDark,
-                                ayahNum: (QuranCtrl.instance.state.fontsSelected
-                                                .value ==
-                                            1 ||
-                                        QuranCtrl.instance.state.fontsSelected
-                                                .value ==
-                                            2 ||
-                                        QuranCtrl.instance.state.scaleFactor
-                                                .value >
-                                            1.3)
-                                    ? ayah!.ayahNumber
-                                    : ayah!.ayahNumber,
+                                ayahNum: ayah!.ayahNumber,
                                 pageIndex: pageIndex,
-                                ayahUQNum: (QuranCtrl.instance.state
-                                                .fontsSelected.value ==
-                                            1 ||
-                                        QuranCtrl.instance.state.fontsSelected
-                                                .value ==
-                                            2 ||
-                                        QuranCtrl.instance.state.scaleFactor
-                                                .value >
-                                            1.3)
-                                    ? ayah!.ayahUQNumber
-                                    : ayah!.ayahUQNumber,
-                                ayahNumber: (QuranCtrl.instance.state
-                                                .fontsSelected.value ==
-                                            1 ||
-                                        QuranCtrl.instance.state.fontsSelected
-                                                .value ==
-                                            2 ||
-                                        QuranCtrl.instance.state.scaleFactor
-                                                .value >
-                                            1.3)
-                                    ? ayah!.ayahNumber
-                                    : ayah!.ayahNumber,
+                                ayahUQNum: ayah!.ayahUQNumber,
+                                ayahNumber: ayah!.ayahNumber,
                                 externalTafsirStyle: externalTafsirStyle,
                               );
                             },
@@ -365,20 +306,8 @@ class AyahMenuDialog extends StatelessWidget {
                         widgets.add(
                           GestureDetector(
                             onTap: () {
-                              if (QuranCtrl
-                                      .instance.state.fontsSelected.value ==
-                                  1) {
-                                Clipboard.setData(
-                                    ClipboardData(text: ayah!.text));
-                              } else {
-                                Clipboard.setData(ClipboardData(
-                                    text: QuranCtrl.instance
-                                        .staticPages[ayah!.page - 1].ayahs
-                                        .firstWhere((element) =>
-                                            element.ayahUQNumber ==
-                                            ayah!.ayahUQNumber)
-                                        .text));
-                              }
+                              Clipboard.setData(
+                                  ClipboardData(text: ayah!.text));
                               close();
                             },
                             child: Icon(
@@ -406,31 +335,15 @@ class AyahMenuDialog extends StatelessWidget {
                               ),
                               child: GestureDetector(
                                 onTap: () {
-                                  if (QuranCtrl.instance.state.fontsSelected.value == 1 ||
-                                      QuranCtrl.instance.state.fontsSelected
-                                              .value ==
-                                          2 ||
-                                      QuranCtrl.instance.state.scaleFactor
-                                              .value >
-                                          1.3) {
-                                    BookmarksCtrl.instance.saveBookmark(
-                                      surahName: QuranCtrl.instance
-                                          .getSurahDataByAyah(ayah!)
-                                          .arabicName,
-                                      ayahNumber: ayah!.ayahNumber,
-                                      ayahId: ayah!.ayahUQNumber,
-                                      page: ayah!.page,
-                                      colorCode: colorCode,
-                                    );
-                                  } else {
-                                    BookmarksCtrl.instance.saveBookmark(
-                                      surahName: ayah!.arabicName!,
-                                      ayahNumber: ayah!.ayahNumber,
-                                      ayahId: ayah!.ayahUQNumber,
-                                      page: ayah!.page,
-                                      colorCode: colorCode,
-                                    );
-                                  }
+                                  BookmarksCtrl.instance.saveBookmark(
+                                    surahName: QuranCtrl.instance
+                                        .getSurahDataByAyah(ayah!)
+                                        .arabicName,
+                                    ayahNumber: ayah!.ayahNumber,
+                                    ayahId: ayah!.ayahUQNumber,
+                                    page: ayah!.page,
+                                    colorCode: colorCode,
+                                  );
                                   close();
                                 },
                                 child: Icon(
@@ -462,12 +375,7 @@ Future<void> showAyahMenuDialog({
   required Offset position,
   required int index,
   required int pageIndex,
-  Widget? anotherMenuChild,
-  void Function(AyahModel ayah)? anotherMenuChildOnTap,
-  Widget? secondMenuChild,
-  void Function(AyahModel ayah)? secondMenuChildOnTap,
   TafsirStyle? externalTafsirStyle,
-  AyahMenuStyle? ayahMenuStyle,
 }) async {
   final ctrl = QuranCtrl.instance;
   if (ctrl.state.isShowMenu.value) return;
@@ -491,12 +399,7 @@ Future<void> showAyahMenuDialog({
               position: position,
               index: index,
               pageIndex: pageIndex,
-              anotherMenuChild: anotherMenuChild,
-              anotherMenuChildOnTap: anotherMenuChildOnTap,
-              secondMenuChild: secondMenuChild,
-              secondMenuChildOnTap: secondMenuChildOnTap,
               externalTafsirStyle: externalTafsirStyle,
-              ayahMenuStyle: ayahMenuStyle,
               onDismiss: () {
                 ctrl.showControlToggle();
                 Navigator.of(dialogContext).pop();

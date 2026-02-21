@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:hisn/services/database_service.dart';
 import 'package:hisn/services/storage_service.dart';
 import 'package:hisn/utils/locale_helper.dart';
-import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:quran_library/quran.dart';
 
 class SurahScreen extends StatefulWidget {
@@ -24,6 +23,7 @@ class SurahScreen extends StatefulWidget {
 
 class _SurahScreenState extends State<SurahScreen> {
   bool isDark = false;
+  bool _didManualMarkLastRead = false;
 
   @override
   void initState() {
@@ -35,46 +35,59 @@ class _SurahScreenState extends State<SurahScreen> {
         QuranLibrary().jumpToSurah(widget.surahNumber!);
       }
     });
+
+    // Wire up the "save last read" callback for the ayah menu button
     QuranCtrl.instance.onSaveLastRead =
         ({required int surah, required int ayah, required int page}) async {
           await StorageService.setLastReadFromVerse(surah: surah, ayah: ayah);
-          if (mounted) {
-            ScaffoldMessenger.of(context).clearSnackBars();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline_rounded,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      AppLocalizations.of(context)?.markedAsLastRead ??
-                          (LocaleHelper.isArabic
-                              ? 'تم التحديد كآخر موضع قراءة'
-                              : 'Marked as last read'),
+          _didManualMarkLastRead = true;
+          if (!mounted) return;
+
+          // Get surah name for the SnackBar
+          final surahs = QuranCtrl.instance.state.surahs;
+          final surahName =
+              surahs.isNotEmpty && surah > 0 && surah <= surahs.length
+              ? surahs[surah - 1].arabicName
+              : 'سورة $surah';
+
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: Theme.of(context).colorScheme.onPrimary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '$surahName - ${LocaleHelper.isArabic ? 'آية' : 'Ayah'} $ayah',
                       style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
-                  ],
-                ),
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                margin: const EdgeInsets.all(16),
-                duration: const Duration(seconds: 2),
+                  ),
+                ],
               ),
-            );
-          }
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              margin: const EdgeInsets.all(16),
+              duration: const Duration(seconds: 2),
+            ),
+          );
         };
   }
 
   @override
   void dispose() {
-    _saveCurrentPositionOnExit();
+    // Manual mark is authoritative for this reader session.
+    if (!_didManualMarkLastRead) {
+      _saveCurrentPositionOnExit();
+    }
+    QuranCtrl.instance.onSaveLastRead = null;
     super.dispose();
   }
 
@@ -94,23 +107,21 @@ class _SurahScreenState extends State<SurahScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
     return QuranLibraryScreen(
       parentContext: context,
       isDark: isDark,
-      onThemeChanged: () {
-        setState(() {
-          isDark = !isDark;
-        });
-      },
       appLanguageCode: 'ar',
-      ayahSelectedBackgroundColor: Theme.of(
-        context,
-      ).colorScheme.primary.withValues(alpha: .2),
-      ayahIconColor: Theme.of(context).colorScheme.primary,
+      ayahSelectedBackgroundColor: primaryColor.withValues(alpha: .2),
+      ayahIconColor: primaryColor,
       backgroundColor: isDark
           ? Theme.of(context).scaffoldBackgroundColor
           : Colors.white,
       textColor: isDark ? Colors.white : Colors.black,
+      onThemeToggle: () {
+        setState(() => isDark = !isDark);
+      },
     );
   }
 }

@@ -5,6 +5,7 @@ class PageBuild extends StatelessWidget {
     super.key,
     required this.pageIndex,
     required this.surahNumber,
+    this.surahFilterNumber,
     required this.bannerStyle,
     required this.isDark,
     required this.surahNameStyle,
@@ -13,8 +14,6 @@ class PageBuild extends StatelessWidget {
     required this.textColor,
     required this.bookmarks,
     required this.onAyahLongPress,
-    this.secondMenuChild,
-    this.secondMenuChildOnTap,
     required this.bookmarkList,
     required this.ayahIconColor,
     required this.showAyahBookmarkedIcon,
@@ -24,16 +23,13 @@ class PageBuild extends StatelessWidget {
     required this.isFontsLocal,
     required this.fontsName,
     required this.ayahBookmarked,
-    this.anotherMenuChild,
-    this.anotherMenuChildOnTap,
     required this.context,
     required this.quranCtrl,
-    this.topBottomQuranStyle,
-    this.ayahMenuStyle,
   });
 
   final int pageIndex;
   final int? surahNumber;
+  final int? surahFilterNumber;
   final BannerStyle? bannerStyle;
   final bool isDark;
   final SurahNameStyle? surahNameStyle;
@@ -43,8 +39,6 @@ class PageBuild extends StatelessWidget {
   final Map<int, List<BookmarkModel>> bookmarks;
   final Function(LongPressStartDetails details, AyahModel ayah)?
       onAyahLongPress;
-  final Widget? secondMenuChild;
-  final void Function(AyahModel ayah)? secondMenuChildOnTap;
   final List? bookmarkList;
   final Color? ayahIconColor;
   final bool showAyahBookmarkedIcon;
@@ -54,97 +48,113 @@ class PageBuild extends StatelessWidget {
   final bool? isFontsLocal;
   final String? fontsName;
   final List<int> ayahBookmarked;
-  final Widget? anotherMenuChild;
-  final void Function(AyahModel ayah)? anotherMenuChildOnTap;
   final BuildContext context;
   final QuranCtrl quranCtrl;
-  final TopBottomQuranStyle? topBottomQuranStyle;
-  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
+    if (!quranCtrl.isQpcLayoutEnabled) {
+      return const SizedBox.shrink();
+    }
+
+    // التحميل الكسول: تأكد أن خط هذه الصفحة جاهز
+    final int pageNumber = pageIndex + 1;
+    if (!QuranFontsService.isPageReady(pageNumber)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        QuranFontsService.ensurePagesLoaded(pageNumber, radius: 10).then((_) {
+          quranCtrl.update();
+          quranCtrl.update(['_pageViewBuild']);
+        });
+      });
+      return const Center(child: CircularProgressIndicator.adaptive());
+    }
+
+    final blocks = quranCtrl.getQpcLayoutBlocksForPageSync(pageNumber);
+    if (blocks.isEmpty) {
+      return const Center(child: CircularProgressIndicator.adaptive());
+    }
+
     return RepaintBoundary(
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: () {
-            final pageAyahsGroups =
-                quranCtrl.getCurrentPageAyahsSeparatedForBasmalah(pageIndex);
-            return List.generate(
-              pageAyahsGroups.length,
-              (i) {
-                final ayahs = pageAyahsGroups[i];
-                final surahData = quranCtrl.getSurahDataByAyah(ayahs.first);
-                return Column(
-                  children: [
-                    ayahs.first.ayahNumber == 1 &&
-                            !quranCtrl._topOfThePageIndex.contains(pageIndex)
-                        ? SurahHeaderWidget(
-                            surahNumber ?? surahData.surahNumber,
-                            bannerStyle: bannerStyle ?? BannerStyle(),
-                            surahNameStyle: surahNameStyle ??
-                                SurahNameStyle(
-                                  surahNameSize: 18,
-                                  surahNameColor:
-                                      AppColors.getTextColor(isDark),
-                                ),
-                            onSurahBannerPress: onSurahBannerPress,
-                            isDark: isDark,
-                          )
-                        : const SizedBox.shrink(),
-                    surahData.surahNumber == 9 || surahData.surahNumber == 1
-                        ? const SizedBox.shrink()
-                        : Padding(
-                            padding: const EdgeInsets.only(bottom: 8.0),
-                            child: ayahs.first.ayahNumber == 1
-                                ? BasmallahWidget(
-                                    surahNumber: surahData.surahNumber,
-                                    basmalaStyle: basmalaStyle ??
-                                        BasmalaStyle(
-                                          basmalaColor: isDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                          basmalaFontSize: 100.0,
-                                        ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                    // شرح: إزالة FittedBox الداخلي لتقليل كلفة القياس المزدوج
-                    // Explanation: Remove inner FittedBox to avoid double measurement cost
-                    RepaintBoundary(
-                      child: RichTextBuild(
-                        pageIndex: pageIndex,
-                        textColor: textColor,
-                        isDark: isDark,
-                        bookmarks: bookmarks,
-                        onAyahLongPress: onAyahLongPress,
-                        secondMenuChild: secondMenuChild,
-                        secondMenuChildOnTap: secondMenuChildOnTap,
-                        bookmarkList: bookmarkList,
-                        ayahIconColor: ayahIconColor,
-                        showAyahBookmarkedIcon: showAyahBookmarkedIcon,
-                        bookmarksAyahs: bookmarksAyahs,
-                        bookmarksColor: bookmarksColor,
-                        ayahSelectedBackgroundColor:
-                            ayahSelectedBackgroundColor,
-                        context: context,
-                        quranCtrl: quranCtrl,
-                        ayahs: ayahs,
-                        isFontsLocal: isFontsLocal!,
-                        fontsName: fontsName!,
-                        ayahBookmarked: ayahBookmarked,
-                        anotherMenuChild: anotherMenuChild,
-                        anotherMenuChildOnTap: anotherMenuChildOnTap,
-                        topBottomQuranStyle: topBottomQuranStyle,
-                        ayahMenuStyle: ayahMenuStyle,
-                      ),
+          children: blocks.map((b) {
+            // عند عرض سورة واحدة: نتجاهل الهيدر/البسملة من الـ layout ونتركها للـ SurahPage.
+            if (surahFilterNumber != null &&
+                (b is QpcV4SurahHeaderBlock || b is QpcV4BasmallahBlock)) {
+              return const SizedBox.shrink();
+            }
+
+            if (b is QpcV4SurahHeaderBlock) {
+              return SurahHeaderWidget(
+                b.surahNumber,
+                bannerStyle: bannerStyle ??
+                    BannerStyle().copyWith(
+                      bannerSvgHeight: 35.w,
                     ),
-                  ],
-                );
-              },
-            );
-          }(),
+                surahNameStyle: surahNameStyle ??
+                    SurahNameStyle(
+                      surahNameSize: 35.w,
+                      surahNameColor: AppColors.getTextColor(isDark),
+                    ),
+                onSurahBannerPress: onSurahBannerPress,
+                isDark: isDark,
+              );
+            }
+
+            if (b is QpcV4BasmallahBlock) {
+              return BasmallahWidget(
+                surahNumber: b.surahNumber,
+                basmalaStyle: basmalaStyle ??
+                    BasmalaStyle(
+                      basmalaColor: AppColors.getTextColor(isDark),
+                      basmalaFontSize: 23.0.w,
+                      verticalPadding: 0.0,
+                    ),
+              );
+            }
+
+            if (b is QpcV4AyahLineBlock) {
+              final filteredSegments = (surahFilterNumber == null)
+                  ? b.segments
+                  : b.segments
+                      .where((s) => s.surahNumber == surahFilterNumber)
+                      .toList(growable: false);
+
+              if (filteredSegments.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              return RepaintBoundary(
+                child: QpcV4RichTextLine(
+                  pageIndex: pageIndex,
+                  textColor: textColor,
+                  isDark: isDark,
+                  bookmarks: bookmarks,
+                  onAyahLongPress: onAyahLongPress,
+                  bookmarkList: bookmarkList,
+                  ayahIconColor: ayahIconColor,
+                  showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                  bookmarksAyahs: bookmarksAyahs,
+                  bookmarksColor: bookmarksColor,
+                  ayahSelectedBackgroundColor: ayahSelectedBackgroundColor,
+                  context: context,
+                  quranCtrl: quranCtrl,
+                  segments: filteredSegments,
+                  isFontsLocal: isFontsLocal ?? false,
+                  fontsName: fontsName ?? '',
+                  fontFamilyOverride: null,
+                  fontPackageOverride: null,
+                  usePaintColoring: true,
+                  ayahBookmarked: ayahBookmarked,
+                  isCentered: b.isCentered,
+                ),
+              );
+            }
+
+            return const SizedBox.shrink();
+          }).toList(),
         ),
       ),
     );

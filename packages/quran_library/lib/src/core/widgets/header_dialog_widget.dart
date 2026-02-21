@@ -45,12 +45,12 @@ class HeaderDialogWidget extends StatelessWidget {
           ),
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18.0,
               fontWeight: FontWeight.bold,
               fontFamily: 'cairo',
               height: 1.3,
-              color: Colors.white,
+              color: titleColor ?? AppColors.getTextColor(isDark!),
               package: 'quran_library',
             ),
             textAlign: TextAlign.center,

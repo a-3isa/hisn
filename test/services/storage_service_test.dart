@@ -44,6 +44,35 @@ void main() {
       expect(prefs.getInt('interruption_interval_minutes'), 60);
     });
 
+    test(
+      'savePrayerTimesForNative writes next and today prayer keys',
+      () async {
+        await StorageService.savePrayerTimesForNative(
+          {'fajr': 111, 'dhuhr': 222, 'asr': 333, 'maghrib': 444, 'isha': 555},
+          todayPrayerTimes: {
+            'fajr': 1011,
+            'dhuhr': 1022,
+            'asr': 1033,
+            'maghrib': 1044,
+            'isha': 1055,
+          },
+        );
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getInt('prayer_time_fajr'), 111);
+        expect(prefs.getInt('prayer_time_dhuhr'), 222);
+        expect(prefs.getInt('prayer_time_asr'), 333);
+        expect(prefs.getInt('prayer_time_maghrib'), 444);
+        expect(prefs.getInt('prayer_time_isha'), 555);
+
+        expect(prefs.getInt('prayer_time_today_fajr'), 1011);
+        expect(prefs.getInt('prayer_time_today_dhuhr'), 1022);
+        expect(prefs.getInt('prayer_time_today_asr'), 1033);
+        expect(prefs.getInt('prayer_time_today_maghrib'), 1044);
+        expect(prefs.getInt('prayer_time_today_isha'), 1055);
+      },
+    );
+
     test('Save and Load Blocked Apps', () async {
       // Simply check empty initially
       final initial = StorageService.loadBlockedApps();

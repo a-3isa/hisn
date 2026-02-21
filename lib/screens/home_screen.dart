@@ -33,6 +33,7 @@ import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'adhkar_screen.dart';
+import 'statistics_screen.dart';
 
 import 'quran_screen.dart';
 import 'sebha_screen.dart';
@@ -184,6 +185,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// Ensures the last-read card refreshes when returning from the Quran reader.
   @override
   void didPopNext() {
+    _setupStatsListener();
     ref.invalidate(lastReadCardProvider);
   }
 
@@ -386,36 +388,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           onPressed: () => _navigateTo(const SettingsScreen()),
         ),
         IconButton(
-          icon: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              const Icon(Icons.bar_chart_sharp),
-              Positioned(
-                bottom: -4,
-                right: -4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppConstants.secondaryGold,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    LocaleHelper.isArabic ? 'قريباً' : 'Soon',
-                    style: const TextStyle(
-                      fontSize: 8,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5),
-          onPressed: null,
+          icon: const Icon(Icons.bar_chart_sharp),
+          color: theme.textTheme.bodySmall?.color,
+          onPressed: () => _navigateTo(const StatisticsScreen()),
         ),
       ],
     );
@@ -1403,3 +1378,4 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     intent.launch();
   }
 }
+

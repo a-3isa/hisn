@@ -23,12 +23,6 @@ class _QuranTextScale extends StatelessWidget {
     this.circularProgressWidget,
     required this.isDark,
     required this.ayahBookmarked,
-    this.anotherMenuChild,
-    this.anotherMenuChildOnTap,
-    this.secondMenuChild,
-    this.secondMenuChildOnTap,
-    this.topBottomQuranStyle,
-    this.ayahMenuStyle,
   });
 
   final quranCtrl = QuranCtrl.instance;
@@ -54,12 +48,6 @@ class _QuranTextScale extends StatelessWidget {
   final Widget? circularProgressWidget;
   final bool isDark;
   final bool showAyahBookmarkedIcon;
-  final Widget? anotherMenuChild;
-  final void Function(AyahModel ayah)? anotherMenuChildOnTap;
-  final Widget? secondMenuChild;
-  final void Function(AyahModel ayah)? secondMenuChildOnTap;
-  final TopBottomQuranStyle? topBottomQuranStyle;
-  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +102,7 @@ class _QuranTextScale extends StatelessWidget {
                                           BannerStyle.textScale(isDark: isDark),
                                       surahNameStyle: surahNameStyle ??
                                           SurahNameStyle(
-                                            surahNameSize: 18.sp,
+                                            surahNameSize: 24.sp,
                                             surahNameColor: isDark
                                                 ? Colors.white
                                                 : Colors.black,
@@ -149,10 +137,6 @@ class _QuranTextScale extends StatelessWidget {
                                 pageIndex: pageIndex,
                                 ayahBookmarked: ayahBookmarked,
                                 onAyahLongPress: onAyahLongPress,
-                                anotherMenuChild: anotherMenuChild,
-                                anotherMenuChildOnTap: anotherMenuChildOnTap,
-                                secondMenuChild: secondMenuChild,
-                                secondMenuChildOnTap: secondMenuChildOnTap,
                                 bookmarkList: bookmarkList,
                                 ayahIconColor: ayahIconColor,
                                 showAyahBookmarkedIcon: showAyahBookmarkedIcon,

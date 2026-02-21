@@ -11,6 +11,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Handles high-priority FCM data messages used for service health revival.
@@ -24,6 +27,13 @@ class FCMService : FirebaseMessagingService() {
         private const val HEALTH_NOTIFICATION_COOLDOWN_MS = 6 * 60 * 60 * 1000L
         private const val FCM_DIAGNOSTIC_CHANNEL_ID = "fcm_diagnostic"
         private const val FCM_DIAGNOSTIC_NOTIFICATION_ID = 9998
+        @Volatile private var diagnosticChannelReady = false
+
+        private val diagnosticTimeFormatter = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat {
+                return SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            }
+        }
     }
 
     override fun onNewToken(token: String) {
@@ -78,32 +88,9 @@ class FCMService : FirebaseMessagingService() {
 
             val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager
+            ensureDiagnosticChannel(notificationManager)
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    FCM_DIAGNOSTIC_CHANNEL_ID,
-                    "FCM Diagnostics",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Shows every received FCM ping for health-check verification"
-                }
-                notificationManager.createNotificationChannel(channel)
-            }
-
-            val openAppIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                applicationContext,
-                FCM_DIAGNOSTIC_NOTIFICATION_ID,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val receivedAt = java.text.SimpleDateFormat(
-                "HH:mm:ss",
-                java.util.Locale.getDefault()
-            ).format(java.util.Date())
+            val receivedAt = diagnosticTimeFormatter.get()?.format(Date()) ?: ""
             val resolvedType = if (type.isNullOrBlank()) "unknown" else type
             val idSuffix = if (messageId.isNullOrBlank()) "n/a" else messageId.take(8)
             val contentText = "type=$resolvedType, id=$idSuffix, at=$receivedAt"
@@ -114,7 +101,6 @@ class FCMService : FirebaseMessagingService() {
                 // .setContentText(contentText)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
-                // .setContentIntent(pendingIntent)
                 .build()
 
             notificationManager.notify(FCM_DIAGNOSTIC_NOTIFICATION_ID, notification)
@@ -123,7 +109,34 @@ class FCMService : FirebaseMessagingService() {
         }
     }
 
+    private fun ensureDiagnosticChannel(notificationManager: NotificationManager) {
+        if (diagnosticChannelReady) return
+        synchronized(FCMService::class.java) {
+            if (diagnosticChannelReady) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    FCM_DIAGNOSTIC_CHANNEL_ID,
+                    "FCM Diagnostics",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Shows every received FCM ping for health-check verification"
+                }
+                notificationManager.createNotificationChannel(channel)
+            }
+            diagnosticChannelReady = true
+        }
+    }
+
     private fun handleHealthCheck() {
+        if (!HesnMonitorService.shouldKeepRunning(applicationContext)) {
+            clearRestartFlags()
+            ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
+            ServiceHealthWorker.cancelPeriodic(applicationContext)
+            ServiceHealthAnalytics.record("fcm", applicationContext, success = true)
+            Log.i(TAG, "FCM health check skipped because monitoring is disabled")
+            return
+        }
+
         // Ensure alarm and periodic worker chain stay active.
         ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
         ServiceHealthWorker.schedulePeriodic(applicationContext)

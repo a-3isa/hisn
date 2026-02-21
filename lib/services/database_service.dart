@@ -659,7 +659,9 @@ class DatabaseService {
       } catch (e) {
         // If not found in cache, fall through to static data
         if (kDebugMode) {
-          print('[DatabaseService] Surah $surahId not in cache, using static data');
+          print(
+            '[DatabaseService] Surah $surahId not in cache, using static data',
+          );
         }
       }
     }
@@ -680,7 +682,9 @@ class DatabaseService {
     } catch (e) {
       // If not found in static data, try loading from DB (for page/verse count accuracy)
       if (kDebugMode) {
-        print('[DatabaseService] Surah $surahId not in static data, querying DB');
+        print(
+          '[DatabaseService] Surah $surahId not in static data, querying DB',
+        );
       }
       final list = await getSurahs();
       for (final s in list) {
@@ -879,30 +883,53 @@ class DatabaseService {
     final db = await quranDatabase;
 
     try {
-      // 1. Find the chunk ID for this verse
-      final List<Map<String, dynamic>> chunkIdResult = await db.query(
+      // 1. Resolve anchor row first.
+      final anchorRows = await db.query(
         '`ALL`',
-        columns: ['chunks'],
+        columns: ['id', 'chunks'],
         where: 'SURA_num = ? AND AYA_num = ?',
         whereArgs: [surah, ayah],
         limit: 1,
       );
 
-      if (chunkIdResult.isEmpty) return null;
-      final int chunkId = chunkIdResult.first['chunks'] as int;
+      if (anchorRows.isEmpty) return null;
+      final anchorId = anchorRows.first['id'] as int;
+      final chunkValue = anchorRows.first['chunks'] as int;
 
-      // 2. Fetch all verses in this chunk
+      // 2. Chunk ids can repeat in distant parts of the DB; use contiguous ID range.
+      final prevDifferentId = Sqflite.firstIntValue(
+        await db.rawQuery(
+          'SELECT MAX(id) FROM `ALL` WHERE id < ? AND chunks != ?',
+          [anchorId, chunkValue],
+        ),
+      );
+      final nextDifferentId = Sqflite.firstIntValue(
+        await db.rawQuery(
+          'SELECT MIN(id) FROM `ALL` WHERE id > ? AND chunks != ?',
+          [anchorId, chunkValue],
+        ),
+      );
+      final maxId =
+          Sqflite.firstIntValue(
+            await db.rawQuery('SELECT MAX(id) FROM `ALL`'),
+          ) ??
+          anchorId;
+
+      final startId = (prevDifferentId ?? 0) + 1;
+      final endId = nextDifferentId != null ? nextDifferentId - 1 : maxId;
+
+      // 3. Fetch all verses in this contiguous chunk range.
       final List<Map<String, dynamic>> chunkVerses = await db.query(
         '`ALL`',
         columns: ['id', 'SURA_num', 'AYA_num', 'AYA', 'page'],
-        where: 'chunks = ?',
-        whereArgs: [chunkId],
+        where: 'id BETWEEN ? AND ?',
+        whereArgs: [startId, endId],
         orderBy: 'id ASC',
       );
 
       if (chunkVerses.isEmpty) return null;
 
-      // 3. Process verses and build text
+      // 4. Process verses and build text
       final List<String> texts = [];
       int? firstAyah;
       int? lastAyah;
@@ -933,7 +960,7 @@ class DatabaseService {
       final surahInfo = await getSurahInfo(firstSura!);
       final surahName = surahInfo?.nameAr ?? 'Surah $firstSura';
 
-      // 4. Build reference with Arabic numerals (e.g., "Al-Baqarah ٢:٤-٥")
+      // 5. Build reference with Arabic numerals (e.g., "Al-Baqarah ٢:٤-٥")
       // final arabicFirstSura = _toArabicDigits(firstSura);
       final arabicFirstAyah = _toArabicDigits(firstAyah!);
 
@@ -958,7 +985,7 @@ class DatabaseService {
         );
       } else if (kDebugMode) {
         print(
-          '[DatabaseService] Fetched chunk $chunkId with ${chunkVerses.length} ayahs',
+          '[DatabaseService] Fetched chunk range [$startId..$endId] (chunk=$chunkValue) with ${chunkVerses.length} ayahs',
         );
       }
 

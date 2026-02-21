@@ -1,0 +1,107 @@
+# TestFlight Stats Runbook
+
+Use this runbook on iOS TestFlight builds to verify queued native stats events, notification decisions, Quran progress persistence, and UI refresh behavior.
+
+## Environment
+
+1. Device date/time must be correct.
+2. Install latest TestFlight build.
+3. Enable notifications for the app in iOS Settings.
+4. In app settings, enable content notifications and choose a short interval.
+5. Note the test date explicitly (for example: `2026-02-21`) for weekly counters.
+
+## Baseline Snapshot
+
+Before each test case, record:
+
+- `totalInterruptions`
+- `timesClosedApp`
+- `timesContinued`
+- `weeklyTotalInterruptions`
+- `weeklyTimesClosedApp`
+- Quran last-read reference (surah + ayah) if case includes Quran tap progress
+
+Template:
+
+`Case ID: ____`
+`Before: total=__ closed=__ continued=__ weeklyTotal=__ weeklyClosed=__ lastRead=__`
+`After : total=__ closed=__ continued=__ weeklyTotal=__ weeklyClosed=__ lastRead=__`
+`Delta : total=__ closed=__ continued=__ weeklyTotal=__ weeklyClosed=__`
+`Result: PASS / FAIL`
+
+## Cases
+
+### TF1: Queued `notification_shown` from terminated app
+
+1. Fully terminate the app (swipe away from app switcher).
+2. Trigger a content reminder notification.
+3. Do not open immediately; wait until notification appears.
+4. Launch app and open Statistics.
+
+Expected delta:
+- `totalInterruptions +1`
+- `weeklyTotalInterruptions +1`
+- no decision delta yet (`timesClosedApp +0`, `timesContinued +0`)
+
+### TF2: Notification tap decision from terminated/background
+
+1. Ensure app is terminated or backgrounded.
+2. Tap content reminder notification.
+3. Let app open and settle; open Statistics.
+
+Expected delta:
+- `timesClosedApp +1`
+- `weeklyTimesClosedApp +1`
+- `timesContinued +0`
+- if this came from a newly shown notification, include `totalInterruptions +1`
+
+### TF3: Notification clear decision
+
+1. Generate content reminder notification.
+2. Dismiss/clear the notification (do not tap to open content).
+3. Open app and Statistics.
+
+Expected delta:
+- `timesContinued +1`
+- `timesClosedApp +0`
+- if the notification was newly shown in this cycle, include `totalInterruptions +1`
+
+### TF4: Deduped decision per notification instance
+
+1. Generate one notification.
+2. Try to force both actions (tap and clear) on the same instance as quickly as possible.
+3. Open app and check counters.
+
+Expected:
+- exactly one decision increment:
+  - either `timesClosedApp +1`
+  - or `timesContinued +1`
+- never both for one notification instance
+
+### TF5: Quran notification tap progress persistence
+
+1. Note current Quran last-read.
+2. Trigger Quran content notification.
+3. Tap notification into app.
+4. Check Quran last-read card/screen.
+
+Expected:
+- last-read updates to notification target surah/ayah (or chunk end ayah when provided)
+- no rollback on app resume
+
+### TF6: Active-app live refresh
+
+1. Keep app open on Statistics screen.
+2. Trigger stats-producing action while app is active.
+
+Expected:
+- screen refreshes without full app restart
+- weekly card uses weekly counters (not all-time counters)
+
+## Pass Criteria
+
+1. No duplicate decision increments for one notification instance.
+2. Queued iOS events are applied on next activation.
+3. Quran tap progress is persisted from notification path.
+4. Existing user stats are preserved (no reset/no negative jumps after upgrade).
+

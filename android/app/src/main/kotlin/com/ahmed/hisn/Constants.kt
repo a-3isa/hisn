@@ -12,6 +12,8 @@ object Constants {
         const val CONTENT_NOTIFICATION_SHOWING = "flutter.content_notification_showing"
         const val CONTENT_NOTIFICATION_SHOWN_AT = "flutter.content_notification_shown_at"
         const val LAST_CONTENT_NOTIFICATION_SHOW_TIME = "flutter.last_content_notification_show_time"
+        const val CONTENT_NOTIFICATION_SESSION_ID = "flutter.content_notification_session_id"
+        const val CONTENT_NOTIFICATION_DECISION_SESSION_ID = "flutter.content_notification_decision_session_id"
         const val ONBOARDING_COMPLETE = "flutter.onboarding_complete"
         const val LAST_BLOCKED_APP_OPEN_TIME = "flutter.last_blocked_app_open_time"
         const val USER_STATS = "flutter.user_stats"
@@ -35,6 +37,14 @@ object Constants {
         const val ASR = "flutter.prayer_time_asr"
         const val MAGHRIB = "flutter.prayer_time_maghrib"
         const val ISHA = "flutter.prayer_time_isha"
+
+        // Today's actual prayer times (used by overlay windows / missed checks).
+        // Falls back to the keys above when not available.
+        const val TODAY_FAJR = "flutter.prayer_time_today_fajr"
+        const val TODAY_DHUHR = "flutter.prayer_time_today_dhuhr"
+        const val TODAY_ASR = "flutter.prayer_time_today_asr"
+        const val TODAY_MAGHRIB = "flutter.prayer_time_today_maghrib"
+        const val TODAY_ISHA = "flutter.prayer_time_today_isha"
         
         // Helper to get key by name
         fun getCompletedKey(date: String, prayerName: String): String {

@@ -57,6 +57,8 @@ void main() {
       expect(settings.displayDuration, equals(10));
       expect(settings.language, equals('ar_en'));
       expect(settings.theme, equals('dark'));
+      expect(settings.isQuranEnabled, isTrue);
+      expect(settings.isAdhkarEnabled, isFalse);
 
       final json = settings.toJson();
       final restored = AppSettings.fromJson(json);

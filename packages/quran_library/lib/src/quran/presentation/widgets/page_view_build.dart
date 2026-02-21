@@ -24,9 +24,6 @@ class PageViewBuild extends StatelessWidget {
     super.key,
     required this.circularProgressWidget,
     required this.languageCode,
-    this.juzName,
-    this.sajdaName,
-    this.topTitleChild,
     required this.bookmarkList,
     required this.ayahSelectedFontColor,
     required this.textColor,
@@ -44,23 +41,14 @@ class PageViewBuild extends StatelessWidget {
     required this.isDark,
     required this.fontsName,
     required this.ayahBookmarked,
-    this.anotherMenuChild,
-    this.anotherMenuChildOnTap,
-    this.secondMenuChild,
-    this.secondMenuChildOnTap,
     required this.userContext,
     required this.pageIndex,
     required this.quranCtrl,
     required this.isFontsLocal,
-    this.topBottomQuranStyle,
-    this.ayahMenuStyle,
   });
 
   final Widget? circularProgressWidget;
   final String? languageCode;
-  final String? juzName;
-  final String? sajdaName;
-  final Widget? topTitleChild;
   final List bookmarkList;
   final Color? ayahSelectedFontColor;
   final Color? textColor;
@@ -79,98 +67,43 @@ class PageViewBuild extends StatelessWidget {
   final bool isDark;
   final String? fontsName;
   final List<int>? ayahBookmarked;
-  final Widget? anotherMenuChild;
-  final void Function(AyahModel ayah)? anotherMenuChildOnTap;
-  final Widget? secondMenuChild;
-  final void Function(AyahModel ayah)? secondMenuChildOnTap;
   final BuildContext userContext;
   final int pageIndex;
   final QuranCtrl quranCtrl;
   final bool isFontsLocal;
-  final TopBottomQuranStyle? topBottomQuranStyle;
-  final AyahMenuStyle? ayahMenuStyle;
 
   @override
   Widget build(BuildContext context) {
-    final deviceSize = MediaQuery.of(userContext)
-        .size; // استخدام سياق المستخدم / Using user context
+    // استخدام سياق المستخدم / Using user context
     // تحضير مجموعات وبيانات ثابتة لتقليل الحسابات داخل البناء الداخلي
     final bookmarksCtrl = BookmarksCtrl.instance;
     final Map<int, List<BookmarkModel>> bookmarksMap = bookmarksCtrl.bookmarks;
     final Set<int> bookmarksAyahSet = bookmarksCtrl.bookmarksAyahs.toSet();
-    List<String> newSurahs = [];
     // final bookmarkCtrl = BookmarksCtrl.instance;
     return GetBuilder<QuranCtrl>(
       id: '_pageViewBuild',
       init: QuranCtrl.instance,
       builder: (quranCtrl) => quranCtrl.textScale(
-        (((quranCtrl.isDownloadFonts &&
-                    quranCtrl.state.loadedFontPages.contains(pageIndex)) ||
-                isFontsLocal)
-            ? quranCtrl.state.allAyahs.isEmpty ||
-                    quranCtrl.state.surahs.isEmpty ||
-                    quranCtrl.state.pages.isEmpty
-                ? Center(
-                    child: circularProgressWidget ??
-                        const CircularProgressIndicator())
-                : Align(
-                    alignment: Alignment.topCenter,
-                    child: TopAndBottomWidget(
-                      pageIndex: pageIndex,
-                      languageCode: languageCode,
-                      // juzName: juzName, // Deprecated, passed via style
-                      // sajdaName: sajdaName, // Deprecated, passed via style
-                      isRight: pageIndex.isEven ? true : false,
-                      // topTitleChild: topTitleChild, // Deprecated, passed via style
-                      topBottomQuranStyle: (topBottomQuranStyle ??
-                              TopBottomQuranStyle.defaults(
-                                  isDark: isDark, context: context))
-                          .copyWith(
-                        juzName: juzName,
-                        sajdaName: sajdaName,
-                        topTitleChild: topTitleChild,
-                      ),
-                      child: _QuranFontsPage(
-                        context: userContext,
-                        pageIndex: pageIndex,
-                        bookmarkList: bookmarkList,
-                        textColor: ayahSelectedFontColor ?? textColor,
-                        ayahIconColor: ayahIconColor,
-                        showAyahBookmarkedIcon: showAyahBookmarkedIcon,
-                        bookmarks: bookmarksMap,
-                        onAyahLongPress: onAyahLongPress,
-                        bookmarksColor: bookmarksColor,
-                        surahNameStyle: surahNameStyle,
-                        bannerStyle: bannerStyle,
-                        basmalaStyle: basmalaStyle,
-                        onSurahBannerPress: onSurahBannerPress,
-                        surahNumber: surahNumber,
-                        bookmarksAyahs: bookmarksAyahSet.toList(),
-                        ayahSelectedBackgroundColor:
-                            ayahSelectedBackgroundColor,
-                        isDark: isDark,
-                        circularProgressWidget: circularProgressWidget,
-                        isFontsLocal: isFontsLocal,
-                        fontsName: fontsName,
-                        ayahBookmarked: ayahBookmarked!,
-                        anotherMenuChild: anotherMenuChild,
-                        anotherMenuChildOnTap: anotherMenuChildOnTap,
-                        secondMenuChild: secondMenuChild,
-                        secondMenuChildOnTap: secondMenuChildOnTap,
-                        topBottomQuranStyle: topBottomQuranStyle,
-                        ayahMenuStyle: ayahMenuStyle,
-                      ),
-                    ))
-            : quranCtrl.staticPages.isEmpty || quranCtrl.isLoading.value
-                ? Center(
-                    child: circularProgressWidget ??
-                        const CircularProgressIndicator())
-                : _DefaultFontsPage(
+        (quranCtrl.state.allAyahs.isEmpty ||
+                quranCtrl.state.surahs.isEmpty ||
+                quranCtrl.state.pages.isEmpty)
+            ? Center(
+                child:
+                    circularProgressWidget ?? const CircularProgressIndicator())
+            : Align(
+                alignment: Alignment.topCenter,
+                child: TopAndBottomWidget(
+                  pageIndex: pageIndex,
+                  languageCode: languageCode,
+                  isRight: pageIndex.isEven ? true : false,
+                  child: _QuranFontsPage(
                     context: userContext,
                     pageIndex: pageIndex,
                     bookmarkList: bookmarkList,
-                    textColor: textColor,
-                    languageCode: languageCode,
+                    textColor: ayahSelectedFontColor ?? textColor,
+                    ayahIconColor: ayahIconColor,
+                    showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+                    bookmarks: bookmarksMap,
                     onAyahLongPress: onAyahLongPress,
                     bookmarksColor: bookmarksColor,
                     surahNameStyle: surahNameStyle,
@@ -178,24 +111,15 @@ class PageViewBuild extends StatelessWidget {
                     basmalaStyle: basmalaStyle,
                     onSurahBannerPress: onSurahBannerPress,
                     surahNumber: surahNumber,
-                    newSurahs: newSurahs,
+                    bookmarksAyahs: bookmarksAyahSet.toList(),
                     ayahSelectedBackgroundColor: ayahSelectedBackgroundColor,
-                    deviceSize: deviceSize,
-                    juzName: juzName,
-                    sajdaName: sajdaName,
-                    topTitleChild: topTitleChild,
                     isDark: isDark,
+                    circularProgressWidget: circularProgressWidget,
+                    isFontsLocal: isFontsLocal,
+                    fontsName: fontsName,
                     ayahBookmarked: ayahBookmarked!,
-                    anotherMenuChild: anotherMenuChild,
-                    anotherMenuChildOnTap: anotherMenuChildOnTap,
-                    secondMenuChild: secondMenuChild,
-                    secondMenuChildOnTap: secondMenuChildOnTap,
-                    topBottomQuranStyle: topBottomQuranStyle,
-                    ayahMenuStyle: ayahMenuStyle,
-                    ayahIconColor:
-                        ayahIconColor ?? Theme.of(context).colorScheme.primary,
-                    showAyahBookmarkedIcon: showAyahBookmarkedIcon,
-                  )),
+                  ),
+                )),
         quranCtrl.staticPages.isEmpty || quranCtrl.isLoading.value
             ? Center(
                 child:
@@ -203,10 +127,7 @@ class PageViewBuild extends StatelessWidget {
             : TopAndBottomWidget(
                 pageIndex: pageIndex,
                 languageCode: languageCode,
-                juzName: juzName,
-                sajdaName: sajdaName,
                 isRight: pageIndex.isEven ? true : false,
-                topTitleChild: topTitleChild,
                 child: _QuranTextScale(
                   context: userContext,
                   pageIndex: pageIndex,
@@ -229,12 +150,6 @@ class PageViewBuild extends StatelessWidget {
                   isDark: isDark,
                   circularProgressWidget: circularProgressWidget,
                   ayahBookmarked: ayahBookmarked!,
-                  anotherMenuChild: anotherMenuChild,
-                  anotherMenuChildOnTap: anotherMenuChildOnTap,
-                  secondMenuChild: secondMenuChild,
-                  secondMenuChildOnTap: secondMenuChildOnTap,
-                  topBottomQuranStyle: topBottomQuranStyle,
-                  ayahMenuStyle: ayahMenuStyle,
                 ),
               ),
       ),

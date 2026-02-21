@@ -3,20 +3,55 @@ import UserNotifications
 import Flutter
 
 class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
-    
+
+    private let contentReminderCategoryId = "HESN_CONTENT_REMINDER"
+    private let prayerReminderCategoryId = "HESN_PRAYER_REMINDER"
     private let flutterChannel: FlutterMethodChannel
-    /// Channel to notify Flutter when content reminder notification is dismissed (tapped)
+    /// Channel to notify Flutter when content reminder notification is consumed.
     var contentNotificationChannel: FlutterMethodChannel?
-    
+
     init(flutterChannel: FlutterMethodChannel) {
         self.flutterChannel = flutterChannel
         super.init()
+        registerNotificationCategories()
     }
 
     private func sanitizeContentText(_ text: String) -> String {
         return text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
     }
-    
+
+    private func buildStatsPayload(from userInfo: [AnyHashable: Any]) -> [String: Any] {
+        var payload: [String: Any] = [:]
+        if let contentType = userInfo["contentType"] as? String { payload["contentType"] = contentType }
+        if let surahId = userInfo["surahId"] as? Int { payload["surahId"] = surahId }
+        if let surahNumber = userInfo["surahId"] as? NSNumber { payload["surahId"] = surahNumber.intValue }
+        if let ayahNum = userInfo["ayahNum"] as? Int { payload["ayahNum"] = ayahNum }
+        if let ayahNumber = userInfo["ayahNum"] as? NSNumber { payload["ayahNum"] = ayahNumber.intValue }
+        if let endAyahNum = userInfo["endAyahNum"] as? Int { payload["endAyahNum"] = endAyahNum }
+        if let endAyahNumber = userInfo["endAyahNum"] as? NSNumber { payload["endAyahNum"] = endAyahNumber.intValue }
+        if let reference = userInfo["reference"] as? String { payload["reference"] = reference }
+        if let categoryName = userInfo["categoryName"] as? String { payload["categoryName"] = categoryName }
+        if let adhkarId = userInfo["adhkarId"] as? Int { payload["adhkarId"] = adhkarId }
+        if let adhkarNumber = userInfo["adhkarId"] as? NSNumber { payload["adhkarId"] = adhkarNumber.intValue }
+        return payload
+    }
+
+    private func registerNotificationCategories() {
+        let contentCategory = UNNotificationCategory(
+            identifier: contentReminderCategoryId,
+            actions: [],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+        let prayerCategory = UNNotificationCategory(
+            identifier: prayerReminderCategoryId,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([contentCategory, prayerCategory])
+    }
+
     func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             print("Notification permission granted: \(granted)")
@@ -25,17 +60,17 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
         }
     }
-    
+
     func scheduleNotification(title: String, body: String, userInfo: [String: Any], delay: TimeInterval) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         content.userInfo = userInfo
-        
+
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
         let request = UNNotificationRequest(identifier: "ayah_reflection", content: content, trigger: trigger)
-        
+
         UNUserNotificationCenter.current().add(request) { error in
             if let error = error {
                 print("Error scheduling notification: \(error)")
@@ -44,8 +79,8 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
         }
     }
-    
-    /// Build userInfo for content reminder from Flutter args (T040: navigation args for chunk)
+
+    /// Build userInfo for content reminder from Flutter args.
     func buildContentReminderUserInfo(from args: [String: Any]) -> [String: Any] {
         var userInfo: [String: Any] = ["type": "content_reminder"]
         if let ct = args["contentType"] as? String { userInfo["contentType"] = ct }
@@ -57,16 +92,13 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         if let aid = args["adhkarId"] as? Int { userInfo["adhkarId"] = aid }
         return userInfo
     }
-    
-    /// Schedule the "content reminder" notification (US4: verse/dhikr when app backgrounded).
-    /// T038: Content comes from scheduled_content via Flutter.
-    /// T039: Title "القرآن الكريم" or "حِصْن المُسلم"; body = Arabic chunk + reference.
-    /// T040: userInfo contains chunk args so tap opens app and navigates to reader.
-    /// FR-004: Check authorization before scheduling; gracefully skip if denied.
+
+    /// Schedule the content reminder notification.
     func scheduleContentNotification(title: String, body: String, delaySeconds: Int, userInfo: [String: Any] = ["type": "content_reminder"]) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            guard settings.authorizationStatus == .authorized else {
-                print("Content notification skipped: authorization status \(settings.authorizationStatus.rawValue)")
+            let status = settings.authorizationStatus
+            guard status == .authorized || status == .provisional || status == .ephemeral else {
+                print("Content notification skipped: authorization status \(status.rawValue)")
                 return
             }
             let content = UNMutableNotificationContent()
@@ -74,6 +106,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             content.body = self.sanitizeContentText(body)
             content.sound = .default
             content.userInfo = userInfo
+            content.categoryIdentifier = self.contentReminderCategoryId
 
             let delay = TimeInterval(max(1, delaySeconds))
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
@@ -84,34 +117,51 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     print("Error scheduling content notification: \(error)")
                 } else {
                     print("Content reminder notification scheduled in \(delay)s")
+                    var payload: [String: Any] = [:]
+                    if let contentType = userInfo["contentType"] as? String { payload["contentType"] = contentType }
+                    if let surahId = userInfo["surahId"] as? Int { payload["surahId"] = surahId }
+                    if let ayahNum = userInfo["ayahNum"] as? Int { payload["ayahNum"] = ayahNum }
+                    if let endAyahNum = userInfo["endAyahNum"] as? Int { payload["endAyahNum"] = endAyahNum }
+                    if let reference = userInfo["reference"] as? String { payload["reference"] = reference }
+                    if let categoryName = userInfo["categoryName"] as? String { payload["categoryName"] = categoryName }
+                    if let adhkarId = userInfo["adhkarId"] as? Int { payload["adhkarId"] = adhkarId }
+                    AppGroupManager.enqueueStatsEvent(type: "notification_shown", userInfo: payload)
                 }
             }
         }
     }
-    
-    // Handle notification tap when app is in foreground or background
+
+    // Handle notification response when app is in foreground or background.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let userInfo = response.notification.request.content.userInfo
         print("Notification received with info: \(userInfo)")
-        
-        // T009: Pass userInfo (contentType, surahId, ayahNum, adhkarId, categoryName) so Flutter navigates to chunk.
+
         if (userInfo["type"] as? String) == "content_reminder" {
+            let payload = buildStatsPayload(from: userInfo)
+            if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+                AppGroupManager.enqueueStatsEvent(type: "notification_clear", userInfo: payload)
+            } else {
+                AppGroupManager.enqueueStatsEvent(type: "notification_tap", userInfo: payload)
+            }
             DispatchQueue.main.async {
-                self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: userInfo)
+                if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+                    self.contentNotificationChannel?.invokeMethod("contentNotificationCleared", arguments: userInfo)
+                } else {
+                    self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: userInfo)
+                }
             }
             completionHandler()
             return
         }
-        
-        // Notify Flutter to navigate
+
         DispatchQueue.main.async {
             self.flutterChannel.invokeMethod("navigateToContent", arguments: userInfo)
         }
-        
+
         completionHandler()
     }
-    
-    // Show notification even when app is in foreground
+
+    // Show notification even when app is in foreground.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound, .list])
     }

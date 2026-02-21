@@ -2,12 +2,17 @@
 // UserStatistics model for tracking user engagement and progress
 
 import 'dart:convert';
+import 'dart:math';
+
+import '../utils/locale_helper.dart';
 
 /// UserStatistics tracks all user engagement metrics and progress data.
 ///
 /// This model provides insights into user behavior and generates
 /// encouraging messages based on performance.
 class UserStatistics {
+  static const int totalQuranAyahsInMushaf = 6236;
+
   /// Total number of interruptions shown
   final int totalInterruptions;
 
@@ -38,6 +43,19 @@ class UserStatistics {
   /// Total time saved in seconds (estimated)
   final int totalTimeSavedSeconds;
 
+  /// Total Quran ayahs read (explicit native counter; includes repeats).
+  final int quranAyahsReadTotal;
+
+  /// Weekly Quran ayah reads for the last 7 days (day index -> ayah count).
+  final Map<String, int> weeklyQuranAyahsReadData;
+
+  /// Per-ayah read counters (key format: "surah:ayah"), used for accurate unique/repeated stats.
+  final Map<String, int> quranAyahViewed;
+
+  /// Schema version for quranAyahViewed reliability.
+  /// 0 = legacy/untrusted map, 1 = native span-based per-ayah tracking.
+  final int quranAyahTrackingVersion;
+
   /// Last activity date
   final DateTime? lastActivityDate;
 
@@ -53,6 +71,10 @@ class UserStatistics {
     this.weeklyData = const {},
     this.weeklyClosedData = const {},
     this.totalTimeSavedSeconds = 0,
+    this.quranAyahsReadTotal = 0,
+    this.weeklyQuranAyahsReadData = const {},
+    this.quranAyahViewed = const {},
+    this.quranAyahTrackingVersion = 0,
     this.lastActivityDate,
   });
 
@@ -69,6 +91,10 @@ class UserStatistics {
       weeklyData: const {},
       weeklyClosedData: const {},
       totalTimeSavedSeconds: 0,
+      quranAyahsReadTotal: 0,
+      weeklyQuranAyahsReadData: const {},
+      quranAyahViewed: const {},
+      quranAyahTrackingVersion: 0,
       lastActivityDate: null,
     );
   }
@@ -100,6 +126,18 @@ class UserStatistics {
           ) ??
           const {},
       totalTimeSavedSeconds: json['totalTimeSavedSeconds'] as int? ?? 0,
+      quranAyahsReadTotal: json['quranAyahsReadTotal'] as int? ?? 0,
+      weeklyQuranAyahsReadData:
+          (json['weeklyQuranAyahsReadData'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, v as int),
+          ) ??
+          const {},
+      quranAyahViewed:
+          (json['quranAyahViewed'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, v as int),
+          ) ??
+          const {},
+      quranAyahTrackingVersion: json['quranAyahTrackingVersion'] as int? ?? 0,
       lastActivityDate: json['lastActivityDate'] != null
           ? DateTime.tryParse(json['lastActivityDate'] as String)
           : null,
@@ -126,6 +164,10 @@ class UserStatistics {
       'weeklyData': weeklyData,
       'weeklyClosedData': weeklyClosedData,
       'totalTimeSavedSeconds': totalTimeSavedSeconds,
+      'quranAyahsReadTotal': quranAyahsReadTotal,
+      'weeklyQuranAyahsReadData': weeklyQuranAyahsReadData,
+      'quranAyahViewed': quranAyahViewed,
+      'quranAyahTrackingVersion': quranAyahTrackingVersion,
       'lastActivityDate': lastActivityDate?.toIso8601String(),
     };
   }
@@ -145,6 +187,10 @@ class UserStatistics {
     Map<String, int>? weeklyData,
     Map<String, int>? weeklyClosedData,
     int? totalTimeSavedSeconds,
+    int? quranAyahsReadTotal,
+    Map<String, int>? weeklyQuranAyahsReadData,
+    Map<String, int>? quranAyahViewed,
+    int? quranAyahTrackingVersion,
     DateTime? lastActivityDate,
   }) {
     return UserStatistics(
@@ -159,6 +205,12 @@ class UserStatistics {
       weeklyClosedData: weeklyClosedData ?? this.weeklyClosedData,
       totalTimeSavedSeconds:
           totalTimeSavedSeconds ?? this.totalTimeSavedSeconds,
+      quranAyahsReadTotal: quranAyahsReadTotal ?? this.quranAyahsReadTotal,
+      weeklyQuranAyahsReadData:
+          weeklyQuranAyahsReadData ?? this.weeklyQuranAyahsReadData,
+      quranAyahViewed: quranAyahViewed ?? this.quranAyahViewed,
+      quranAyahTrackingVersion:
+          quranAyahTrackingVersion ?? this.quranAyahTrackingVersion,
       lastActivityDate: lastActivityDate ?? this.lastActivityDate,
     );
   }
@@ -199,9 +251,33 @@ class UserStatistics {
 
     // Update content viewed
     final newContentViewed = Map<String, int>.from(contentViewed);
+    var quranAyahDelta = 0;
+    final newQuranAyahViewed = Map<String, int>.from(quranAyahViewed);
+    var newQuranAyahTrackingVersion = quranAyahTrackingVersion;
     if (contentId != null) {
       newContentViewed[contentId] = (newContentViewed[contentId] ?? 0) + 1;
+      if (_isQuranKey(contentId)) {
+        quranAyahDelta = 1;
+        final parsed = _parseSurahAyah(contentId);
+        if (parsed != null) {
+          final ayahKey = '${parsed.$1}:${parsed.$2}';
+          newQuranAyahViewed[ayahKey] = (newQuranAyahViewed[ayahKey] ?? 0) + 1;
+          newQuranAyahTrackingVersion = max(newQuranAyahTrackingVersion, 1);
+        }
+      }
     }
+
+    final newWeeklyQuranAyahsReadData = Map<String, int>.from(
+      weeklyQuranAyahsReadData,
+    );
+    if (quranAyahDelta > 0) {
+      newWeeklyQuranAyahsReadData[todayKey] =
+          (newWeeklyQuranAyahsReadData[todayKey] ?? 0) + quranAyahDelta;
+    }
+    newWeeklyQuranAyahsReadData.removeWhere((key, _) {
+      final keyDate = _keyToDate(key);
+      return keyDate != null && keyDate.isBefore(sevenDaysAgo);
+    });
 
     // Calculate streak
     int newStreak = currentStreak;
@@ -237,6 +313,10 @@ class UserStatistics {
       totalTimeSavedSeconds: closedApp
           ? totalTimeSavedSeconds + estimatedTimeSaved
           : totalTimeSavedSeconds,
+      quranAyahsReadTotal: quranAyahsReadTotal + quranAyahDelta,
+      weeklyQuranAyahsReadData: newWeeklyQuranAyahsReadData,
+      quranAyahViewed: newQuranAyahViewed,
+      quranAyahTrackingVersion: newQuranAyahTrackingVersion,
       lastActivityDate: now,
     );
   }
@@ -254,6 +334,10 @@ class UserStatistics {
       weeklyData: const {},
       weeklyClosedData: const {},
       totalTimeSavedSeconds: 0,
+      quranAyahsReadTotal: 0,
+      weeklyQuranAyahsReadData: const {},
+      quranAyahViewed: const {},
+      quranAyahTrackingVersion: 0,
       lastActivityDate: lastActivityDate,
     );
   }
@@ -320,23 +404,190 @@ class UserStatistics {
     return uniqueContentViewed;
   }
 
-  /// Generate an encouraging message based on performance
-  String get encouragementMessage {
-    if (totalInterruptions == 0) {
-      return "Start building your spiritual fortress today!";
+  /// Total unique Quran ayahs read from content view keys.
+  /// This deduplicates repeated displays of the same ayah.
+  int get quranAyahsRead {
+    if (_hasTrustedQuranAyahMap) {
+      // Keep historical totals intact for legacy users while only counting repeats
+      // from the new trusted map.
+      final legacyBase = max(0, quranAyahsReadTotal - _trackedQuranAyahTotal);
+      return legacyBase + quranAyahViewed.length;
+    }
+    if (quranAyahsReadTotal > 0) {
+      // Legacy totals without trusted per-ayah tracking: treat as unique to avoid false repeats.
+      return quranAyahsReadTotal;
+    }
+    if (quranAyahViewed.isNotEmpty) {
+      return quranAyahViewed.length;
+    }
+    final uniqueAyahs = <String>{};
+
+    for (final key in contentViewed.keys) {
+      if (!_isQuranKey(key)) continue;
+
+      final parsed = _parseSurahAyah(key);
+      if (parsed != null) {
+        uniqueAyahs.add('${parsed.$1}:${parsed.$2}');
+      } else {
+        // Legacy/unknown Quran keys still count as one unique entry.
+        uniqueAyahs.add(key);
+      }
     }
 
-    if (closeRate >= 80) {
-      return "ماشاء الله! Excellent self-control! You're building strong habits.";
-    } else if (closeRate >= 60) {
-      return "Great progress! Keep choosing what's beneficial.";
-    } else if (closeRate >= 40) {
-      return "You're on the right path. Every choice matters.";
-    } else if (closeRate >= 20) {
-      return "Small steps lead to big changes. Keep trying!";
-    } else {
-      return "Remember: لا تَقْنَطُوا - Never lose hope in Allah's mercy.";
+    return uniqueAyahs.length;
+  }
+
+  /// Total Quran ayah reads (includes repeated reads).
+  int get totalQuranAyahReads {
+    if (quranAyahsReadTotal > 0) {
+      return quranAyahsReadTotal;
     }
+    if (quranAyahViewed.isNotEmpty) {
+      return _trackedQuranAyahTotal;
+    }
+    return contentViewed.entries
+        .where((entry) => _isQuranKey(entry.key))
+        .fold(0, (sum, entry) => sum + entry.value);
+  }
+
+  /// Weekly Quran ayah reads.
+  int get weeklyQuranAyahsRead {
+    return weeklyQuranAyahsReadData.values.fold(0, (sum, count) => sum + count);
+  }
+
+  /// Repeated Quran reads (total reads minus unique ayahs).
+  int get repeatedQuranAyahReads {
+    return max(0, totalQuranAyahReads - quranAyahsRead);
+  }
+
+  int get _trackedQuranAyahTotal {
+    return quranAyahViewed.values.fold(0, (sum, count) => sum + count);
+  }
+
+  bool get _hasTrustedQuranAyahMap {
+    return quranAyahTrackingVersion >= 1 && quranAyahViewed.isNotEmpty;
+  }
+
+  /// Completion rate of Quran ayahs based on unique ayahs read.
+  double get quranCompletionRate {
+    if (totalQuranAyahsInMushaf <= 0) return 0;
+    return (quranAyahsRead / totalQuranAyahsInMushaf) * 100;
+  }
+
+  /// Quran completion as formatted percentage.
+  String get quranCompletionRateFormatted {
+    return '${quranCompletionRate.toStringAsFixed(1)}%';
+  }
+
+  /// Generate an encouraging message based on performance
+  String get encouragementMessage {
+    final isArabic = LocaleHelper.isArabic;
+    final random = Random();
+
+    if (totalInterruptions == 0) {
+      final messages = isArabic
+          ? [
+              'بسم الله، نبدأ رحلتك 💪',
+              'حصنك بانتظارك، يلا نبدأ!',
+              'توكل على الله وانطلق 🚀',
+              'أول خطوة في طريق الخير 🌟',
+              'استعن بالله وابدأ!',
+            ]
+          : [
+              'Bismillah, start your journey 💪',
+              'Your fortress awaits, let\'s begin!',
+              'Put your trust in Allah and go 🚀',
+              'First step on a blessed path 🌟',
+              'Seek Allah\'s help and start!',
+            ];
+      return messages[random.nextInt(messages.length)];
+    }
+
+    List<String> messages;
+
+    if (closeRate >= 80) {
+      messages = isArabic
+          ? [
+              'ماشاء الله عليك! 🔥',
+              'بارك الله فيك! مستوى عالي 💯',
+              'تبارك الرحمن! كمّل 👏',
+              'الله يثبتك! أداء رائع 🏆',
+              'حصنك قوي ماشاء الله 💪',
+            ]
+          : [
+              "Masha'Allah! You're glowing 🔥",
+              'Barak Allahu feek! Top level 💯',
+              'Subhan Allah! Keep going 👏',
+              'May Allah keep you steady! 🏆',
+              "Your fortress is strong, Masha'Allah 💪",
+            ];
+    } else if (closeRate >= 60) {
+      messages = isArabic
+          ? [
+              'الحمدلله، ماشي تمام 👍',
+              'بارك الله في جهودك ✨',
+              'قربت من الهدف! كمّل 🎯',
+              'يعطيك العافية! استمر 💪',
+              'على الدرب الصحيح بإذن الله 🛤️',
+            ]
+          : [
+              'Alhamdulillah, looking good 👍',
+              'Barak Allah in your effort ✨',
+              'Getting closer! Keep it up 🎯',
+              'May Allah reward your effort 💪',
+              'On the right path, in sha Allah 🛤️',
+            ];
+    } else if (closeRate >= 40) {
+      messages = isArabic
+          ? [
+              'كل خطوة خير، الحمدلله 📈',
+              'أنت تتحسن بإذن الله!',
+              'لا تستعجل، التوفيق من الله 👌',
+              'كل مجهود يُكتب لك!',
+              'اصبر وستُثمر إن شاء الله 🌱',
+            ]
+          : [
+              'Every step is good, Alhamdulillah 📈',
+              "You're improving, in sha Allah!",
+              'No rush, success is from Allah 👌',
+              'Every effort is counted!',
+              'Be patient, it will bloom in sha Allah 🌱',
+            ];
+    } else if (closeRate >= 20) {
+      messages = isArabic
+          ? [
+              'لا تيأس، الله معك 💫',
+              'بكرة أحلى بإذن الله',
+              'خطوة خطوة، والتوفيق بيد الله 🤲',
+              'الله يعينك، واصل!',
+              'جرّب مرة ثانية، ما تفقد الأمل 🔄',
+            ]
+          : [
+              "Don't lose hope, Allah is with you 💫",
+              'Tomorrow will be better, in sha Allah',
+              'Step by step, trust in Allah 🤲',
+              'May Allah help you, keep going!',
+              'Try again, never lose hope 🔄',
+            ];
+    } else {
+      messages = isArabic
+          ? [
+              'لا تقنط من رحمة الله 🤝',
+              'إن مع العسر يسرًا ☀️',
+              'ارفق بنفسك، والله رحيم!',
+              'كل يوم بداية جديدة بإذن الله 🌅',
+              'الله معك، توكل عليه ❤️',
+            ]
+          : [
+              "Never despair of Allah's mercy 🤝",
+              'With hardship comes ease ☀️',
+              'Be gentle with yourself, Allah is merciful!',
+              'Every day is a new start, in sha Allah 🌅',
+              'Allah is with you, trust in Him ❤️',
+            ];
+    }
+
+    return messages[random.nextInt(messages.length)];
   }
 
   // ========== Helper Methods ==========
@@ -357,6 +608,22 @@ class UserStatistics {
     } catch (_) {
       return null;
     }
+  }
+
+  bool _isQuranKey(String key) {
+    return key.startsWith('q_') || key.startsWith('quran_');
+  }
+
+  (int, int)? _parseSurahAyah(String key) {
+    final parts = key.split('_');
+    if (parts.length < 3) return null;
+
+    final surah = int.tryParse(parts[1]);
+    final ayah = int.tryParse(parts[2]);
+    if (surah == null || ayah == null || surah <= 0 || ayah <= 0) {
+      return null;
+    }
+    return (surah, ayah);
   }
 
   /// Get weekly data as list for chart display

@@ -317,19 +317,28 @@ class PrayerService {
         }
       }
 
-      await StorageService.savePrayerTimesForNative({
-        'fajr': getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr),
-        'dhuhr': getNextTime(
-          todayPrayerTimes.dhuhr,
-          tomorrowPrayerTimes?.dhuhr,
-        ),
-        'asr': getNextTime(todayPrayerTimes.asr, tomorrowPrayerTimes?.asr),
-        'maghrib': getNextTime(
-          todayPrayerTimes.maghrib,
-          tomorrowPrayerTimes?.maghrib,
-        ),
-        'isha': getNextTime(todayPrayerTimes.isha, tomorrowPrayerTimes?.isha),
-      });
+      await StorageService.savePrayerTimesForNative(
+        {
+          'fajr': getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr),
+          'dhuhr': getNextTime(
+            todayPrayerTimes.dhuhr,
+            tomorrowPrayerTimes?.dhuhr,
+          ),
+          'asr': getNextTime(todayPrayerTimes.asr, tomorrowPrayerTimes?.asr),
+          'maghrib': getNextTime(
+            todayPrayerTimes.maghrib,
+            tomorrowPrayerTimes?.maghrib,
+          ),
+          'isha': getNextTime(todayPrayerTimes.isha, tomorrowPrayerTimes?.isha),
+        },
+        todayPrayerTimes: {
+          'fajr': todayPrayerTimes.fajr.millisecondsSinceEpoch,
+          'dhuhr': todayPrayerTimes.dhuhr.millisecondsSinceEpoch,
+          'asr': todayPrayerTimes.asr.millisecondsSinceEpoch,
+          'maghrib': todayPrayerTimes.maghrib.millisecondsSinceEpoch,
+          'isha': todayPrayerTimes.isha.millisecondsSinceEpoch,
+        },
+      );
 
       if (kDebugMode) {
         ErrorHandler.logInfo(

@@ -14,11 +14,11 @@ extension QuranGetters on QuranCtrl {
 
   // شرح: تحسين PageController للحصول على أداء أفضل
   // Explanation: Optimized PageController for better performance
-  PageController get quranPagesController {
+  PreloadPageController get quranPagesController {
     // إذا لم يكن الـ controller مُهيأً بعد، أنشئه
     // لا تتحقق من hasClients هنا لأن ذلك يسبب إعادة إنشاء الـ controller
     // قبل أن يتم ربطه بالـ PageView
-    QuranCtrl.instance._pageController ??= PageController(
+    QuranCtrl.instance._pageController ??= PreloadPageController(
       initialPage: (_quranRepository.getLastPage() ?? 1) - 1,
       keepPage: true,
       viewportFraction: 1.0,
@@ -26,7 +26,7 @@ extension QuranGetters on QuranCtrl {
     return QuranCtrl.instance._pageController!;
   }
 
-  set quranPagesController(PageController controller) {
+  set quranPagesController(PreloadPageController controller) {
     // حفظ الـ controller الجديد
     // إذا كان هناك controller قديم، قم بالتخلص منه أولاً
     if (QuranCtrl.instance._pageController != null &&
@@ -40,10 +40,47 @@ extension QuranGetters on QuranCtrl {
     QuranCtrl.instance._pageController = controller;
   }
 
-  RxBool get isDownloadedFonts =>
-      QuranCtrl.instance.state.fontsSelected.value == 1 ? true.obs : false.obs;
+  RxBool get isDownloadedFonts => state.fontsReady;
 
-  bool get isPreparingDownloadFonts => state.isPreparingDownload.value;
+  bool get isPreparingDownloadFonts =>
+      state.fontsSelected.value == 0 && !state.fontsReady.value;
+
+  /// اختيار قراءة/خط المصحف باستخدام [QuranRecitation] كمصدر الحقيقة.
+  ///
+  /// خطوط التجويد تُحمّل ديناميكيًا عبر [QuranFontsService] عند الاختيار.
+  Future<void> selectRecitation(
+    QuranRecitation recitation, {
+    bool isFontsLocal = false,
+  }) async {
+    final int idx = recitation.recitationIndex;
+
+    if (state.fontsSelected.value == idx) {
+      return;
+    }
+
+    state.fontsSelected.value = idx;
+    GetStorage().write(_StorageConstants().fontsSelected, idx);
+
+    Get.forceAppUpdate();
+
+    if (idx == 0 && !QuranFontsService.allLoaded) {
+      // خطوط التجويد: تحميل كسول — الصفحات القريبة أولاً ثم البقية في الخلفية
+      final currentPage = lastPage.clamp(1, 604);
+      QuranFontsService.ensurePagesLoaded(currentPage, radius: 10).then((_) {
+        // update();
+        // update(['_pageViewBuild']);
+        // تحميل بقية الصفحات في الخلفية
+        QuranFontsService.loadRemainingInBackground(
+          startNearPage: currentPage,
+          progress: state.fontsLoadProgress,
+          ready: state.fontsReady,
+        ).then((_) {
+          // update();
+          update(['_pageViewBuild']);
+        });
+      });
+    }
+  }
 
   /// تبديل نوع الخط وتحميله إذا لم يكن محملاً من قبل
   ///
@@ -55,97 +92,8 @@ extension QuranGetters on QuranCtrl {
         GetStorage().read<bool>(_StorageConstants().isDownloadedCodeV4Fonts);
     state.isFontDownloaded.value = storageValue ?? false;
 
-    // التحقق مما إذا كان الخط المطلوب هو نفس الخط الحالي
-    // Check if the requested font is the same as the current font
-    if (state.fontsSelected.value == fontIndex &&
-        (fontIndex == 0 || state.isFontDownloaded.value)) {
-      log('Font is already selected', name: 'QuranGetters');
-      return;
-    }
-
-    // إذا كان الخط هو الخط الافتراضي (0)، فقط قم بتعيينه
-    // If the font is the default font (0), just set it
-    if (fontIndex == 0) {
-      state.fontsSelected.value = fontIndex;
-      GetStorage().write(_StorageConstants().fontsSelected, fontIndex);
-      Get.forceAppUpdate();
-      log('Default font selected', name: 'QuranGetters');
-      return;
-    }
-
-    // إذا كان الخط محملاً بالفعل، قم بتعيينه
-    // If the font is already downloaded, just set it
-    if (state.isFontDownloaded.value) {
-      state.fontsSelected.value = fontIndex;
-      GetStorage().write(_StorageConstants().fontsSelected, fontIndex);
-      update(['fontsSelected']);
-      Get.forceAppUpdate();
-      log('Downloaded font selected', name: 'QuranGetters');
-      return;
-    }
-
-    // إذا كان الخط غير محمل، قم بتحميله أولاً ثم تعيينه
-    // If the font is not downloaded, download it first then set it
-
-    state.fontsSelected.value = fontIndex;
-    GetStorage().write(_StorageConstants().fontsSelected, fontIndex);
-    update(['fontsSelected', 'fontsDownloadingProgress']);
-    Get.forceAppUpdate();
-    log('Font downloaded and selected', name: 'QuranGetters');
+    await selectRecitation(QuranRecitation.fromIndex(fontIndex));
   }
-
-  List<int> get _startSurahsNumbers => [
-        1,
-        2,
-        3,
-        4,
-        6,
-        7,
-        8,
-        9,
-        10,
-        13,
-        15,
-        17,
-        19,
-        21,
-        22,
-        23,
-        24,
-        26,
-        27,
-        31,
-        32,
-        33,
-        34,
-        37,
-        38,
-        41,
-        42,
-        44,
-        45,
-        47,
-        48,
-        50,
-        53,
-        58,
-        60,
-        62,
-        64,
-        65,
-        66,
-        67,
-        72,
-        73,
-        78,
-        80,
-        82,
-        86,
-        103,
-        106,
-        109,
-        112,
-      ];
 
   List<int> get _topOfThePageIndex => [
         435,
@@ -166,6 +114,14 @@ extension QuranGetters on QuranCtrl {
       state.pages[pageIndex]
           .splitBetween((f, s) => f.ayahNumber > s.ayahNumber)
           .toList();
+  List<List<LineModel>> getCurrentPageAyahsSeparatedForBasmalahQcfV1AsLines(
+      int pageIndex) {
+    final allLines = staticPages[pageIndex].lines.splitBetween((f, s) {
+      return f.ayahs.first.ayahNumber > s.ayahs.first.ayahNumber;
+    }).toList();
+    log('All lines length: ${allLines.length}');
+    return allLines;
+  }
 
   /// Retrieves a list of AyahModel for a specific page index.
   ///
@@ -214,6 +170,8 @@ extension QuranGetters on QuranCtrl {
         (p) => p.ayahNumber == ayahNumber,
       );
 
+      log('Ayah found: Surah $surahNumber, Ayah $ayahNumber, Page ${ayah.page}');
+
       return ayah.page > 0 ? ayah.page : 1;
     } catch (e) {
       return 1; // إرجاع الصفحة الأولى في حالة حدوث خطأ
@@ -246,7 +204,6 @@ extension QuranGetters on QuranCtrl {
                 englishName: 'Unknown',
                 revelationType: 'Unknown',
                 ayahs: [],
-                isDownloadedFonts: false,
               ));
       if (!surahsOnPage.any((s) => s.surahNumber == surah.surahNumber) &&
           surah.surahNumber != -1) {
@@ -482,22 +439,46 @@ extension QuranGetters on QuranCtrl {
   ///
   /// Returns:
   ///   `bool`: true if the fonts are downloaded, false otherwise.
-  bool get isDownloadFonts => (state.fontsSelected.value == 1);
+  /// الخطوط المضغوطة تُحمّل عبر [QuranFontsService]
+  bool get isDownloadFonts =>
+      state.fontsSelected.value == 0 && !state.fontsReady.value;
 
   void showControlToggle({bool enableMultiSelect = false}) {
     state.isShowMenu.value = false;
     if (!enableMultiSelect) {
       if (AudioCtrl.instance.state.isPlaying.value) {
         isShowControl.toggle();
-        update(['isShowControl']);
+        update([
+          'isShowControl',
+          'selection_page_${state.currentPageNumber.value}'
+        ]);
       } else if (selectedAyahsByUnequeNumber.isNotEmpty) {
         clearSelection();
       } else {
         clearSelection();
         isShowControl.toggle();
-        update(['isShowControl']);
+        update([
+          'isShowControl',
+          'selection_page_${state.currentPageNumber.value}'
+        ]);
       }
     }
+  }
+
+  List<TajweedRuleModel> getTajweedRulesListForLanguage({
+    required String languageCode,
+    String fallbackLanguageCode = 'ar',
+  }) {
+    final Map<String, dynamic> root = tajweedRules.first;
+    final List<dynamic> rules = (root['rules'] as List<dynamic>?) ?? const [];
+
+    return rules
+        .whereType<Map<String, dynamic>>()
+        .map((r) => TajweedRuleModel.fromJson(r).forLanguage(
+              languageCode,
+              fallbackLanguageCode: fallbackLanguageCode,
+            ))
+        .toList(growable: false);
   }
 }
 

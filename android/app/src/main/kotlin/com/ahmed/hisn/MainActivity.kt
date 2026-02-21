@@ -55,6 +55,9 @@ class MainActivity: FlutterActivity() {
     private var statsMethodChannel: MethodChannel? = null
     private var contentNotificationMethodChannel: MethodChannel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingContentNotificationRunnable: Runnable? = null
+    private var lastHealthChainScheduleAt = 0L
+    private val HEALTH_CHAIN_SCHEDULE_DEBOUNCE_MS = 45_000L
 
     private var pendingInterruptAction = false
     private var pendingNavigationArgs: Map<String, Any?>? = null
@@ -192,6 +195,24 @@ class MainActivity: FlutterActivity() {
             if (intent.hasExtra("ayahNum")) navArgs["ayahNum"] = intent.getIntExtra("ayahNum", 0)
             if (intent.hasExtra("adhkarId")) navArgs["adhkarId"] = intent.getIntExtra("adhkarId", 0)
             intent.getStringExtra("categoryName")?.let { navArgs["categoryName"] = it }
+
+            val contentType = intent.getStringExtra("contentType")
+            val surahId = if (intent.hasExtra("surahId")) intent.getIntExtra("surahId", 0) else null
+            val ayahNum = if (intent.hasExtra("ayahNum")) intent.getIntExtra("ayahNum", 0) else null
+            val adhkarId = if (intent.hasExtra("adhkarId")) intent.getIntExtra("adhkarId", 0) else null
+            val categoryName = intent.getStringExtra("categoryName")
+            val sessionId = intent.getStringExtra("sessionId")
+            StatsRecorder.recordNotificationDecision(
+                context = this,
+                closedApp = true,
+                sessionId = sessionId,
+                contentType = contentType,
+                surahId = surahId,
+                ayahNum = ayahNum,
+                categoryName = categoryName,
+                adhkarId = adhkarId
+            )
+
             contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", if (navArgs.isNotEmpty()) navArgs else null)
             android.util.Log.d("MainActivity", "Content notification dismissed (tap); Flutter will navigate")
         }
@@ -291,19 +312,22 @@ class MainActivity: FlutterActivity() {
                     // Sync last-read ayah index from Flutter so overlay and home "last read" match
                     val index = (call.arguments as? Number)?.toInt() ?: 0
                     val nextPrefetch = (index + 1) % 6236 // Total Quran verses
-                    android.util.Log.d("MainActivity", "ðŸ“ setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
+                    android.util.Log.d("MainActivity", "📌 setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
                     getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetch.toLong())
-                        .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index) // user just read this index
+                        .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index)
+                        .remove(Constants.PrefKeys.SCHEDULED_CONTENT) // flush stale pre-scheduled content
                         .apply()
+                    clearStaleContentNotificationState("manual_quran_position_update")
+                    // Invalidate service in-memory prefetch so overlay uses fresh position.
+                    sendBroadcast(Intent(HesnMonitorService.ACTION_QURAN_POSITION_MANUALLY_SET))
                     result.success(true)
                 }
                 else -> result.notImplemented()
             }
         }
         
-        // Setup prayer method channel... (omitted for brevity, unchanged)
         prayerMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRAYER_CHANNEL)
         prayerMethodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -381,9 +405,13 @@ class MainActivity: FlutterActivity() {
                 val categoryName = args["categoryName"] as? String
                 
                 ensureContentNotificationChannel()
-                mainHandler.postDelayed({
+                cancelPendingContentNotification("reschedule")
+                val runnable = Runnable {
+                    pendingContentNotificationRunnable = null
                     showContentNotificationFromFlutter(title, body, contentType, surahId, ayahNum, endAyahNum, adhkarId, categoryName)
-                }, (delaySeconds * 1000L).coerceAtLeast(1000L))
+                }
+                pendingContentNotificationRunnable = runnable
+                mainHandler.postDelayed(runnable, (delaySeconds * 1000L).coerceAtLeast(1000L))
                 result.success(null)
             } else {
                 result.notImplemented()
@@ -412,6 +440,24 @@ class MainActivity: FlutterActivity() {
         }
     }
 
+    private fun cancelPendingContentNotification(reason: String) {
+        val runnable = pendingContentNotificationRunnable ?: return
+        mainHandler.removeCallbacks(runnable)
+        pendingContentNotificationRunnable = null
+        android.util.Log.d("MainActivity", "Canceled pending content notification ($reason)")
+    }
+
+    private fun clearStaleContentNotificationState(reason: String) {
+        cancelPendingContentNotification(reason)
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .cancel(HesnMonitorService.CONTENT_NOTIFICATION_ID)
+        getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
+            .remove(Constants.PrefKeys.SCHEDULED_CONTENT)
+            .apply()
+    }
+
     private fun showContentNotificationFromFlutter(
         title: String, 
         body: String, 
@@ -422,7 +468,15 @@ class MainActivity: FlutterActivity() {
         adhkarId: Int? = null,
         categoryName: String? = null
     ) {
-        val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java)
+        val sessionId = StatsRecorder.newNotificationSessionId()
+        val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java).apply {
+            putExtra("sessionId", sessionId)
+            putExtra("contentType", contentType ?: "quran")
+            surahId?.let { putExtra("surahId", it) }
+            (endAyahNum ?: ayahNum)?.let { putExtra("ayahNum", it) }
+            adhkarId?.let { putExtra("adhkarId", it) }
+            categoryName?.let { putExtra("categoryName", it) }
+        }
         val deletePending = PendingIntent.getBroadcast(
             this,
             HesnMonitorService.CONTENT_NOTIFICATION_ID,
@@ -432,6 +486,7 @@ class MainActivity: FlutterActivity() {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("sessionId", sessionId)
             // T007: Pass content extras for navigation when user taps notification
             putExtra("contentType", contentType ?: "quran")
             if (contentType == "quran" && surahId != null) {
@@ -464,6 +519,18 @@ class MainActivity: FlutterActivity() {
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)
 
+        StatsRecorder.recordNotificationShown(
+            context = this,
+            sessionId = sessionId,
+            contentType = contentType,
+            surahId = surahId,
+            ayahNum = ayahNum,
+            endSurahId = surahId,
+            endAyahNum = endAyahNum ?: ayahNum,
+            categoryName = categoryName,
+            adhkarId = adhkarId
+        )
+
         // Advance index so overlay/last-read and next notification stay in sync
         // When triggered from Flutter, we must manually advance the index here
         if (contentType == "quran") {
@@ -485,46 +552,58 @@ class MainActivity: FlutterActivity() {
         getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, true)
+            .putString(Constants.PrefKeys.CONTENT_NOTIFICATION_SESSION_ID, sessionId)
             .apply()
     }
     
     override fun onResume() {
         super.onResume()
 
-        // Keep fallback health mechanisms alive every time app returns to foreground.
-        ServiceHealthWorker.schedulePeriodic(applicationContext)
-        ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
-        
-        // Always check service health when app comes to foreground
-        val isServiceRunning = isServiceRunning(HesnMonitorService::class.java)
-        if (!isServiceRunning) {
-            android.util.Log.w("MainActivity", "HesnMonitorService not running on resume - restarting")
-            try {
-                startMonitorService()
-                android.util.Log.d("MainActivity", "Restarted HesnMonitorService on resume")
-            } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService on resume", e)
-            }
-        }
-        
-        // Check if service needs to be restarted after background restriction
         val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val needsRestart = prefs.getBoolean("service_needs_restart", false)
-        
-        if (needsRestart) {
-            android.util.Log.d("MainActivity", "Service needs restart - attempting to restart HesnMonitorService")
-            // Clear the flag first
-            prefs.edit()
-                .putBoolean("service_needs_restart", false)
-                .putBoolean("health_notification_showing", false) // Clear notification flag
-                .apply()
-            
-            // Try to restart the service (app is now in foreground, so it should work)
-            try {
-                startMonitorService()
-                android.util.Log.d("MainActivity", "Successfully restarted HesnMonitorService")
-            } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
+        if (shouldRunMonitorService(prefs)) {
+            // Keep fallback health mechanisms alive when monitoring is actually needed.
+            val now = System.currentTimeMillis()
+            if (now - lastHealthChainScheduleAt >= HEALTH_CHAIN_SCHEDULE_DEBOUNCE_MS) {
+                ServiceHealthWorker.schedulePeriodic(applicationContext)
+                ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+                lastHealthChainScheduleAt = now
+            }
+
+            // Always check service health when app comes to foreground
+            val isServiceRunning = isServiceRunning(HesnMonitorService::class.java)
+            if (!isServiceRunning) {
+                android.util.Log.w("MainActivity", "HesnMonitorService not running on resume - restarting")
+                try {
+                    startMonitorService()
+                    android.util.Log.d("MainActivity", "Restarted HesnMonitorService on resume")
+                } catch (e: Exception) {
+                    android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService on resume", e)
+                }
+            }
+
+            // Check if service needs to be restarted after background restriction
+            val needsRestart = prefs.getBoolean("service_needs_restart", false)
+            if (needsRestart) {
+                android.util.Log.d("MainActivity", "Service needs restart - attempting to restart HesnMonitorService")
+                // Clear the flag first
+                prefs.edit()
+                    .putBoolean("service_needs_restart", false)
+                    .putBoolean("health_notification_showing", false) // Clear notification flag
+                    .apply()
+
+                // Try to restart the service (app is now in foreground, so it should work)
+                try {
+                    startMonitorService()
+                    android.util.Log.d("MainActivity", "Successfully restarted HesnMonitorService")
+                } catch (e: Exception) {
+                    android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
+                }
+            }
+        } else {
+            prefs.edit().putBoolean("service_needs_restart", false).apply()
+            if (isServiceRunning(HesnMonitorService::class.java)) {
+                android.util.Log.d("MainActivity", "Monitoring not needed right now; stopping HesnMonitorService")
+                stopMonitorService()
             }
         }
         
@@ -548,6 +627,7 @@ class MainActivity: FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cancelPendingContentNotification("activity_destroy")
         try {
             unregisterReceiver(overlayDismissReceiver)
         } catch (e: Exception) {
@@ -555,6 +635,11 @@ class MainActivity: FlutterActivity() {
         }
         try {
             unregisterReceiver(overlayShownReceiver)
+        } catch (e: Exception) {
+            // Already unregistered or never registered
+        }
+        try {
+            unregisterReceiver(lastReadUpdateReceiver)
         } catch (e: Exception) {
             // Already unregistered or never registered
         }
@@ -635,6 +720,27 @@ class MainActivity: FlutterActivity() {
         val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         intent.data = android.net.Uri.parse("package:$packageName")
         startActivity(intent)
+    }
+
+    private fun shouldRunMonitorService(
+        prefs: android.content.SharedPreferences = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+    ): Boolean {
+        val blockedAppsCount = try {
+            val raw = prefs.getString(Constants.PrefKeys.BLOCKED_APPS_LIST, "[]") ?: "[]"
+            org.json.JSONArray(raw).length()
+        } catch (_: Exception) {
+            0
+        }
+
+        val contentIntervalMinutes = try {
+            prefs.getInt(Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES, 0)
+        } catch (_: ClassCastException) {
+            prefs.getLong(Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES, 0L).toInt()
+        }
+        val onboardingComplete = prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)
+        val contentNotificationsEnabled = onboardingComplete && contentIntervalMinutes > 0
+
+        return blockedAppsCount > 0 || contentNotificationsEnabled
     }
     
     private fun checkLocationPermission(): Boolean {

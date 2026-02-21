@@ -12,31 +12,25 @@ class AyahModel {
   final int ayahNumber;
   String text;
   final String ayaTextEmlaey;
-  final String? codeV2;
   final int juz;
   final int page;
-  final int? surahNumber;
+  int? surahNumber;
   final int? lineStart;
   final int? lineEnd;
   final int? quarter;
   final int? hizb;
-  final String? englishName;
-  final String? arabicName;
+  String? englishName;
+  String? arabicName;
   final bool? sajdaBool;
   final dynamic sajda;
   final Color? singleAyahTextColor;
   final bool? centered;
-
-  // متغير يحدد إذا كانت البيانات من ملف الخطوط المنزلة
-  // Variable to determine if data is from downloaded fonts JSON
-  final bool isDownloadedFonts;
 
   AyahModel({
     required this.ayahUQNumber,
     required this.ayahNumber,
     required this.text,
     required this.ayaTextEmlaey,
-    this.codeV2,
     required this.juz,
     required this.page,
     this.surahNumber,
@@ -50,30 +44,32 @@ class AyahModel {
     this.sajda,
     this.singleAyahTextColor,
     this.centered,
-    required this.isDownloadedFonts,
   });
 
   /// Factory لإنشاء الموديل من json الخاص بالخطوط المنزلة
   /// Factory to create model from downloaded fonts JSON
-  factory AyahModel.fromDownloadedFontsJson(Map<String, dynamic> json) {
+  factory AyahModel.fromDownloadedFontsJson(
+    Map<String, dynamic> json, {
+    int? surahNumber,
+    String? arabicName,
+    String? englishName,
+  }) {
     return AyahModel(
       ayahUQNumber: json['number'],
       ayahNumber: json['numberInSurah'],
       text: json['text'] ?? '',
       ayaTextEmlaey: json['aya_text_emlaey'] ?? '',
-      codeV2: json['code_v2'],
       juz: json['juz'],
       page: json['page'],
       hizb: json['hizbQuarter'],
       sajda: json['sajda'],
       singleAyahTextColor: json['singleAyahTextColor'],
-      isDownloadedFonts: true,
-      surahNumber: null,
+      surahNumber: surahNumber,
       lineStart: null,
       lineEnd: null,
       quarter: null,
-      englishName: null,
-      arabicName: null,
+      englishName: englishName,
+      arabicName: arabicName,
       sajdaBool: null,
       centered: null,
     );
@@ -94,7 +90,6 @@ class AyahModel {
       ayahNumber: json['aya_no'],
       text: ayahText,
       ayaTextEmlaey: json['aya_text_emlaey'] ?? '',
-      codeV2: null,
       juz: json['jozz'],
       page: json['page'],
       surahNumber: json['sura_no'] ?? json['sora'] ?? 0,
@@ -108,7 +103,6 @@ class AyahModel {
       sajda: null,
       singleAyahTextColor: null,
       centered: json['centered'] ?? false,
-      isDownloadedFonts: false,
     );
   }
 
@@ -118,7 +112,6 @@ class AyahModel {
       ayahNumber: 0,
       text: '',
       ayaTextEmlaey: '',
-      codeV2: null,
       juz: 0,
       page: 0,
       surahNumber: 0,
@@ -132,7 +125,6 @@ class AyahModel {
       sajda: null,
       singleAyahTextColor: null,
       centered: false,
-      isDownloadedFonts: false,
     );
   }
 
@@ -149,7 +141,6 @@ class AyahModel {
       ayahNumber: ayah.ayahNumber,
       text: aya,
       ayaTextEmlaey: ayaText,
-      codeV2: ayah.codeV2,
       juz: ayah.juz,
       page: ayah.page,
       surahNumber: ayah.surahNumber,
@@ -163,7 +154,6 @@ class AyahModel {
       sajda: ayah.sajda,
       singleAyahTextColor: ayah.singleAyahTextColor,
       centered: centered ?? ayah.centered,
-      isDownloadedFonts: ayah.isDownloadedFonts,
     );
   }
 
@@ -186,9 +176,6 @@ class SurahModel {
   final String englishName;
   final String? revelationType;
   List<AyahModel> ayahs;
-  final bool isDownloadedFonts;
-  final int? startPage;
-  int? endPage;
 
   SurahModel({
     required this.surahNumber,
@@ -196,26 +183,29 @@ class SurahModel {
     required this.englishName,
     this.revelationType,
     required this.ayahs,
-    required this.isDownloadedFonts,
-    this.startPage,
-    this.endPage,
   });
 
   /// Factory لإنشاء السورة من json الخطوط المنزلة
   /// Factory to create surah from downloaded fonts JSON
   factory SurahModel.fromDownloadedFontsJson(Map<String, dynamic> json) {
+    final int surahNumber = json['number'];
+    final String arabicName = json['name'];
+    final String englishName = json['englishName'];
     var ayahsFromJson = json['ayahs'] as List;
-    List<AyahModel> ayahsList =
-        ayahsFromJson.map((i) => AyahModel.fromDownloadedFontsJson(i)).toList();
+    List<AyahModel> ayahsList = ayahsFromJson
+        .map((i) => AyahModel.fromDownloadedFontsJson(
+              i,
+              surahNumber: surahNumber,
+              arabicName: arabicName,
+              englishName: englishName,
+            ))
+        .toList();
     return SurahModel(
-      surahNumber: json['number'],
-      arabicName: json['name'],
-      englishName: json['englishName'],
+      surahNumber: surahNumber,
+      arabicName: arabicName,
+      englishName: englishName,
       revelationType: json['revelationType'],
       ayahs: ayahsList,
-      isDownloadedFonts: true,
-      startPage: json['start_page'],
-      endPage: json['end_page'],
     );
   }
 
@@ -231,9 +221,6 @@ class SurahModel {
       englishName: json['name_en'],
       revelationType: null,
       ayahs: ayahsList,
-      isDownloadedFonts: false,
-      startPage: json['start_page'],
-      endPage: json['end_page'],
     );
   }
 }

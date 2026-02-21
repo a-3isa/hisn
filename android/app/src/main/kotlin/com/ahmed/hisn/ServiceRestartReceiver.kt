@@ -23,12 +23,31 @@ class ServiceRestartReceiver : BroadcastReceiver() {
         private const val HEARTBEAT_REQUEST_CODE = 999
         private const val IMMEDIATE_RESTART_REQUEST_CODE = 12345
         private const val DEFAULT_IMMEDIATE_RESTART_DELAY_MS = 5_000L
+        private const val ACTION_HEARTBEAT_ALARM = "com.ahmed.hisn.ACTION_SERVICE_HEARTBEAT"
+        private const val ACTION_IMMEDIATE_RESTART_ALARM = "com.ahmed.hisn.ACTION_SERVICE_IMMEDIATE_RESTART"
+        private const val KEY_NEXT_HEARTBEAT_ALARM_AT = "service_health_next_heartbeat_alarm_at"
+        private const val KEY_NEXT_IMMEDIATE_ALARM_AT = "service_health_next_immediate_alarm_at"
+        private const val HEARTBEAT_DEDUPE_WINDOW_MS = 90_000L
+        private const val IMMEDIATE_DEDUPE_WINDOW_MS = 4_000L
 
-        fun scheduleHeartbeatAlarm(context: Context) {
+        fun scheduleHeartbeatAlarm(context: Context, force: Boolean = false) {
             try {
-                val triggerTime = System.currentTimeMillis() + HesnMonitorService.HEARTBEAT_INTERVAL_MS
-                val pendingIntent = buildReceiverPendingIntent(context, HEARTBEAT_REQUEST_CODE)
+                if (!HesnMonitorService.shouldKeepRunning(context)) {
+                    cancelScheduledAlarms(context)
+                    return
+                }
+                val now = System.currentTimeMillis()
+                val triggerTime = now + HesnMonitorService.HEARTBEAT_INTERVAL_MS
+                if (!force && isHeartbeatAlarmAlreadyScheduled(context, now, triggerTime)) {
+                    return
+                }
+                val pendingIntent = buildReceiverPendingIntent(
+                    context,
+                    HEARTBEAT_REQUEST_CODE,
+                    ACTION_HEARTBEAT_ALARM
+                )
                 scheduleAlarm(context, triggerTime, pendingIntent)
+                persistScheduledAlarmAt(context, KEY_NEXT_HEARTBEAT_ALARM_AT, triggerTime)
                 Log.d(TAG, "Scheduled heartbeat alarm for +${HesnMonitorService.HEARTBEAT_INTERVAL_MS / 60000} min")
             } catch (e: SecurityException) {
                 Log.e(TAG, "Unable to schedule exact heartbeat alarm", e)
@@ -37,12 +56,30 @@ class ServiceRestartReceiver : BroadcastReceiver() {
             }
         }
 
-        fun scheduleImmediateRestartAlarm(context: Context, delayMs: Long = DEFAULT_IMMEDIATE_RESTART_DELAY_MS) {
+        fun scheduleImmediateRestartAlarm(
+            context: Context,
+            delayMs: Long = DEFAULT_IMMEDIATE_RESTART_DELAY_MS,
+            force: Boolean = false
+        ) {
             try {
-                val triggerTime = System.currentTimeMillis() + delayMs.coerceAtLeast(1_000L)
-                val pendingIntent = buildReceiverPendingIntent(context, IMMEDIATE_RESTART_REQUEST_CODE)
+                if (!HesnMonitorService.shouldKeepRunning(context)) {
+                    cancelScheduledAlarms(context)
+                    return
+                }
+                val now = System.currentTimeMillis()
+                val safeDelayMs = delayMs.coerceAtLeast(1_000L)
+                val triggerTime = now + safeDelayMs
+                if (!force && isImmediateRestartAlreadyScheduled(context, now, triggerTime)) {
+                    return
+                }
+                val pendingIntent = buildReceiverPendingIntent(
+                    context,
+                    IMMEDIATE_RESTART_REQUEST_CODE,
+                    ACTION_IMMEDIATE_RESTART_ALARM
+                )
                 scheduleAlarm(context, triggerTime, pendingIntent)
-                Log.d(TAG, "Scheduled immediate restart alarm in ${delayMs.coerceAtLeast(1_000L)} ms")
+                persistScheduledAlarmAt(context, KEY_NEXT_IMMEDIATE_ALARM_AT, triggerTime)
+                Log.d(TAG, "Scheduled immediate restart alarm in $safeDelayMs ms")
             } catch (e: SecurityException) {
                 Log.e(TAG, "Unable to schedule immediate restart alarm", e)
             } catch (e: Exception) {
@@ -50,14 +87,60 @@ class ServiceRestartReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun buildReceiverPendingIntent(context: Context, requestCode: Int): PendingIntent {
-            val restartIntent = Intent(context, ServiceRestartReceiver::class.java)
+        private fun buildReceiverPendingIntent(
+            context: Context,
+            requestCode: Int,
+            action: String
+        ): PendingIntent {
+            val restartIntent = Intent(context, ServiceRestartReceiver::class.java).apply {
+                this.action = action
+            }
             return PendingIntent.getBroadcast(
                 context,
                 requestCode,
                 restartIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+        }
+
+        private fun persistScheduledAlarmAt(context: Context, key: String, triggerTime: Long) {
+            context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(key, triggerTime)
+                .apply()
+        }
+
+        fun clearScheduledAlarmAt(context: Context, key: String) {
+            context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(key)
+                .apply()
+        }
+
+        private fun isHeartbeatAlarmAlreadyScheduled(
+            context: Context,
+            now: Long,
+            requestedTriggerTime: Long
+        ): Boolean {
+            val existing = context
+                .getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_NEXT_HEARTBEAT_ALARM_AT, 0L)
+            return existing > now &&
+                kotlin.math.abs(existing - requestedTriggerTime) <= HEARTBEAT_DEDUPE_WINDOW_MS
+        }
+
+        private fun isImmediateRestartAlreadyScheduled(
+            context: Context,
+            now: Long,
+            requestedTriggerTime: Long
+        ): Boolean {
+            val existing = context
+                .getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_NEXT_IMMEDIATE_ALARM_AT, 0L)
+            if (existing <= now) return false
+            val existingRemaining = existing - now
+            val requestedRemaining = requestedTriggerTime - now
+            return existingRemaining <= requestedRemaining + IMMEDIATE_DEDUPE_WINDOW_MS
         }
 
         private fun scheduleAlarm(context: Context, triggerTime: Long, pendingIntent: PendingIntent) {
@@ -87,9 +170,46 @@ class ServiceRestartReceiver : BroadcastReceiver() {
                 )
             }
         }
+
+        fun cancelScheduledAlarms(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.cancel(
+                buildReceiverPendingIntent(context, HEARTBEAT_REQUEST_CODE, ACTION_HEARTBEAT_ALARM)
+            )
+            alarmManager.cancel(
+                buildReceiverPendingIntent(
+                    context,
+                    IMMEDIATE_RESTART_REQUEST_CODE,
+                    ACTION_IMMEDIATE_RESTART_ALARM
+                )
+            )
+            clearScheduledAlarmAt(context, KEY_NEXT_HEARTBEAT_ALARM_AT)
+            clearScheduledAlarmAt(context, KEY_NEXT_IMMEDIATE_ALARM_AT)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_HEARTBEAT_ALARM -> clearScheduledAlarmAt(context, KEY_NEXT_HEARTBEAT_ALARM_AT)
+            ACTION_IMMEDIATE_RESTART_ALARM -> clearScheduledAlarmAt(context, KEY_NEXT_IMMEDIATE_ALARM_AT)
+            else -> {
+                clearScheduledAlarmAt(context, KEY_NEXT_HEARTBEAT_ALARM_AT)
+                clearScheduledAlarmAt(context, KEY_NEXT_IMMEDIATE_ALARM_AT)
+            }
+        }
+
+        if (!HesnMonitorService.shouldKeepRunning(context)) {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putBoolean("service_needs_restart", false)
+                .putBoolean("health_notification_showing", false)
+                .apply()
+            cancelScheduledAlarms(context)
+            ServiceHealthWorker.cancelPeriodic(context)
+            Log.d(TAG, "Heartbeat ignored because monitoring is not needed")
+            return
+        }
+
         Log.d(TAG, "Heartbeat received - checking service health")
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager

@@ -9,11 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:quran_library/quran.dart';
-// Import required for dependency injection fix
-
-// Get is used only for quran_library's AudioCtrl (InternetConnectionService).
-// The app does not use Get for state management; this is dependency injection for the Quran package.
-import 'package:get/get.dart';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -69,10 +64,14 @@ void main() async {
   // Handle background messages (Top-level handler remains in main.dart)
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-  // Required by quran_library's AudioCtrl
-  Get.put(InternetConnectionService(), permanent: true);
+  // Check if this is an overlay launch before heavy Quran initialization.
+  bool isOverlay = await _checkIfOverlay();
+  if (kDebugMode) debugPrint('[Main] Is overlay launch: $isOverlay');
 
-  await QuranLibrary.init();
+  if (!isOverlay) {
+    // QuranLibrary.init() registers InternetConnectionService internally
+    await QuranLibrary.init();
+  }
 
   // Set preferred orientations
   await SystemChrome.setPreferredOrientations([
@@ -93,19 +92,11 @@ void main() async {
     ),
   );
 
-  // Check if this is an overlay launch
-  bool isOverlay = await _checkIfOverlay();
-  if (kDebugMode) debugPrint('[Main] Is overlay launch: \$isOverlay');
-
   // T056: New architecture enabled by default (feature flags removed)
   await configureDependencies();
 
   if (isOverlay) {
-    runApp(
-      const ProviderScope(
-        child: OverlayApp(),
-      ),
-    );
+    runApp(const ProviderScope(child: OverlayApp()));
   } else {
     // CRITICAL: Initialize StorageService before app runs
     try {
@@ -114,11 +105,7 @@ void main() async {
       ErrorHandler.logError('StorageService init failed', error: e);
       // HesnAppLoader will show error UI and retry if init failed
     }
-    runApp(
-      const ProviderScope(
-        child: HesnAppLoader(),
-      ),
-    );
+    runApp(const ProviderScope(child: HesnAppLoader()));
   }
 }
 
@@ -501,43 +488,72 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
 
   void _setupContentNotificationChannel() {
     _contentNotificationChannel.setMethodCallHandler((call) async {
-      if (call.method == 'contentNotificationDismissed') {
-        // T041: Dismiss/tap records chunk displayed and advances prefetch_index.
-        await StorageService.reloadNativePrefsForLastRead();
-        await Future.delayed(const Duration(milliseconds: 50));
-
-        // Refill scheduled content so overlay and next notification use the same source of truth.
-        if (!StorageService.hasScheduledContent()) {
-          await ContentScheduler().scheduleNextContent(
-            force: true,
-            refillOnly: true,
-            refillOnlyAfterQuran: false,
-          );
-        }
-        await StorageService.setLastContentNotificationDismissTime(
-          DateTime.now().millisecondsSinceEpoch,
-        );
-        await StorageService.setContentNotificationShowing(false);
-        // T040: Navigate to the content that was shown (use userInfo from notification tap, else stored)
-        final passedArgs = call.arguments as Map?;
-        Map<String, dynamic>? navArgs;
-        if (passedArgs != null && passedArgs.isNotEmpty) {
-          navArgs = Map<String, dynamic>.from(passedArgs);
-        } else {
-          navArgs = StorageService.getContentNotificationNavigationArgs();
-        }
-        if (navArgs != null) {
-          await StorageService.clearContentNotificationNavigationArgs();
-          await _handleNavigation(_normalizeContentNotificationNavArgs(navArgs));
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '[Main] Content notification dismissed; navigated to content',
-          );
-        }
+      if (call.method != 'contentNotificationDismissed' &&
+          call.method != 'contentNotificationCleared') {
+        return null;
       }
+
+      final navigateToContent = call.method == 'contentNotificationDismissed';
+      await _onContentNotificationConsumed(
+        navigateToContent: navigateToContent,
+        callArguments: call.arguments,
+      );
       return null;
     });
+  }
+
+  Future<void> _onContentNotificationConsumed({
+    required bool navigateToContent,
+    dynamic callArguments,
+  }) async {
+    // T041: Dismiss/tap records chunk displayed and advances prefetch_index.
+    await StorageService.reloadNativePrefsForLastRead();
+    await Future.delayed(const Duration(milliseconds: 50));
+
+    // Refill scheduled content so overlay and next notification use the same source of truth.
+    if (!StorageService.hasScheduledContent()) {
+      await ContentScheduler().scheduleNextContent(
+        force: true,
+        refillOnly: true,
+        refillOnlyAfterQuran: false,
+      );
+    }
+    await StorageService.setLastContentNotificationDismissTime(
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    await StorageService.setContentNotificationShowing(false);
+
+    if (!navigateToContent) {
+      await StorageService.clearContentNotificationNavigationArgs();
+      if (kDebugMode) {
+        debugPrint('[Main] Content notification cleared (no navigation)');
+      }
+      return;
+    }
+
+    // T040: Navigate to the content that was shown (use userInfo from notification tap, else stored)
+    final passedArgs = callArguments as Map?;
+    Map<String, dynamic>? navArgs;
+    if (passedArgs != null && passedArgs.isNotEmpty) {
+      navArgs = Map<String, dynamic>.from(passedArgs);
+    } else {
+      navArgs = StorageService.getContentNotificationNavigationArgs();
+    }
+    if (navArgs != null) {
+      await StorageService.clearContentNotificationNavigationArgs();
+      final normalized = _normalizeContentNotificationNavArgs(navArgs);
+      if (Platform.isIOS && (normalized['contentType'] as String?) == 'quran') {
+        final surahId = normalized['surahId'] as int?;
+        final ayahNum = normalized['ayahNum'] as int?;
+        if (surahId != null && ayahNum != null && surahId > 0 && ayahNum > 0) {
+          await StorageService.setLastReadFromVerse(surah: surahId, ayah: ayahNum);
+        }
+      }
+      await _handleNavigation(normalized);
+    }
+    if (kDebugMode) {
+      debugPrint('[Main] Content notification dismissed; navigated to content');
+    }
   }
 
   Future<void> _scheduleContentNotificationIfEligible() async {
@@ -549,9 +565,9 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       final lastDismiss =
           StorageService.getLastContentNotificationDismissTime();
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (lastDismiss > 0 && now - lastDismiss < intervalMinutes * 60 * 1000) {
-        return;
-      }
+      final intervalMs = intervalMinutes * 60 * 1000;
+      final elapsedMs = lastDismiss > 0 ? now - lastDismiss : intervalMs;
+      final remainingMs = elapsedMs >= intervalMs ? 0 : intervalMs - elapsedMs;
       var content = StorageService.getNextScheduledContent();
       if (content == null) {
         await ContentScheduler().scheduleNextContent();
@@ -591,9 +607,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       if (scheduledContent == null) return;
 
       // Build title and body from the NEWLY scheduled content
-      var title = scheduledContent.isQuran
-          ? 'القرآن الكريم'
-          : 'حِصْن المُسلم';
+      var title = scheduledContent.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
       var body =
           (scheduledContent.arabic ?? '') +
           (scheduledContent.reference.isNotEmpty
@@ -602,8 +616,9 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
 
-      var delaySeconds =
-          (lastDismiss + intervalMinutes * 60 * 1000 - now) / 1000;
+      var delaySeconds = remainingMs > 0
+          ? (remainingMs / 1000).ceilToDouble()
+          : 1.0;
       if (delaySeconds < 1) delaySeconds = 1;
       // In debug mode, cap delay so you can test without waiting (e.g. 5 seconds)
       if (kDebugMode && delaySeconds > 5) {
@@ -647,7 +662,8 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       final intervalMinutes = settings.contentNotificationIntervalMinutes;
       // T012: showOverlayDuringUsage passed for during-usage notifications
       if (intervalMinutes <= 0) return;
-      final lastDismiss = StorageService.getLastContentNotificationDismissTime();
+      final lastDismiss =
+          StorageService.getLastContentNotificationDismissTime();
       var content = StorageService.getNextScheduledContent();
       if (content == null) {
         await ContentScheduler().scheduleNextContent();
@@ -655,7 +671,8 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       }
       if (content == null) return;
       var title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
-      var body = (content.arabic ?? '') +
+      var body =
+          (content.arabic ?? '') +
           (content.reference.isNotEmpty ? '\n${content.reference}' : '');
       title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
@@ -826,4 +843,3 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     );
   }
 }
-

@@ -8,7 +8,9 @@ class _QuranTopBar extends StatelessWidget {
   final DownloadFontsDialogStyle? downloadFontsDialogStyle;
   final Color? backgroundColor;
   final bool? isSingleSurah;
-  final VoidCallback? onThemeChanged;
+  final bool? isPagesView;
+
+  final VoidCallback? onThemeToggle;
 
   const _QuranTopBar(
     this.languageCode,
@@ -18,7 +20,8 @@ class _QuranTopBar extends StatelessWidget {
     this.downloadFontsDialogStyle,
     this.backgroundColor,
     this.isSingleSurah = false,
-    this.onThemeChanged,
+    this.isPagesView = false,
+    this.onThemeToggle,
   });
 
   @override
@@ -26,6 +29,9 @@ class _QuranTopBar extends StatelessWidget {
     // Centralized theming (read from theme or fallback to defaults)
     final QuranTopBarStyle defaults = QuranTopBarTheme.of(context)?.style ??
         QuranTopBarStyle.defaults(isDark: isDark, context: context);
+
+    final TajweedMenuStyle tajweedStyle = TajweedMenuTheme.of(context)?.style ??
+        TajweedMenuStyle.defaults(isDark: isDark, context: context);
     final Color bgColor = backgroundColor ??
         (defaults.backgroundColor ?? AppColors.getBackgroundColor(isDark));
 
@@ -50,19 +56,19 @@ class _QuranTopBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            if (defaults.showBackButton ?? false)
-              IconButton(
-                icon: SvgPicture.asset(
-                    defaults.backIconPath ?? AssetsPath.assets.backArrow,
-                    height: defaults.iconSize,
-                    colorFilter: ColorFilter.mode(
-                        defaults.iconColor ??
-                            Theme.of(context).colorScheme.primary,
-                        BlendMode.srcIn)),
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-              ),
+            // if (defaults.showBackButton ?? false)
+            //   IconButton(
+            //     icon: SvgPicture.asset(
+            //         defaults.backIconPath ?? AssetsPath.assets.backArrow,
+            //         height: defaults.iconSize,
+            //         colorFilter: ColorFilter.mode(
+            //             defaults.iconColor ??
+            //                 Theme.of(context).colorScheme.primary,
+            //             BlendMode.srcIn)),
+            //     onPressed: () {
+            //       Navigator.pop(context);
+            //     },
+            //   ),
             if (defaults.showMenuButton ?? true)
               IconButton(
                 icon: SvgPicture.asset(
@@ -77,12 +83,36 @@ class _QuranTopBar extends StatelessWidget {
                   _showMenuBottomSheet(context, defaults);
                 },
               ),
+            // if ((defaults.showMenuButton ?? true) &&
+            //     (QuranCtrl.instance.state.fontsSelected.value == 0))
+            //   IconButton(
+            //     icon: SvgPicture.asset(
+            //         defaults.tajweedIconPath ?? AssetsPath.assets.exclamation,
+            //         height: defaults.iconSize,
+            //         colorFilter: ColorFilter.mode(
+            //             defaults.iconColor ??
+            //                 Theme.of(context).colorScheme.primary,
+            //             BlendMode.srcIn)),
+            //     onPressed: () {
+            //       _showDialog(context, tajweedStyle);
+            //     },
+            //   ),
             const Spacer(),
             if (defaults.customTopBarWidgets != null)
               ...defaults.customTopBarWidgets!,
             const Spacer(),
             Row(
               children: [
+                if (onThemeToggle != null)
+                  IconButton(
+                    icon: Icon(
+                      isDark ? Icons.light_mode : Icons.dark_mode,
+                      size: defaults.iconSize ?? 24,
+                      color: defaults.iconColor ??
+                          Theme.of(context).colorScheme.primary,
+                    ),
+                    onPressed: onThemeToggle,
+                  ),
                 if (defaults.showAudioButton ?? true)
                   IconButton(
                     icon: SvgPicture.asset(
@@ -112,26 +142,34 @@ class _QuranTopBar extends StatelessWidget {
                       }
                     },
                   ),
-                if ((defaults.showFontsButton ?? true) && (!isSingleSurah!))
-                  FontsDownloadDialog(
-                    downloadFontsDialogStyle: downloadFontsDialogStyle ??
-                        DownloadFontsDialogStyle.defaults(isDark, context),
-                    languageCode: languageCode,
-                    isFontsLocal: isFontsLocal,
-                    isDark: isDark,
-                  ),
-                IconButton(
-                  onPressed: onThemeChanged,
-                  icon: Icon(
-                    Icons.lightbulb_outline,
-                    color: defaults.iconColor ??
-                        Theme.of(context).colorScheme.primary,
-                  ),
-                ),
+                // if ((defaults.showFontsButton ?? true) && (!isSingleSurah!) ||
+                //     (isPagesView!))
+                //   FontsDownloadDialog(
+                //     downloadFontsDialogStyle: downloadFontsDialogStyle ??
+                //         DownloadFontsDialogStyle.defaults(isDark, context),
+                //     languageCode: languageCode,
+                //     isFontsLocal: isFontsLocal,
+                //     isDark: isDark,
+                //   )
               ],
             )
           ],
         ),
+      ),
+    );
+  }
+
+  void _showDialog(BuildContext context, TajweedMenuStyle defaults) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: backgroundColor ??
+            defaults.backgroundColor ??
+            AppColors.getBackgroundColor(isDark),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(defaults.borderRadius ?? 12),
+        ),
+        child: TajweedMenuWidget(isDark: isDark, languageCode: languageCode),
       ),
     );
   }
@@ -210,21 +248,21 @@ class _MenuBottomSheet extends StatelessWidget {
               MediaQuery.of(context).size.height * 0.8,
               MediaQuery.of(context).size.height * .9,
               context),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(40),
           child: Column(
             children: [
               // Drag handle + header
-              Container(
-                width: 44,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color:
-                      (style.handleColor ?? textColor.withValues(alpha: 0.25)),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 8),
+              // Container(
+              //   width: 44,
+              //   height: 4,
+              //   margin: const EdgeInsets.only(bottom: 12),
+              //   decoration: BoxDecoration(
+              //     color:
+              //         (style.handleColor ?? textColor.withValues(alpha: 0.25)),
+              //     borderRadius: BorderRadius.circular(2),
+              //   ),
+              // ),
+              // const SizedBox(height: 8),
               Container(
                 height: 40,
                 decoration: BoxDecoration(
@@ -234,10 +272,11 @@ class _MenuBottomSheet extends StatelessWidget {
                 child: TabBar(
                   indicator: BoxDecoration(
                     color: accentColor,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  indicatorPadding: const EdgeInsets.all(4),
-                  padding: EdgeInsets.zero,
+                  indicatorPadding: EdgeInsets.zero,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  // padding: EdgeInsets.zero,
                   labelColor: Colors.white,
                   unselectedLabelColor: textColor.withValues(alpha: 0.6),
                   indicatorColor: accentColor,

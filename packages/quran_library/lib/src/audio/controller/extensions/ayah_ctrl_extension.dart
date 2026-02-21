@@ -69,6 +69,7 @@ extension AyahCtrlExtension on AudioCtrl {
     final sw = Stopwatch()..start();
     log('TIMER: _playAyahsFile start for surah $currentSurahNumber',
         name: 'AudioTimer');
+    getAyahUQNumber(QuranCtrl.instance.state.currentPageNumber.value - 1);
     // فعّل حالة التحضير لعرض مؤشر الانتظار أثناء تجهيز قائمة الآيات
     state.isAudioPreparing.value = true;
     state.tmpDownloadedAyahsCount = 0;
@@ -598,7 +599,7 @@ extension AyahCtrlExtension on AudioCtrl {
       {int? initialSurahToDownload,
       AyahAudioStyle? ayahStyle,
       AyahDownloadManagerStyle? style,
-      bool? isDark = true}) async {
+      bool? isDark = false}) async {
     // ابحث عن سياق يحوي MediaQuery لتجنّب أخطاء debugCheckHasMediaQuery
     BuildContext? resolveBottomSheetContext(BuildContext? ctx) {
       try {

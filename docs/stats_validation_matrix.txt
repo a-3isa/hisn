@@ -1,0 +1,64 @@
+# Stats Validation Matrix
+
+This matrix validates native-first stats, notification decisions, UI refresh, and iOS queued processing behavior.
+
+## Preconditions
+
+1. Use a clean test account/profile or note current baseline values in Statistics screen.
+2. Ensure content notifications are enabled and interval is short for testing.
+3. Record baseline fields before each case:
+   - `totalInterruptions`
+   - `timesClosedApp`
+   - `timesContinued`
+   - `weeklyTotalInterruptions`
+   - `weeklyTimesClosedApp`
+4. On iOS/TestFlight, fully terminate app for terminated-state scenarios.
+
+## Expected Event Semantics
+
+1. `notification_shown` increments:
+   - `totalInterruptions` +1
+   - `weeklyTotalInterruptions` +1
+   - `contentViewed[contentId]` +1
+2. `notification_tap` increments:
+   - `timesClosedApp` +1
+   - `weeklyTimesClosedApp` +1
+   - `totalTimeSavedSeconds` +300
+3. `notification_clear` increments:
+   - `timesContinued` +1
+4. Overlay close/continue increments use same decision semantics and must not double count with Flutter fallback on Android.
+
+## Test Cases
+
+| ID | Platform | Scenario | Action | Expected Delta |
+|---|---|---|---|---|
+| A1 | Android | Content notification shown | Wait for notification to appear | `totalInterruptions +1`, `weeklyTotalInterruptions +1`, content count +1 once |
+| A2 | Android | Tap notification | Tap notification body | `timesClosedApp +1` only once for that session |
+| A3 | Android | Dismiss notification | Swipe away notification | `timesContinued +1` only once for that session |
+| A4 | Android | Tap + dismiss race protection | Tap quickly then try to dismiss same notification | Exactly one decision increment (`closed` or `continued`), never both |
+| A5 | Android | Overlay continue path | Trigger overlay and press Continue | Exactly one `timesContinued +1` from native, no duplicate from Flutter |
+| A6 | Android | Live stats refresh | Keep app on Home/Statistics while events happen | UI refreshes without restart via `onStatsUpdated` |
+| I1 | iOS | Queued shown event (terminated app) | Keep app terminated, trigger extension notification | No immediate UI update; on next launch stats apply queued event |
+| I2 | iOS | Tap notification (terminated/background) | Tap content notification into app | On open: `timesClosedApp +1`; Quran tap persists last-read position |
+| I3 | iOS | Clear notification | Dismiss content notification | On next foreground: `timesContinued +1` |
+| I4 | iOS | Category dismiss callback | Dismiss extension-scheduled content notification | `notification_clear` captured and processed on next active |
+| I5 | iOS | Live update when active | With app active, trigger events | Statistics screen refreshes via `com.ahmed.app/stats` callback |
+| U1 | Flutter UI | Home chart navigation | Tap chart icon on Home | Navigates to Statistics screen (no disabled "Soon" state) |
+| U2 | Flutter UI | Weekly card correctness | Compare weekly vs all-time values after mixed history | Weekly values differ from all-time when historical data exists |
+| U3 | Flutter UI | Legacy content keys | Have mixed keys (`q_`, `quran_`, `s_`, `hisn_`) | Breakdown counts both legacy and current keys |
+| M1 | Migration | Existing user stats preserved | Upgrade from previous build | Existing counters remain; new native events merge forward |
+
+## Verification Notes
+
+1. For Android session dedupe, verify same notification cannot increment both `timesClosedApp` and `timesContinued`.
+2. For iOS queue processing, focus on transitions at app launch and app active.
+3. For TestFlight, run I1-I4 exactly on a distributed build because lifecycle differs from debug runs.
+
+## Pass Criteria
+
+1. No duplicate decision increments for one notification instance.
+2. iOS terminated/background events are eventually applied.
+3. UI reflects updates without manual restart.
+4. Existing user data is preserved through upgrade.
+
+Companion runbook: `docs/testflight_stats_runbook.txt`

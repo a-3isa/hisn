@@ -18,7 +18,7 @@ class AppSettings {
   /// Content notification interval in minutes (0 = off). Show verse/dhikr notification when user hasn't opened a blocked app for this long. Separate from overlay interval.
   final int contentNotificationIntervalMinutes;
 
-  /// List of enabled content types (e.g., ['quran', 'hadith', 'wisdom'])
+  /// List of enabled content types (default: Quran only)
   final List<String> contentPreferences;
 
   /// Language preference for CONTENT: 'ar_en' (both), 'ar' (Arabic only), 'en' (English only)
@@ -63,7 +63,7 @@ class AppSettings {
     this.displayDuration = 10,
     this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
     this.contentNotificationIntervalMinutes = 30,
-    this.contentPreferences = const ['quran', 'adhkar'],
+    this.contentPreferences = const ['quran'],
     this.language = 'ar_en',
     this.appLanguage = 'ar', // Default to Arabic for UI
     this.theme = 'dark',
@@ -84,7 +84,7 @@ class AppSettings {
       displayDuration: 10,
       interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
       contentNotificationIntervalMinutes: 30,
-      contentPreferences: const ['quran', 'adhkar'],
+      contentPreferences: const ['quran'],
       language: 'ar_en',
       appLanguage: 'ar',
       theme: 'dark',
@@ -113,7 +113,7 @@ class AppSettings {
           (json['contentPreferences'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
-          const ['quran', 'adhkar'],
+          const ['quran'],
       language: json['language'] as String? ?? 'ar_en',
       appLanguage: json['appLanguage'] as String? ?? 'ar',
       theme: json['theme'] as String? ?? 'dark',

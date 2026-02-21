@@ -1227,26 +1227,59 @@ class StorageService {
   ///
   /// Native code will read these to schedule alarms
   static Future<void> savePrayerTimesForNative(
-    Map<String, int> prayerTimes,
-  ) async {
+    Map<String, int> nextPrayerTimes, {
+    Map<String, int>? todayPrayerTimes,
+  }) async {
     _ensureInitialized();
     try {
-      // Save each prayer time as milliseconds since epoch
-      await _nativePrefs!.setInt('prayer_time_fajr', prayerTimes['fajr'] ?? 0);
+      // Save "next occurrence" prayer times for native alarm scheduling.
+      await _nativePrefs!.setInt(
+        'prayer_time_fajr',
+        nextPrayerTimes['fajr'] ?? 0,
+      );
       await _nativePrefs!.setInt(
         'prayer_time_dhuhr',
-        prayerTimes['dhuhr'] ?? 0,
+        nextPrayerTimes['dhuhr'] ?? 0,
       );
-      await _nativePrefs!.setInt('prayer_time_asr', prayerTimes['asr'] ?? 0);
+      await _nativePrefs!.setInt(
+        'prayer_time_asr',
+        nextPrayerTimes['asr'] ?? 0,
+      );
       await _nativePrefs!.setInt(
         'prayer_time_maghrib',
-        prayerTimes['maghrib'] ?? 0,
+        nextPrayerTimes['maghrib'] ?? 0,
       );
-      await _nativePrefs!.setInt('prayer_time_isha', prayerTimes['isha'] ?? 0);
+      await _nativePrefs!.setInt(
+        'prayer_time_isha',
+        nextPrayerTimes['isha'] ?? 0,
+      );
+
+      // Save today's actual prayer times for overlay windows/missed checks.
+      final todayTimes = todayPrayerTimes ?? nextPrayerTimes;
+      await _nativePrefs!.setInt(
+        'prayer_time_today_fajr',
+        todayTimes['fajr'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
+        'prayer_time_today_dhuhr',
+        todayTimes['dhuhr'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
+        'prayer_time_today_asr',
+        todayTimes['asr'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
+        'prayer_time_today_maghrib',
+        todayTimes['maghrib'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
+        'prayer_time_today_isha',
+        todayTimes['isha'] ?? 0,
+      );
 
       if (kDebugMode) {
         print(
-          '[StorageService] Prayer times saved to SharedPreferences for native code',
+          '[StorageService] Prayer times saved for native (next + today windows)',
         );
       }
     } catch (e) {
@@ -1678,6 +1711,10 @@ class StorageService {
       await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
       await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
 
+      // Flush any pre-scheduled overlay content so the next display reads
+      // from the freshly-updated quran_content_index instead of stale content.
+      await clearScheduledContent();
+
       await _setInt(_keyLastReadSurah, endSurah);
       await _setInt(_keyLastReadAyah, endAyah);
       final pageMap =
@@ -1738,6 +1775,9 @@ class StorageService {
       }
       await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
       await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
+
+      // Flush stale pre-scheduled overlay content.
+      await clearScheduledContent();
 
       // 4. Sync to native via MethodChannel
       if (Platform.isAndroid) {

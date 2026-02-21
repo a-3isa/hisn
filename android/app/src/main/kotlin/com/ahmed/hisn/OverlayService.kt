@@ -69,6 +69,12 @@ class OverlayService : Service() {
     private var overlayView: android.view.View? = null
     private var dismissInProgress = false
 
+    private inline fun debugLog(message: () -> String) {
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, message())
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -87,118 +93,19 @@ class OverlayService : Service() {
      * @param closedApp true if user chose to close the app, false if they continued
      */
     private fun recordInteraction(closedApp: Boolean) {
-        try {
-            val contentId = if (currentContentType == "quran") {
-                "q_${currentSurahId}_${currentAyahNum}"
-            } else {
-                // Sanitize category name for ID
-                "s_${currentCategoryName.replace(Regex("[^a-zA-Z0-9]"), "")}"
-            }
-
-            val prefs = applicationContext.getSharedPreferences(
-                Constants.PREFS_NAME, Context.MODE_PRIVATE
-            )
-            
-            // Load current stats from JSON stored in SharedPreferences
-            val statsJsonStr = prefs.getString(Constants.PrefKeys.USER_STATS, null)
-            val statsJson = if (statsJsonStr != null) {
-                try {
-                    JSONObject(statsJsonStr)
-                } catch (e: Exception) {
-                    JSONObject()
-                }
-            } else {
-                JSONObject()
-            }
-            
-            // 1. Update Basic Metrics
-            val currentTotal = statsJson.optInt("totalInterruptions", 0)
-            statsJson.put("totalInterruptions", currentTotal + 1)
-            
-            if (closedApp) {
-                val currentClosed = statsJson.optInt("timesClosedApp", 0)
-                statsJson.put("timesClosedApp", currentClosed + 1)
-                
-                // Add estimated time saved (default 300s = 5m)
-                val currentTimeSaved = statsJson.optInt("totalTimeSavedSeconds", 0)
-                statsJson.put("totalTimeSavedSeconds", currentTimeSaved + 300)
-            } else {
-                val currentContinued = statsJson.optInt("timesContinued", 0)
-                statsJson.put("timesContinued", currentContinued + 1)
-            }
-            
-            // 2. Update Weekly Data
-            val todayKey = getTodayKey()
-            
-            val weeklyData = statsJson.optJSONObject("weeklyData") ?: JSONObject()
-            val todayTotal = weeklyData.optInt(todayKey, 0)
-            weeklyData.put(todayKey, todayTotal + 1)
-            statsJson.put("weeklyData", weeklyData)
-            
-            val weeklyClosedData = statsJson.optJSONObject("weeklyClosedData") ?: JSONObject()
-            if (closedApp) {
-                val todayClosed = weeklyClosedData.optInt(todayKey, 0)
-                weeklyClosedData.put(todayKey, todayClosed + 1)
-            }
-            statsJson.put("weeklyClosedData", weeklyClosedData)
-            
-            // 3. Update Content Viewed (Fixing the missing feature)
-            val contentViewed = statsJson.optJSONObject("contentViewed") ?: JSONObject()
-            val currentViewCount = contentViewed.optInt(contentId, 0)
-            contentViewed.put(contentId, currentViewCount + 1)
-            statsJson.put("contentViewed", contentViewed)
-            
-            // 4. Update Activity Date
-            val now = System.currentTimeMillis()
-            // Store as ISO 8601 string for Flutter compatibility
-            // But Flutter side expects String that DateTime.parse() can handle
-            // Simple approach: Use standard ISO format
-            statsJson.put("lastActivityDate", java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(now)))
-            
-            // 5. Update Streak (Simple logic, complex logic lives in Flutter usually, 
-            // but we can do basic increments here if needed. 
-            // For now, let's rely on Flutter to recalculate complex streak logic on next load,
-            // or we could implement it if critical. 
-            // Let's just update lastActivityDate which is the most critical part for streak calc.)
-            
-            // Save updated stats back to SharedPreferences
-            // Note: "flutter." prefix is automatically handled when using FlutterSharedPreferences file? 
-            // No, the file name is FlutterSharedPreferences, keys usually have "flutter." prefix.
-            prefs.edit().putString(Constants.PrefKeys.USER_STATS, statsJson.toString()).apply()
-            
-            Log.d(TAG, "Stats updated: closedApp=$closedApp, total=${currentTotal + 1}, content=$contentId")
-            
-            // Notify Flutter to refresh UI (via method channel invocation)
-            notifyFlutterStatsUpdated()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error recording interaction", e)
-        }
-    }
-    
-    /**
-     * Get today's date key in format YYYY-MM-DD
-     */
-    private fun getTodayKey(): String {
-        val calendar = java.util.Calendar.getInstance()
-        return String.format(
-            "%04d-%02d-%02d",
-            calendar.get(java.util.Calendar.YEAR),
-            calendar.get(java.util.Calendar.MONTH) + 1,
-            calendar.get(java.util.Calendar.DAY_OF_MONTH)
+        val didWrite = StatsRecorder.recordOverlayInteraction(
+            context = applicationContext,
+            closedApp = closedApp,
+            contentType = currentContentType,
+            surahId = currentSurahId.takeIf { it > 0 },
+            ayahNum = currentAyahNum.takeIf { it > 0 },
+            endSurahId = currentEndSurahId.takeIf { it > 0 },
+            endAyahNum = currentEndAyahNum.takeIf { it > 0 },
+            categoryName = currentCategoryName,
+            adhkarId = currentAdhkarId.takeIf { it > 0 }
         )
-    }
-
-    /**
-     * Notify Flutter that stats have been updated (sends message via MethodChannel)
-     * Note: This sends a broadcast intent that MainActivity can forward to Flutter
-     */
-    private fun notifyFlutterStatsUpdated() {
-        try {
-            val intent = Intent("com.ahmed.app.STATS_UPDATED")
-            applicationContext.sendBroadcast(intent)
-            Log.d(TAG, "Sent stats update broadcast")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error sending stats update notification", e)
+        if (!didWrite) {
+            Log.w(TAG, "recordInteraction: failed to write stats")
         }
     }
 
@@ -294,6 +201,8 @@ class OverlayService : Service() {
     private var currentContentType: String = ""
     private var currentSurahId: Int = 0
     private var currentAyahNum: Int = 0
+    private var currentEndSurahId: Int = 0
+    private var currentEndAyahNum: Int = 0
     private var currentCategoryName: String = ""
     private var currentAdhkarId: Int = 0
 
@@ -648,6 +557,15 @@ class OverlayService : Service() {
             .build()
     }
 
+    private fun getOverlayPrayerTime(
+        prefs: SharedPreferences,
+        todayKey: String,
+        fallbackKey: String
+    ): Long {
+        val todayTime = prefs.getLong(todayKey, 0L)
+        return if (todayTime > 0L) todayTime else prefs.getLong(fallbackKey, 0L)
+    }
+
     private fun renderOverlayContent(container: android.widget.FrameLayout, contentData: ContentWithMetadata) {
         val isQuran = contentData.contentType == "quran"
         // ContentManager now handles cleaning the text (removing numbers/parentheses)
@@ -659,6 +577,8 @@ class OverlayService : Service() {
         currentContentType = contentData.contentType
         currentSurahId = contentData.surahId
         currentAyahNum = contentData.ayahNum
+        currentEndSurahId = contentData.lastSurahId.takeIf { it > 0 } ?: contentData.surahId
+        currentEndAyahNum = contentData.lastAyahNum.takeIf { it > 0 } ?: contentData.ayahNum
         currentCategoryName = contentData.categoryName
         currentAdhkarId = contentData.adhkarId
         
@@ -700,10 +620,26 @@ class OverlayService : Service() {
         } else {
             val catId = contentData.categoryId
             if (catId == 1 || catId == 2) {
-                val pFajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
-                val pDhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
-                val pAsr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
-                val pMaghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+                val pFajr = getOverlayPrayerTime(
+                    prefs,
+                    Constants.PrayerKeys.TODAY_FAJR,
+                    Constants.PrayerKeys.FAJR
+                )
+                val pDhuhr = getOverlayPrayerTime(
+                    prefs,
+                    Constants.PrayerKeys.TODAY_DHUHR,
+                    Constants.PrayerKeys.DHUHR
+                )
+                val pAsr = getOverlayPrayerTime(
+                    prefs,
+                    Constants.PrayerKeys.TODAY_ASR,
+                    Constants.PrayerKeys.ASR
+                )
+                val pMaghrib = getOverlayPrayerTime(
+                    prefs,
+                    Constants.PrayerKeys.TODAY_MAGHRIB,
+                    Constants.PrayerKeys.MAGHRIB
+                )
                 val now = System.currentTimeMillis()
                 if (catId == 1 && pFajr > 0 && pDhuhr > 0 && now >= pFajr && now < pDhuhr) showKeepReading = true
                 if (catId == 2 && pAsr > 0 && pMaghrib > 0 && now >= pAsr && now < pMaghrib) showKeepReading = true
@@ -1059,7 +995,7 @@ class OverlayService : Service() {
                             val countersMap = JSONObject(countersJson)
                             countersMap.put("adhkar_${contentData.adhkarId}", currentCount)
                             prefs.edit().putString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, countersMap.toString()).apply()
-                            Log.d(TAG, "Adhkar progress updated: adhkar_${contentData.adhkarId} = $currentCount")
+                            debugLog { "Adhkar progress updated: adhkar_${contentData.adhkarId} = $currentCount" }
                             
                             // Also update legacy/stats if needed (but we have separate stats for that)
                         } catch (e: Exception) {
@@ -1099,7 +1035,7 @@ class OverlayService : Service() {
 
         
         // ===== MISSED PRAYERS / DAILY CHECKS SECTION =====
-        Log.d(TAG, "[renderOverlayContent] Checking missed items: prayers=${missedPrayersList.size}, dailyChecks=${missedDailyChecksList.size}")
+        debugLog { "[renderOverlayContent] Checking missed items: prayers=${missedPrayersList.size}, dailyChecks=${missedDailyChecksList.size}" }
         
         val today = java.time.LocalDate.now().toString()
         
@@ -1109,22 +1045,38 @@ class OverlayService : Service() {
         // Add missed prayers (always shown)
         for ((prayerName, _) in missedPrayersList) {
             checkItems.add(Pair(prayerName, true))
-            Log.d(TAG, "[renderOverlayContent] Added prayer check: $prayerName")
+            debugLog { "[renderOverlayContent] Added prayer check: $prayerName" }
         }
         
         // Filter adhkar checks based on current time window
         val now = System.currentTimeMillis()
-        val fajr = prefs.getLong(Constants.PrayerKeys.FAJR, 0L)
-        val dhuhr = prefs.getLong(Constants.PrayerKeys.DHUHR, 0L)
-        val asr = prefs.getLong(Constants.PrayerKeys.ASR, 0L)
-        val maghrib = prefs.getLong(Constants.PrayerKeys.MAGHRIB, 0L)
+        val fajr = getOverlayPrayerTime(
+            prefs,
+            Constants.PrayerKeys.TODAY_FAJR,
+            Constants.PrayerKeys.FAJR
+        )
+        val dhuhr = getOverlayPrayerTime(
+            prefs,
+            Constants.PrayerKeys.TODAY_DHUHR,
+            Constants.PrayerKeys.DHUHR
+        )
+        val asr = getOverlayPrayerTime(
+            prefs,
+            Constants.PrayerKeys.TODAY_ASR,
+            Constants.PrayerKeys.ASR
+        )
+        val maghrib = getOverlayPrayerTime(
+            prefs,
+            Constants.PrayerKeys.TODAY_MAGHRIB,
+            Constants.PrayerKeys.MAGHRIB
+        )
         
         val inMorningWindow = fajr > 0L && dhuhr > 0L && now >= fajr && now < dhuhr
         val inEveningWindow = asr > 0L && maghrib > 0L && now >= asr && now < maghrib
         
-        Log.d(TAG, "[renderOverlayContent] Time check: now=$now, fajr=$fajr, dhuhr=$dhuhr, asr=$asr, maghrib=$maghrib")
-        Log.d(TAG, "[renderOverlayContent] Time windows: morning=$inMorningWindow, evening=$inEveningWindow")
-        Log.d(TAG, "[renderOverlayContent] Daily checks list: $missedDailyChecksList")
+        debugLog { "[renderOverlayContent] Time check: now=$now, fajr=$fajr, dhuhr=$dhuhr, asr=$asr, maghrib=$maghrib" }
+        debugLog { "[renderOverlayContent] Time windows: morning=$inMorningWindow, evening=$inEveningWindow" }
+        debugLog { "[renderOverlayContent] Daily checks list: $missedDailyChecksList" }
         
         // Only add adhkar checks if we're in the appropriate time window
         for (checkName in missedDailyChecksList) {
@@ -1135,17 +1087,17 @@ class OverlayService : Service() {
             }
             if (shouldShow) {
                 checkItems.add(Pair(checkName, false))
-                Log.d(TAG, "[renderOverlayContent] Adding adhkar check: $checkName (in time window)")
+                debugLog { "[renderOverlayContent] Adding adhkar check: $checkName (in time window)" }
             } else {
-                Log.d(TAG, "[renderOverlayContent] Skipping adhkar check: $checkName (outside time window)")
+                debugLog { "[renderOverlayContent] Skipping adhkar check: $checkName (outside time window)" }
             }
         }
         
-        Log.d(TAG, "[renderOverlayContent] Total checkItems after filtering: ${checkItems.size}")
+        debugLog { "[renderOverlayContent] Total checkItems after filtering: ${checkItems.size}" }
         
         // Only render section if there are items to show
         if (checkItems.isNotEmpty()) {
-            Log.d(TAG, "[renderOverlayContent] Rendering missed prayers/daily checks section with ${checkItems.size} items")
+            debugLog { "[renderOverlayContent] Rendering missed prayers/daily checks section with ${checkItems.size} items" }
             val prayersContainer = android.widget.LinearLayout(applicationContext).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1206,10 +1158,10 @@ class OverlayService : Service() {
             }
             rowsContainer.addView(currentRow)
 
-            Log.d(TAG, "[renderOverlayContent] Creating ${checkItems.size} checkboxes")
+            debugLog { "[renderOverlayContent] Creating ${checkItems.size} checkboxes" }
             var index = 0
             for ((itemName, isPrayerItem) in checkItems) {
-                Log.d(TAG, "[renderOverlayContent] Creating checkbox $index: $itemName (isPrayer=$isPrayerItem)")
+                debugLog { "[renderOverlayContent] Creating checkbox $index: $itemName (isPrayer=$isPrayerItem)" }
                 if (index == splitIndex) {
                     currentRow = android.widget.LinearLayout(applicationContext).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1223,7 +1175,7 @@ class OverlayService : Service() {
                 }
 
                 val displayName = if (isPrayerItem) {
-                    if (isArabic) "صليت ${arabicNames[itemName] ?: itemName}" else itemName
+                    if (isArabic) "${arabicNames[itemName] ?: itemName}" else itemName
                 } else {
                     if (isArabic) {
                         when (itemName) {
@@ -1277,9 +1229,9 @@ class OverlayService : Service() {
                                 } else {
                                     Constants.DailyCheckKeys.getCompletedKey(today, itemName)
                                 }
-                                Log.d(TAG, "[Checkbox] Marking as complete: key=$completedKey, item=$itemName, isPrayer=$isPrayerItem")
+                                debugLog { "[Checkbox] Marking as complete: key=$completedKey, item=$itemName, isPrayer=$isPrayerItem" }
                                 prefs.edit().putBoolean(completedKey, true).apply()
-                                Log.d(TAG, "[Checkbox] Saved to SharedPreferences: $completedKey = true")
+                                debugLog { "[Checkbox] Saved to SharedPreferences: $completedKey = true" }
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
                             } catch (e: Exception) {
@@ -1290,14 +1242,14 @@ class OverlayService : Service() {
                 }
                 itemContainer.addView(pCheckBox)
                 currentRow.addView(itemContainer)
-                Log.d(TAG, "[renderOverlayContent] Added checkbox $index to view hierarchy")
+                debugLog { "[renderOverlayContent] Added checkbox $index to view hierarchy" }
                 index++
             }
             
             prayersContainer.addView(rowsContainer)
             
             content.addView(prayersContainer)
-            Log.d(TAG, "[renderOverlayContent] Added prayersContainer to content view")
+            debugLog { "[renderOverlayContent] Added prayersContainer to content view" }
         }
         
         // // ===== SPACER =====

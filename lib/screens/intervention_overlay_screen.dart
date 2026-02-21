@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,12 +211,15 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
         action: 'continue',
         contentId: _content!.id,
       );
-      final stats = StorageService.loadStatistics();
-      final updated = stats.recordInterruption(
-        closedApp: false,
-        contentId: _content!.id,
-      );
-      await StorageService.saveStatistics(updated);
+      // Android native overlay already records interruption stats.
+      if (!Platform.isAndroid) {
+        final stats = StorageService.loadStatistics();
+        final updated = stats.recordInterruption(
+          closedApp: false,
+          contentId: _content!.id,
+        );
+        await StorageService.saveStatistics(updated);
+      }
     }
 
     // Reverse animation then close

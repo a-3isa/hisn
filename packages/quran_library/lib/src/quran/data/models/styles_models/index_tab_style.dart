@@ -6,6 +6,7 @@ class IndexTabStyle {
   // الألوان الأساسية
   final Color? textColor;
   final Color? accentColor;
+  final Color? surahNumberDecorationColor;
 
   // إعدادات TabBar
   final double? tabBarHeight;
@@ -46,6 +47,7 @@ class IndexTabStyle {
     this.surahRowAltBgAlpha,
     this.jozzAltBgAlpha,
     this.hizbItemAltBgAlpha,
+    this.surahNumberDecorationColor,
   });
 
   factory IndexTabStyle.defaults({
@@ -61,7 +63,8 @@ class IndexTabStyle {
       tabBarHeight: 35.0,
       tabBarRadius: 12.0,
       indicatorRadius: 10.0,
-      indicatorPadding: const EdgeInsets.all(4),
+      indicatorPadding:
+          const EdgeInsets.symmetric(horizontal: 0.1, vertical: 4),
       labelColor: Colors.white,
       unselectedLabelColor: text.withValues(alpha: 0.6),
       labelStyle: QuranLibrary().cairoStyle.copyWith(
@@ -79,6 +82,7 @@ class IndexTabStyle {
       surahRowAltBgAlpha: 0.1,
       jozzAltBgAlpha: 0.1,
       hizbItemAltBgAlpha: 0.05,
+      surahNumberDecorationColor: Colors.teal.withValues(alpha: 0.6),
     );
   }
 
@@ -100,6 +104,7 @@ class IndexTabStyle {
     double? surahRowAltBgAlpha,
     double? jozzAltBgAlpha,
     double? hizbItemAltBgAlpha,
+    Color? surahNumberDecorationColor,
   }) {
     return IndexTabStyle(
       textColor: textColor ?? this.textColor,
@@ -119,6 +124,8 @@ class IndexTabStyle {
       surahRowAltBgAlpha: surahRowAltBgAlpha ?? this.surahRowAltBgAlpha,
       jozzAltBgAlpha: jozzAltBgAlpha ?? this.jozzAltBgAlpha,
       hizbItemAltBgAlpha: hizbItemAltBgAlpha ?? this.hizbItemAltBgAlpha,
+      surahNumberDecorationColor:
+          surahNumberDecorationColor ?? this.surahNumberDecorationColor,
     );
   }
 }

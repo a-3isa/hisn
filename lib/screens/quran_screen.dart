@@ -70,9 +70,7 @@ class _QuranScreenState extends State<QuranScreen> {
         '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully from static data',
       );
     } catch (e) {
-      debugPrint(
-        '[${DateTime.now()}] [QuranScreen] Error loading surahs: $e',
-      );
+      debugPrint('[${DateTime.now()}] [QuranScreen] Error loading surahs: $e');
       _handleError(e.toString(), e);
     } finally {
       _isFetching = false;
@@ -122,19 +120,19 @@ class _QuranScreenState extends State<QuranScreen> {
           color: theme.textTheme.bodyLarge?.color,
         ),
       ),
-      actions: [
-        IconButton(
-          padding: const EdgeInsets.symmetric(horizontal: 30),
-          iconSize: 30,
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BookmarksScreen()),
-            );
-          },
-          icon: const Icon(Icons.bookmark),
-        ),
-      ],
+      // actions: [
+      //   IconButton(
+      //     padding: const EdgeInsets.symmetric(horizontal: 30),
+      //     iconSize: 30,
+      //     onPressed: () {
+      //       Navigator.push(
+      //         context,
+      //         MaterialPageRoute(builder: (_) => const BookmarksScreen()),
+      //       );
+      //     },
+      //     icon: const Icon(Icons.bookmark),
+      //   ),
+      // ],
     );
   }
 

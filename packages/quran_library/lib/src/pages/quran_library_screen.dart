@@ -19,7 +19,6 @@ class QuranLibraryScreen extends StatelessWidget {
   /// [QuranLibraryScreen] widget.
   const QuranLibraryScreen({
     super.key,
-    this.storageService,
     this.appBar,
     this.ayahIconColor,
     this.ayahSelectedBackgroundColor,
@@ -32,49 +31,29 @@ class QuranLibraryScreen extends StatelessWidget {
     this.circularProgressWidget,
     this.downloadFontsDialogStyle,
     this.isDark = false,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use juzName in TopBottomQuranStyle instead.')
-    this.juzName,
     this.appLanguageCode,
     this.onAyahLongPress,
     this.onPageChanged,
     this.onPagePress,
     this.onSurahBannerPress,
     this.pageIndex = 0,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use sajdaName in TopBottomQuranStyle instead.')
-    this.sajdaName,
     this.showAyahBookmarkedIcon = true,
     this.surahInfoStyle,
     this.surahNameStyle,
     this.surahNumber,
     this.textColor,
     this.singleAyahTextColors,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use topTitleChild in TopBottomQuranStyle instead.')
-    this.topTitleChild,
     this.useDefaultAppBar = true,
     this.withPageView = true,
     this.isFontsLocal = false,
     this.fontsName = '',
     this.ayahBookmarked = const [],
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-    this.anotherMenuChild,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-    this.anotherMenuChildOnTap,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-    this.secondMenuChild,
-    @Deprecated(
-        'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-    this.secondMenuChildOnTap,
     this.ayahStyle,
     this.surahStyle,
     this.isShowAudioSlider = true,
     this.appIconPathForPlayAudioInBackground,
     this.topBarStyle,
+    this.tajweedMenuStyle,
     this.indexTabStyle,
     this.searchTabStyle,
     this.bookmarksTabStyle,
@@ -84,10 +63,10 @@ class QuranLibraryScreen extends StatelessWidget {
     this.ayahDownloadManagerStyle,
     required this.parentContext,
     this.topBottomQuranStyle,
-    this.onThemeChanged,
+    this.isShowTabBar = true,
+    this.enableWordSelection = true,
+    this.onThemeToggle,
   });
-
-  final dynamic storageService;
 
   /// إذا قمت بإضافة شريط التطبيقات هنا فإنه سيحل محل شريط التطبيقات الافتراضية [appBar]
   ///
@@ -157,14 +136,6 @@ class QuranLibraryScreen extends StatelessWidget {
   /// the default language code is 'ar'
   final String? appLanguageCode;
 
-  /// إذا كنت تريد تغيير كلمة "الجزء" إلى كلمة أخرى أو ترجمتها فقط قم بتمريرها لـ [juzName]
-  ///
-  /// If you want to change the word “الجزء” to another word or translate it just pass it to [juzName].
-  ///
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use juzName in TopBottomQuranStyle instead.')
-  final String? juzName;
-
   /// إذا تم توفيره فسيتم استدعاؤه عند تغيير صفحة القرآن [onPageChanged]
   ///
   /// [onPageChanged] if provided it will be called when a quran page changed
@@ -194,14 +165,6 @@ class QuranLibraryScreen extends StatelessWidget {
   /// you can add some details about the surah
   final void Function(SurahNamesModel surah)? onSurahBannerPress;
 
-  /// إذا كنت تريد تغيير كلمة "سجدة" إلى كلمة أخرى أو ترجمتها فقط قم بتمريرها لـ [sajdaName]
-  ///
-  /// If you want to change the word “سجدة” to another word or translate it just pass it to [sajdaName].
-  ///
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use sajdaName in TopBottomQuranStyle instead.')
-  final String? sajdaName;
-
   /// يمكنك تمكين أو تعطيل عرض أيقونة الإشارة المرجعية للآية [showAyahBookmarkedIcon]
   ///
   /// [showAyahBookmarkedIcon] You can enable or disable the display of the Ayah bookmarked icon
@@ -221,14 +184,6 @@ class QuranLibraryScreen extends StatelessWidget {
   ///
   /// [SurahNameStyle] Change the style of surah name by SurahNameStyle class
   final SurahNameStyle? surahNameStyle;
-
-  /// إذا كنت تريد إضافة ويدجت بجانب اسم السورة [topTitleChild]
-  ///
-  /// If you want to add a widget next to the surah name [topTitleChild]
-  ///
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use topTitleChild in TopBottomQuranStyle instead.')
-  final Widget? topTitleChild;
 
   /// يمكنك تمرير لون نص القرآن [textColor]
   ///
@@ -262,34 +217,6 @@ class QuranLibraryScreen extends StatelessWidget {
   /// [ayahBookmarked] Pass the list of bookmarked ayahs
   final List<int>? ayahBookmarked;
 
-  /// زر إضافي أول لقائمة خيارات الآية - يمكن إضافة أيقونة أو نص مخصص [anotherMenuChild]
-  ///
-  /// [anotherMenuChild] First additional button for ayah options menu - you can add custom icon or text
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-  final Widget? anotherMenuChild;
-
-  /// دالة يتم استدعاؤها عند الضغط على الزر الإضافي الأول في قائمة خيارات الآية [anotherMenuChildOnTap]
-  ///
-  /// [anotherMenuChildOnTap] Function called when pressing the first additional button in ayah options menu
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-  final void Function(AyahModel ayah)? anotherMenuChildOnTap;
-
-  /// زر إضافي ثاني لقائمة خيارات الآية - يمكن إضافة أيقونة أو نص مخصص [secondMenuChild]
-  ///
-  /// [secondMenuChild] Second additional button for ayah options menu - you can add custom icon or text
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-  final Widget? secondMenuChild;
-
-  /// دالة يتم استدعاؤها عند الضغط على الزر الإضافي الثاني في قائمة خيارات الآية [secondMenuChildOnTap]
-  ///
-  /// [secondMenuChildOnTap] Function called when pressing the second additional button in ayah options menu
-  @Deprecated(
-      'In versions after 2.2.5 this parameter will be removed. Please use customMenuItems in AyahMenuStyle instead.')
-  final void Function(AyahModel ayah)? secondMenuChildOnTap;
-
   /// نمط تخصيص مظهر المشغل الصوتي للآيات - يتحكم في الألوان والخطوط والأيقونات [ayahStyle]
   ///
   /// [ayahStyle] Audio player style customization for ayahs - controls colors, fonts, and icons
@@ -314,6 +241,15 @@ class QuranLibraryScreen extends StatelessWidget {
   ///
   /// Customize the style of the Quran top bar
   final QuranTopBarStyle? topBarStyle;
+
+  /// Called when the user taps the theme (light/dark) toggle in the top bar.
+  /// If null, the theme toggle button is hidden.
+  final VoidCallback? onThemeToggle;
+
+  /// تخصيص نمط نافذة/قائمة أحكام التجويد
+  ///
+  /// Customize the style of Tajweed menu dialog
+  final TajweedMenuStyle? tajweedMenuStyle;
 
   /// السياق المطلوب من المستخدم لإدارة العمليات الداخلية للمكتبة [parentContext]
   /// مثل الوصول إلى MediaQuery، Theme، والتنقل بين الصفحات
@@ -371,10 +307,16 @@ class QuranLibraryScreen extends StatelessWidget {
 
   // تخصيص نمط الجزء العلوي والسفلي للمصحف
   /// [topBottomQuranStyle] top/bottom style customization for the Quran
-  /// [topBottomQuranStyle] top/bottom style customization for the Quran
   final TopBottomQuranStyle? topBottomQuranStyle;
 
-  final VoidCallback? onThemeChanged;
+  /// لتحديد ما إذا كان يجب عرض شريط التبويب أم لا
+  /// [isShowTabBar] To specify whether to show the tab bar or not
+  final bool? isShowTabBar;
+
+  /// تفعيل أو تعطيل تحديد الكلمة وعرض نافذة معلومات الكلمة عند الضغط [enableWordSelection]
+  ///
+  /// [enableWordSelection] Enable or disable word selection and word info bottom sheet on tap
+  final bool enableWordSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -397,6 +339,7 @@ class QuranLibraryScreen extends StatelessWidget {
     final String deviceLocale = Localizations.localeOf(context).languageCode;
     final String languageCode = appLanguageCode ?? deviceLocale;
     QuranCtrl.instance.state.currentPageNumber.value = pageIndex + 1;
+    WordInfoCtrl.instance.isWordSelectionEnabled = enableWordSelection;
     return PopScope(
       onPopInvokedWithResult: (b, _) async {
         QuranCtrl.instance.state.isShowMenu.value = false;
@@ -414,6 +357,8 @@ class QuranLibraryScreen extends StatelessWidget {
                 IndexTabStyle.defaults(isDark: isDark, context: context),
             topBarStyle: topBarStyle ??
                 QuranTopBarStyle.defaults(isDark: isDark, context: context),
+            tajweedMenuStyle: tajweedMenuStyle ??
+                TajweedMenuStyle.defaults(isDark: isDark, context: context),
             searchTabStyle: searchTabStyle ??
                 SearchTabStyle.defaults(isDark: isDark, context: context),
             surahInfoStyle: surahInfoStyle ??
@@ -442,11 +387,15 @@ class QuranLibraryScreen extends StatelessWidget {
                           .requestFocus(quranCtrl.state.quranPageRLFocusNode);
                     }
                   }
-                  // } else {
-                  //   // على المنصات الأخرى أبقِ السلوك كما هو
-                  //   FocusScope.of(context)
-                  //       .requestFocus(quranCtrl.state.quranPageRLFocusNode);
-                  // }
+
+                  // عند تعطيل PageView، لن يتم استدعاء onPageChanged، وبالتالي لن يتم
+                  // تحضير الخطوط/بيانات QPC v4 تلقائياً. نُطلق التحضير هنا مرة واحدة
+                  // بعد أول إطار لضمان عدم بقاء الصفحة على مؤشر التحميل.
+                  if (!withPageView) {
+                    Future(() async {
+                      await quranCtrl.prewarmQpcV4Pages(pageIndex);
+                    });
+                  }
                 });
                 return Scaffold(
                   backgroundColor:
@@ -464,17 +413,7 @@ class QuranLibraryScreen extends StatelessWidget {
                                 .value = quranCtrl.state.scaleFactor.value,
                             onScaleUpdate: (ScaleUpdateDetails details) {
                               // عند وجود إصبعين أو أكثر نعتبرها عملية تكبير/تصغير ونوقف سكرول الصفحات
-                              if (details.pointerCount >= 2 &&
-                                  quranCtrl.state.isScaling.value == false) {
-                                quranCtrl.state.isScaling.value = true;
-                                quranCtrl.update();
-                              } else if (details.pointerCount < 2 &&
-                                  quranCtrl.state.isScaling.value == true) {
-                                // عاد المستخدم لإصبع واحد -> أعِد تفعيل السحب
-                                quranCtrl.state.isScaling.value = false;
-                                quranCtrl.update();
-                              }
-                              quranCtrl.updateTextScale(details);
+                              _onScaleUpdate(details, quranCtrl);
                             },
                             onScaleEnd: (_) {
                               if (quranCtrl.state.isScaling.value) {
@@ -490,268 +429,102 @@ class QuranLibraryScreen extends StatelessWidget {
                                     autofocus: kIsWeb ? false : true,
                                     onKeyEvent: (node, event) => quranCtrl
                                         .controlRLByKeyboard(node, event),
-                                    child: PageView.builder(
+                                    child: PatchedPreloadPageView.builder(
+                                      preloadPagesCount: 2,
+                                      padEnds: false,
                                       itemCount: 604,
                                       controller:
                                           quranCtrl.getPageController(context),
-                                      padEnds: false,
                                       // شرح: اختيار نوع الفيزياء حسب إعداد التحسين QuranPagesScreen
                                       // Explanation: Choose physics type based on optimization setting
                                       physics: quranCtrl.state.isScaling.value
                                           ? const NeverScrollableScrollPhysics()
                                           : const ClampingScrollPhysics(),
-                                      // شرح: إضافة allowImplicitScrolling لتحسين الأداء
-                                      // Explanation: Adding allowImplicitScrolling for better performance
-                                      allowImplicitScrolling: true,
-                                      scrollBehavior:
-                                          const MaterialScrollBehavior()
-                                              .copyWith(
-                                        dragDevices: {
-                                          PointerDeviceKind.touch,
-                                          PointerDeviceKind.mouse,
-                                          PointerDeviceKind.trackpad,
-                                          PointerDeviceKind.stylus,
-                                          PointerDeviceKind.unknown
-                                        },
-                                      ),
-
-                                      // شرح: تقليل القص لتخفيف كلفة الرسم ما لم نحتاجه
-                                      // Explanation: Reduce clipping cost unless necessary
-                                      clipBehavior: Clip.none,
                                       // شرح: تحسين معالجة تغيير الصفحة لتقليل التقطيع
                                       // Explanation: Optimized page change handling to reduce stuttering
-                                      onPageChanged: (pageIndex) {
-                                        // تشغيل العمليات في الخلفية لتجنب تجميد UI
-                                        // Run operations in background to avoid UI freeze
-                                        WidgetsBinding.instance
-                                            .addPostFrameCallback((_) async {
-                                          if (!context.mounted) return;
-                                          if (onPageChanged != null) {
-                                            // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه
-                                            onPageChanged!(pageIndex);
-                                          } else {}
-                                          quranCtrl.state.currentPageNumber
-                                              .value = pageIndex + 1;
-                                          quranCtrl.saveLastPage(pageIndex + 1);
-
-                                          await quranCtrl
-                                              .prepareFonts(pageIndex);
-                                        });
-                                      },
+                                      onPageChanged: (pageIndex) =>
+                                          _onPageChange(
+                                              context, pageIndex, quranCtrl),
                                       pageSnapping: true,
-                                      itemBuilder: (ctx, index) {
-                                        // شرح: تحسين أداء itemBuilder لتقليل التقطيع
-                                        // Explanation: Optimize itemBuilder performance to reduce stuttering
-                                        return InkWell(
-                                          onTap: () {
-                                            if (onPagePress != null) {
-                                              onPagePress!();
-                                            } else {
-                                              quranCtrl.showControlToggle();
-                                              QuranCtrl.instance.state
-                                                  .isShowMenu.value = false;
-                                            }
-                                          },
-                                          hoverColor: Colors.transparent,
-                                          focusColor: Colors.transparent,
-                                          splashColor: Colors.transparent,
-                                          highlightColor: Colors.transparent,
-                                          child: RepaintBoundary(
-                                            key: ValueKey('quran_page_$index'),
-                                            child: _KeepAlive(
-                                              child: PageViewBuild(
-                                                circularProgressWidget:
-                                                    circularProgressWidget,
-                                                languageCode: languageCode,
-                                                // ignore: deprecated_member_use_from_same_package
-                                                // ignore: deprecated_member_use_from_same_package
-                                                // ignore: deprecated_member_use_from_same_package
-                                                topBottomQuranStyle:
-                                                    (topBottomQuranStyle ??
-                                                            TopBottomQuranStyle
-                                                                .defaults(
-                                                                    isDark:
-                                                                        isDark,
-                                                                    context:
-                                                                        context))
-                                                        .copyWith(
-                                                  juzName: juzName,
-                                                  sajdaName: sajdaName,
-                                                  topTitleChild: topTitleChild,
-                                                ),
-                                                bookmarkList: bookmarkList,
-                                                ayahSelectedFontColor:
-                                                    ayahSelectedFontColor,
-                                                textColor: textColor,
-                                                ayahIconColor: ayahIconColor,
-                                                showAyahBookmarkedIcon:
-                                                    showAyahBookmarkedIcon,
-                                                onAyahLongPress:
-                                                    onAyahLongPress,
-                                                bookmarksColor: bookmarksColor,
-                                                surahNameStyle: surahNameStyle,
-                                                bannerStyle: bannerStyle,
-                                                basmalaStyle: basmalaStyle,
-                                                onSurahBannerPress:
-                                                    onSurahBannerPress,
-                                                surahNumber: surahNumber,
-                                                ayahSelectedBackgroundColor:
-                                                    ayahSelectedBackgroundColor,
-                                                onPagePress: onPagePress,
-                                                isDark: isDark,
-                                                fontsName: fontsName,
-                                                ayahBookmarked: ayahBookmarked,
-                                                // ignore: deprecated_member_use_from_same_package
-                                                ayahMenuStyle: (ayahMenuStyle ??
-                                                        AyahMenuStyle.defaults(
-                                                            isDark: isDark,
-                                                            context: context))
-                                                    .copyWith(
-                                                        // We can't fully migrate custom widgets/callbacks to AyahMenuStyle
-                                                        // without breaking changes if customMenuItems doesn't support the callback logic.
-                                                        // However, for now we will pass the style.
-                                                        // The downstream widgets likely still read the deprecated parameters if we don't pass them.
-                                                        // Wait, if we DON'T pass them, they are null.
-                                                        // If downstream widgets prefer Style, they use Style.
-                                                        ),
-                                                // We continuing to pass these for now because AyahMenuStyle migration
-                                                // for 'onTap' with 'AyahModel' is not straightforward if customMenuItems is just List<Widget>.
-                                                // We silence the warnings.
-                                                // ignore: deprecated_member_use_from_same_package
-                                                anotherMenuChild:
-                                                    anotherMenuChild,
-                                                // ignore: deprecated_member_use_from_same_package
-                                                anotherMenuChildOnTap:
-                                                    anotherMenuChildOnTap,
-                                                // ignore: deprecated_member_use_from_same_package
-                                                secondMenuChild:
-                                                    secondMenuChild,
-                                                // ignore: deprecated_member_use_from_same_package
-                                                secondMenuChildOnTap:
-                                                    secondMenuChildOnTap,
-                                                userContext: parentContext,
-                                                pageIndex: index,
-                                                quranCtrl: quranCtrl,
-                                                isFontsLocal: isFontsLocal!,
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      },
+                                      itemBuilder: (ctx, index) =>
+                                          _ItemBuilderWidget(
+                                        index: index,
+                                        quranCtrl: quranCtrl,
+                                        onPagePress: onPagePress,
+                                        circularProgressWidget:
+                                            circularProgressWidget,
+                                        languageCode: languageCode,
+                                        bookmarkList: bookmarkList,
+                                        ayahSelectedFontColor:
+                                            ayahSelectedFontColor,
+                                        textColor: textColor,
+                                        ayahIconColor: ayahIconColor,
+                                        showAyahBookmarkedIcon:
+                                            showAyahBookmarkedIcon,
+                                        onAyahLongPress: onAyahLongPress,
+                                        bookmarksColor: bookmarksColor,
+                                        surahNameStyle: surahNameStyle,
+                                        bannerStyle: bannerStyle,
+                                        basmalaStyle: basmalaStyle,
+                                        onSurahBannerPress: onSurahBannerPress,
+                                        surahNumber: surahNumber,
+                                        ayahSelectedBackgroundColor:
+                                            ayahSelectedBackgroundColor,
+                                        isDark: isDark,
+                                        fontsName: fontsName,
+                                        ayahBookmarked: ayahBookmarked,
+                                        parentContext: parentContext,
+                                        isFontsLocal: isFontsLocal,
+                                      ),
                                     ),
                                   )
-                                : InkWell(
-                                    onTap: () {
-                                      if (onPagePress != null) {
-                                        onPagePress!();
-                                      } else {
-                                        quranCtrl.showControlToggle();
-                                        quranCtrl.state.isShowMenu.value =
-                                            false;
-                                      }
-                                    },
-                                    hoverColor: Colors.transparent,
-                                    focusColor: Colors.transparent,
-                                    splashColor: Colors.transparent,
-                                    highlightColor: Colors.transparent,
-                                    child: PageViewBuild(
-                                      circularProgressWidget:
-                                          circularProgressWidget,
-                                      languageCode: languageCode,
-                                      juzName: juzName,
-                                      sajdaName: sajdaName,
-                                      topTitleChild: topTitleChild,
-                                      bookmarkList: bookmarkList,
-                                      ayahSelectedFontColor:
-                                          ayahSelectedFontColor,
-                                      textColor: textColor,
-                                      ayahIconColor: ayahIconColor,
-                                      showAyahBookmarkedIcon:
-                                          showAyahBookmarkedIcon,
-                                      onAyahLongPress: onAyahLongPress,
-                                      bookmarksColor: bookmarksColor,
-                                      surahNameStyle: surahNameStyle,
-                                      bannerStyle: bannerStyle,
-                                      basmalaStyle: basmalaStyle,
-                                      onSurahBannerPress: onSurahBannerPress,
-                                      surahNumber: surahNumber,
-                                      ayahSelectedBackgroundColor:
-                                          ayahSelectedBackgroundColor,
-                                      onPagePress: onPagePress,
-                                      isDark: isDark,
-                                      fontsName: fontsName,
-                                      ayahBookmarked: ayahBookmarked,
-                                      anotherMenuChild: anotherMenuChild,
-                                      anotherMenuChildOnTap:
-                                          anotherMenuChildOnTap,
-                                      secondMenuChild: secondMenuChild,
-                                      secondMenuChildOnTap:
-                                          secondMenuChildOnTap,
-                                      userContext: parentContext,
-                                      pageIndex: pageIndex,
-                                      quranCtrl: quranCtrl,
-                                      isFontsLocal: isFontsLocal!,
-                                    ),
+                                : _ItemBuilderWidget(
+                                    index: pageIndex,
+                                    quranCtrl: quranCtrl,
+                                    onPagePress: onPagePress,
+                                    circularProgressWidget:
+                                        circularProgressWidget,
+                                    languageCode: languageCode,
+                                    bookmarkList: bookmarkList,
+                                    ayahSelectedFontColor:
+                                        ayahSelectedFontColor,
+                                    textColor: textColor,
+                                    ayahIconColor: ayahIconColor,
+                                    showAyahBookmarkedIcon:
+                                        showAyahBookmarkedIcon,
+                                    onAyahLongPress: onAyahLongPress,
+                                    bookmarksColor: bookmarksColor,
+                                    surahNameStyle: surahNameStyle,
+                                    bannerStyle: bannerStyle,
+                                    basmalaStyle: basmalaStyle,
+                                    onSurahBannerPress: onSurahBannerPress,
+                                    surahNumber: surahNumber,
+                                    ayahSelectedBackgroundColor:
+                                        ayahSelectedBackgroundColor,
+                                    isDark: isDark,
+                                    fontsName: fontsName,
+                                    ayahBookmarked: ayahBookmarked,
+                                    parentContext: parentContext,
+                                    isFontsLocal: isFontsLocal,
                                   ),
                           ),
                         ),
-                        GetBuilder<QuranCtrl>(
-                          id: 'isShowControl',
-                          builder: (quranCtrl) {
-                            final visible = quranCtrl.isShowControl.value;
-                            return RepaintBoundary(
-                              child: IgnorePointer(
-                                ignoring: !visible,
-                                child: AnimatedOpacity(
-                                  opacity: visible ? 1.0 : 0.0,
-                                  duration: const Duration(milliseconds: 150),
-                                  curve: Curves.easeInOut,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      // السلايدر السفلي - يظهر من الأسفل للأعلى
-                                      // Bottom slider - appears from bottom to top
-                                      isShowAudioSlider!
-                                          ? AyahsAudioWidget(
-                                              style: ayahStyle ??
-                                                  AyahAudioStyle.defaults(
-                                                      isDark: isDark,
-                                                      context: context),
-                                              isDark: isDark,
-                                              languageCode: languageCode,
-                                              downloadManagerStyle:
-                                                  ayahDownloadManagerStyle,
-                                            )
-                                          : const SizedBox.shrink(),
-                                      kIsWeb
-                                          ? JumpingPageControllerWidget(
-                                              backgroundColor: backgroundColor,
-                                              isDark: isDark,
-                                              textColor: textColor,
-                                              quranCtrl: quranCtrl,
-                                            )
-                                          : const SizedBox.shrink(),
-                                      appBar == null &&
-                                              useDefaultAppBar &&
-                                              visible
-                                          ? _QuranTopBar(
-                                              languageCode,
-                                              isDark,
-                                              style: surahStyle ??
-                                                  SurahAudioStyle(),
-                                              backgroundColor: backgroundColor,
-                                              downloadFontsDialogStyle:
-                                                  downloadFontsDialogStyle,
-                                              isFontsLocal: isFontsLocal,
-                                              onThemeChanged: onThemeChanged,
-                                            )
-                                          : const SizedBox.shrink(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                        _ControlWidget(
+                          isShowAudioSlider: isShowAudioSlider,
+                          ayahStyle: ayahStyle,
+                          isDark: isDark,
+                          languageCode: languageCode,
+                          ayahDownloadManagerStyle: ayahDownloadManagerStyle,
+                          backgroundColor: backgroundColor,
+                          textColor: textColor,
+                          appBar: appBar,
+                          useDefaultAppBar: useDefaultAppBar,
+                          surahStyle: surahStyle,
+                          downloadFontsDialogStyle: downloadFontsDialogStyle,
+                          isFontsLocal: isFontsLocal,
+                          isShowTabBar: isShowTabBar,
+                          topBarStyle: topBarStyle,
+                          onThemeToggle: onThemeToggle,
                         ),
                       ],
                     ),
@@ -759,6 +532,246 @@ class QuranLibraryScreen extends StatelessWidget {
                 );
               },
             )),
+      ),
+    );
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails details, QuranCtrl quranCtrl) {
+    // عند وجود إصبعين أو أكثر نعتبرها عملية تكبير/تصغير ونوقف سكرول الصفحات
+    if (details.pointerCount >= 2 && quranCtrl.state.isScaling.value == false) {
+      quranCtrl.state.isScaling.value = true;
+      quranCtrl.update();
+    } else if (details.pointerCount < 2 &&
+        quranCtrl.state.isScaling.value == true) {
+      // عاد المستخدم لإصبع واحد -> أعِد تفعيل السحب
+      quranCtrl.state.isScaling.value = false;
+      quranCtrl.update();
+    }
+    quranCtrl.updateTextScale(details);
+  }
+
+  void _onPageChange(BuildContext context, int pageIndex, QuranCtrl quranCtrl) {
+    // تشغيل العمليات في الخلفية لتجنب تجميد UI
+    // Run operations in background to avoid UI freeze
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!context.mounted) return;
+      if (onPageChanged != null) {
+        // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه
+        onPageChanged!(pageIndex);
+      }
+      quranCtrl.state.currentPageNumber.value = pageIndex + 1;
+      quranCtrl.saveLastPage(pageIndex + 1);
+
+      if (quranCtrl.state.fontsSelected.value == 0) {
+        // جدولة تحضير QPC v4 بعد خمول حتى لا ينافس أثناء التقليب.
+        quranCtrl.scheduleQpcV4AllPagesPrebuild();
+        // تحميل كسول: تأكد من جاهزية الصفحات القريبة من الصفحة الحالية
+        // QuranFontsService.ensurePagesLoaded(pageIndex + 1, radius: 3);
+      }
+    });
+  }
+}
+
+class _ControlWidget extends StatelessWidget {
+  const _ControlWidget({
+    required this.isShowAudioSlider,
+    required this.ayahStyle,
+    required this.isDark,
+    required this.languageCode,
+    required this.ayahDownloadManagerStyle,
+    required this.backgroundColor,
+    required this.textColor,
+    required this.appBar,
+    required this.useDefaultAppBar,
+    required this.surahStyle,
+    required this.downloadFontsDialogStyle,
+    required this.isFontsLocal,
+    required this.isShowTabBar,
+    required this.topBarStyle,
+    this.onThemeToggle,
+  });
+
+  final bool? isShowAudioSlider;
+  final AyahAudioStyle? ayahStyle;
+  final bool isDark;
+  final String languageCode;
+  final AyahDownloadManagerStyle? ayahDownloadManagerStyle;
+  final Color? backgroundColor;
+  final Color? textColor;
+  final PreferredSizeWidget? appBar;
+  final bool useDefaultAppBar;
+  final SurahAudioStyle? surahStyle;
+  final DownloadFontsDialogStyle? downloadFontsDialogStyle;
+  final bool? isFontsLocal;
+  final bool? isShowTabBar;
+  final QuranTopBarStyle? topBarStyle;
+  final VoidCallback? onThemeToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return GetBuilder<QuranCtrl>(
+      id: 'isShowControl',
+      builder: (quranCtrl) {
+        final visible = quranCtrl.isShowControl.value;
+        return RepaintBoundary(
+          child: IgnorePointer(
+            ignoring: !visible,
+            child: AnimatedOpacity(
+              opacity: visible ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeInOut,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // السلايدر السفلي - يظهر من الأسفل للأعلى
+                  // Bottom slider - appears from bottom to top
+                  isShowAudioSlider!
+                      ? AyahsAudioWidget(
+                          style: ayahStyle ??
+                              AyahAudioStyle.defaults(
+                                  isDark: isDark, context: context),
+                          isDark: isDark,
+                          languageCode: languageCode,
+                          downloadManagerStyle: ayahDownloadManagerStyle,
+                        )
+                      : const SizedBox.shrink(),
+                  kIsWeb
+                      ? JumpingPageControllerWidget(
+                          backgroundColor: backgroundColor,
+                          isDark: isDark,
+                          textColor: textColor,
+                          quranCtrl: quranCtrl,
+                        )
+                      : const SizedBox.shrink(),
+                  appBar == null && useDefaultAppBar && visible
+                      ? _QuranTopBar(
+                          languageCode,
+                          isDark,
+                          style: surahStyle ?? SurahAudioStyle(),
+                          backgroundColor: backgroundColor,
+                          downloadFontsDialogStyle: downloadFontsDialogStyle,
+                          isFontsLocal: isFontsLocal,
+                          onThemeToggle: onThemeToggle,
+                        )
+                      : const SizedBox.shrink(),
+                  // isShowTabBar!
+                  //     ? Positioned(
+                  //         top: 70,
+                  //         child: QuranOrTenRecitationsTabBar(
+                  //             bgColor: backgroundColor ??
+                  //                 AppColors.getBackgroundColor(isDark),
+                  //             defaults: topBarStyle ??
+                  //                 QuranTopBarStyle.defaults(
+                  //                     context: context, isDark: isDark),
+                  //             isDark: isDark),
+                  //       )
+                  //     : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ItemBuilderWidget extends StatelessWidget {
+  const _ItemBuilderWidget({
+    required this.index,
+    required this.quranCtrl,
+    required this.onPagePress,
+    required this.circularProgressWidget,
+    required this.languageCode,
+    required this.bookmarkList,
+    required this.ayahSelectedFontColor,
+    required this.textColor,
+    required this.ayahIconColor,
+    required this.showAyahBookmarkedIcon,
+    required this.onAyahLongPress,
+    required this.bookmarksColor,
+    required this.surahNameStyle,
+    required this.bannerStyle,
+    required this.basmalaStyle,
+    required this.onSurahBannerPress,
+    required this.surahNumber,
+    required this.ayahSelectedBackgroundColor,
+    required this.isDark,
+    required this.fontsName,
+    required this.ayahBookmarked,
+    required this.parentContext,
+    required this.isFontsLocal,
+  });
+
+  final int index;
+  final QuranCtrl quranCtrl;
+  final VoidCallback? onPagePress;
+  final Widget? circularProgressWidget;
+  final String languageCode;
+  final List<dynamic> bookmarkList;
+  final Color? ayahSelectedFontColor;
+  final Color? textColor;
+  final Color? ayahIconColor;
+  final bool showAyahBookmarkedIcon;
+  final void Function(LongPressStartDetails details, AyahModel ayah)?
+      onAyahLongPress;
+  final Color? bookmarksColor;
+  final SurahNameStyle? surahNameStyle;
+  final BannerStyle? bannerStyle;
+  final BasmalaStyle? basmalaStyle;
+  final void Function(SurahNamesModel surah)? onSurahBannerPress;
+  final int? surahNumber;
+  final Color? ayahSelectedBackgroundColor;
+  final bool isDark;
+  final String? fontsName;
+  final List<int>? ayahBookmarked;
+  final BuildContext parentContext;
+  final bool? isFontsLocal;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () {
+        if (onPagePress != null) {
+          onPagePress!();
+        } else {
+          quranCtrl.showControlToggle();
+          QuranCtrl.instance.state.isShowMenu.value = false;
+        }
+      },
+      hoverColor: Colors.transparent,
+      focusColor: Colors.transparent,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      child: RepaintBoundary(
+        key: ValueKey('quran_page_$index'),
+        child: _KeepAlive(
+          child: PageViewBuild(
+            circularProgressWidget: circularProgressWidget,
+            languageCode: languageCode,
+            bookmarkList: bookmarkList,
+            ayahSelectedFontColor: ayahSelectedFontColor,
+            textColor: textColor,
+            ayahIconColor: ayahIconColor,
+            showAyahBookmarkedIcon: showAyahBookmarkedIcon,
+            onAyahLongPress: onAyahLongPress,
+            bookmarksColor: bookmarksColor,
+            surahNameStyle: surahNameStyle,
+            bannerStyle: bannerStyle,
+            basmalaStyle: basmalaStyle,
+            onSurahBannerPress: onSurahBannerPress,
+            surahNumber: surahNumber,
+            ayahSelectedBackgroundColor: ayahSelectedBackgroundColor,
+            onPagePress: onPagePress,
+            isDark: isDark,
+            fontsName: fontsName,
+            ayahBookmarked: ayahBookmarked,
+            userContext: parentContext,
+            pageIndex: index,
+            quranCtrl: quranCtrl,
+            isFontsLocal: isFontsLocal!,
+          ),
+        ),
       ),
     );
   }

@@ -1,223 +1,140 @@
 part of '/quran.dart';
 
-TextSpan _span({
+TextSpan _qpcV4SpanSegment({
   required BuildContext context,
-  required String text,
   required int pageIndex,
   required bool isSelected,
-  double? fontSize,
-  required int surahNum,
-  required int ayahNum,
-  required int ayahUQNum,
-  _LongPressStartDetailsFunction? onLongPressStart,
-  required bool isFirstAyah,
   required bool showAyahBookmarkedIcon,
-  required List? bookmarkList,
+  required double fontSize,
+  required int ayahUQNum,
+  required int ayahNumber,
+  required WordRef wordRef,
+  required bool isWordKhilaf,
+  required String glyphs,
+  required bool showAyahNumber,
+  _LongPressStartDetailsFunction? onLongPressStart,
   required Color? textColor,
   required Color? ayahIconColor,
-  required Map<int, List<BookmarkModel>> bookmarks,
   required List<int> bookmarksAyahs,
+  required List<int> ayahBookmarked,
+  required List<BookmarkModel> allBookmarksList,
   Color? bookmarksColor,
   Color? ayahSelectedBackgroundColor,
   required bool isFontsLocal,
   required String fontsName,
-  required List<int> ayahBookmarked,
+  String? fontFamilyOverride,
+  String? fontPackageOverride,
+  bool usePaintColoring = true,
   required bool isDark,
 }) {
-  // if (bookmarkList!.isEmpty) {
-  //   bookmarkList = bookmarks as List<BookmarkModel>;
-  // }
-  // bool pageSpacing = pageIndex == 45 ||
-  //         pageIndex == 54 ||
-  //         pageIndex == 56 ||
-  //         pageIndex == 75 ||
-  //         pageIndex == 76 ||
-  //         pageIndex == 150 ||
-  //         pageIndex == 539
-  //     ? true
-  //     : false;
-  if (text.isNotEmpty) {
-    final String partOne =
-        text.length < 3 ? "${text[0]}\u200A" : "${text[0]}\u200A${text[1]}";
-    // final String partOne = pageSpacing
-    //     ? text.length < 3
-    //         ? ' ${text[0]}'
-    //         : ' ${text[0]} ${text[1]}'
-    //     : text.length < 3
-    //         ? text[0]
-    //         : '${text[0]}${text[1]}';
-    // final String partOne = pageIndex == 250
-    //     ? text.length < 3
-    //         ? text[0]
-    //         : text[0] + text[1]
-    //     : text.length < 3
-    //         ? text[0]
-    //         : text[0] + text[1];
-    final String? partTwo =
-        text.length > 2 ? text.substring(2, text.length - 1) : null;
-    final String initialPart = text.substring(0, text.length - 1);
-    // final String lastCharacter = text.substring(text.length - 1);
-    final allBookmarks = bookmarks.values.expand((list) => list).toList();
-    final quranCtrl = QuranCtrl.instance;
-    ayahBookmarked.isEmpty
-        ? (bookmarksAyahs.contains(ayahUQNum) ? true : false)
-        : ayahBookmarked;
-    TextSpan? first;
-    TextSpan? second;
-    if (isFirstAyah) {
-      first = TextSpan(
-        text: partOne,
-        style: TextStyle(
-          fontFamily:
-              isFontsLocal ? fontsName : quranCtrl.getFontPath(pageIndex),
-          fontSize: fontSize,
-          height: 2.1,
-          // letterSpacing: 6,
-          color: quranCtrl.state.fontsSelected.value == 1
-              ? textColor ?? Colors.transparent
-              : isDark
-                  ? Colors.white
-                  : Colors.black,
-          backgroundColor: ayahBookmarked.contains(ayahUQNum)
-              ? bookmarksColor
-              : (bookmarksAyahs.contains(ayahUQNum)
-                  ? bookmarksColor ??
-                      Color(allBookmarks
-                              .firstWhere(
-                                (b) => b.ayahId == ayahUQNum,
-                              )
-                              .colorCode)
-                          .withValues(alpha: 0.3)
-                  : isSelected
-                      ? ayahSelectedBackgroundColor ??
-                          const Color(0xffCDAD80).withValues(alpha: 0.25)
-                      : null),
-        ),
-        recognizer: LongPressGestureRecognizer(
-            duration: const Duration(milliseconds: 500))
-          ..onLongPressStart = onLongPressStart,
-      );
-      second = TextSpan(
-        text: partTwo,
-        style: TextStyle(
-          fontFamily:
-              isFontsLocal ? fontsName : quranCtrl.getFontPath(pageIndex),
-          fontSize: fontSize,
-          height: 2.1,
-          // letterSpacing: 6,
-          color: quranCtrl.state.fontsSelected.value == 1
-              ? textColor ?? Colors.transparent
-              : isDark
-                  ? Colors.white
-                  : Colors.black,
-          backgroundColor: ayahBookmarked.contains(ayahUQNum)
-              ? bookmarksColor
-              : (bookmarksAyahs.contains(ayahUQNum)
-                  ? bookmarksColor ??
-                      Color(allBookmarks
-                              .firstWhere(
-                                (b) => b.ayahId == ayahUQNum,
-                              )
-                              .colorCode)
-                          .withValues(alpha: 0.3)
-                  : isSelected
-                      ? ayahSelectedBackgroundColor ??
-                          const Color(0xffCDAD80).withValues(alpha: 0.25)
-                      : null),
-        ),
-        recognizer: LongPressGestureRecognizer(
-            duration: const Duration(milliseconds: 500))
-          ..onLongPressStart = onLongPressStart,
-      );
-    }
+  final quranCtrl = QuranCtrl.instance;
+  final wordInfoCtrl = WordInfoCtrl.instance;
 
-    final TextSpan initialTextSpan = TextSpan(
-      text: '\u200A\u200A$initialPart',
-      style: TextStyle(
-        fontFamily: isFontsLocal ? fontsName : quranCtrl.getFontPath(pageIndex),
-        fontSize: fontSize,
-        height: 2.1,
-        // letterSpacing: 6,
-        color: quranCtrl.state.fontsSelected.value == 1
-            ? textColor ?? Colors.transparent
-            : isDark
-                ? Colors.white
-                : Colors.black,
-        backgroundColor: ayahBookmarked.contains(ayahUQNum)
-            ? bookmarksColor
-            : (bookmarksAyahs.contains(ayahUQNum)
-                ? bookmarksColor ??
-                    Color(allBookmarks
-                            .firstWhere(
-                              (b) => b.ayahId == ayahUQNum,
-                            )
-                            .colorCode)
-                        .withValues(alpha: 0.3)
-                : isSelected
-                    ? ayahSelectedBackgroundColor ??
-                        const Color(0xffCDAD80).withValues(alpha: 0.25)
-                    : null),
-      ),
-      recognizer: LongPressGestureRecognizer(
-          duration: const Duration(milliseconds: 500))
-        ..onLongPressStart = onLongPressStart,
-    );
+  final withTajweed = QuranCtrl.instance.state.isTajweedEnabled.value;
+  final isTenRecitations = WordInfoCtrl.instance.isTenRecitations;
+  final bool forceRed = isWordKhilaf && !withTajweed && isTenRecitations;
 
-    var lastCharacterSpan = (ayahBookmarked.contains(ayahUQNum) ||
-                bookmarksAyahs.contains(ayahUQNum)) &&
-            showAyahBookmarkedIcon &&
-            !kIsWeb
+  // اختيار الخط: كلمات الخلاف تستخدم خط CPAL أحمر بدلاً من foreground Paint
+  final String fontFamily;
+  if (fontFamilyOverride != null) {
+    fontFamily = fontFamilyOverride;
+  } else if (isFontsLocal) {
+    fontFamily = fontsName;
+  } else if (forceRed) {
+    fontFamily = quranCtrl.getRedFontPath(pageIndex);
+  } else {
+    fontFamily = quranCtrl.getFontPath(pageIndex, isDark: isDark);
+  }
+
+  final baseTextStyle = TextStyle(
+    fontFamily: fontFamily,
+    package: fontPackageOverride,
+    fontSize: fontSize,
+    height: 2.2,
+    wordSpacing: usePaintColoring ? -2 : 0,
+    color: textColor ?? AppColors.getTextColor(isDark),
+  );
+
+  InlineSpan? tail;
+  final hasBookmark =
+      ayahBookmarked.contains(ayahUQNum) || bookmarksAyahs.contains(ayahUQNum);
+  if (showAyahNumber) {
+    tail = hasBookmark && showAyahBookmarkedIcon && !kIsWeb
         ? WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              padding: quranCtrl.isQpcV4Enabled
+                  ? const EdgeInsets.symmetric(horizontal: 4.0)
+                  : const EdgeInsets.only(right: 4.0, left: 4.0, bottom: 16.0),
               child: SvgPicture.asset(
                 AssetsPath.assets.ayahBookmarked,
-                height: 140,
-                width: 140,
+                height: quranCtrl.isQpcV4Enabled ? 30 : 100,
+                width: quranCtrl.isQpcV4Enabled ? 30 : 100,
               ),
             ),
           )
         : TextSpan(
-            text: '$ayahNum'.convertEnglishNumbersToArabic(ayahNum.toString()),
+            text: usePaintColoring
+                ? '${'$ayahNumber'.convertEnglishNumbersToArabic(ayahNumber.toString())}\u202F\u202F'
+                : '\u202F${'$ayahNumber'.convertEnglishNumbersToArabic(ayahNumber.toString())}\u202F',
             style: TextStyle(
               fontFamily: 'ayahNumber',
-              fontSize: fontSize! + 25,
-              // letterSpacing: 5,
-              height: 1.6,
+              fontSize: usePaintColoring ? (fontSize + 5) : (fontSize + 5),
+              height: 1.5,
               package: 'quran_library',
               color: ayahIconColor ?? Theme.of(context).colorScheme.primary,
-              backgroundColor: ayahBookmarked.contains(ayahUQNum)
-                  ? bookmarksColor
-                  : (bookmarksAyahs.contains(ayahUQNum)
-                      ? bookmarksColor ??
-                          Color(allBookmarks
-                                  .firstWhere(
-                                    (b) => b.ayahId == ayahUQNum,
-                                  )
-                                  .colorCode)
-                              .withValues(alpha: 0.3)
-                      : isSelected
-                          ? ayahSelectedBackgroundColor ??
-                              const Color(0xffCDAD80).withValues(alpha: 0.25)
-                          : null),
             ),
             recognizer: LongPressGestureRecognizer(
                 duration: const Duration(milliseconds: 500))
               ..onLongPressStart = onLongPressStart,
           );
-
-    return TextSpan(
-      children: isFirstAyah
-          ? [first!, second!, lastCharacterSpan]
-          : [initialTextSpan, lastCharacterSpan],
-      recognizer: LongPressGestureRecognizer(
-          duration: const Duration(milliseconds: 500))
-        ..onLongPressStart = onLongPressStart,
-    );
-  } else {
-    return const TextSpan(text: '');
   }
+
+  final GestureRecognizer recognizer;
+  if (!wordInfoCtrl.isWordSelectionEnabled) {
+    // تحديد الكلمة معطّل: الضغط القصير لا يفعل شيئاً، الضغط المطوّل يفتح قائمة الآية
+    recognizer = TapLongPressRecognizer(
+      shortHoldDuration: const Duration(milliseconds: 150),
+      longHoldDuration: const Duration(milliseconds: 500),
+    )
+      ..onShortHoldStartCallback = () {
+        // فارغ عمداً — لإبقاء الحدث حياً حتى يصل للضغط المطوّل
+      }
+      ..onShortHoldCompleteCallback = null
+      ..onLongHoldStartCallback = (details) {
+        onLongPressStart?.call(details);
+      };
+  } else {
+    recognizer = TapLongPressRecognizer(
+      shortHoldDuration: const Duration(milliseconds: 150),
+      longHoldDuration: const Duration(milliseconds: 500),
+    )
+      ..onShortHoldStartCallback = () {
+        wordInfoCtrl.setSelectedWord(wordRef);
+      }
+      ..onShortHoldCompleteCallback = () {
+        () async {
+          await showWordInfoBottomSheet(
+              context: context, ref: wordRef, isDark: isDark);
+          wordInfoCtrl.clearSelectedWord();
+        }();
+      }
+      ..onLongHoldStartCallback = (details) {
+        wordInfoCtrl.clearSelectedWord();
+        onLongPressStart?.call(details);
+      };
+  }
+
+  return TextSpan(
+    children: <InlineSpan>[
+      TextSpan(
+        text: glyphs,
+        style: baseTextStyle,
+        recognizer: recognizer,
+      ),
+      if (tail != null) tail,
+    ],
+  );
 }
 
 TextSpan _customSpan({

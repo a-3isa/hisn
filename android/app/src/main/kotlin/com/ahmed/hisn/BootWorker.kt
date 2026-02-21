@@ -19,14 +19,24 @@ class BootWorker(context: Context, workerParams: WorkerParameters) : Worker(cont
             Log.d(TAG, "BootWorker started - restoring alarms and health checks")
 
             PrayerSchedulerService.scheduleAlarms(applicationContext)
-            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
-            ServiceHealthWorker.schedulePeriodic(applicationContext)
+            if (HesnMonitorService.shouldKeepRunning(applicationContext)) {
+                ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+                ServiceHealthWorker.schedulePeriodic(applicationContext)
 
-            val restarted = HesnMonitorService.checkAndRestartIfNeeded(applicationContext)
-            if (!restarted) {
+                val restarted = HesnMonitorService.checkAndRestartIfNeeded(applicationContext)
+                if (!restarted) {
+                    val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                    prefs.edit().putBoolean("service_needs_restart", true).apply()
+                    Log.d(TAG, "Service restart deferred; app foreground launch will complete it")
+                }
+            } else {
+                ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
+                ServiceHealthWorker.cancelPeriodic(applicationContext)
                 val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-                prefs.edit().putBoolean("service_needs_restart", true).apply()
-                Log.d(TAG, "Service restart deferred; app foreground launch will complete it")
+                prefs.edit()
+                    .putBoolean("service_needs_restart", false)
+                    .putBoolean("health_notification_showing", false)
+                    .apply()
             }
 
             Log.d(TAG, "BootWorker completed")

@@ -7,6 +7,8 @@ import UserNotifications
 class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     private static let APP_GROUP_ID = "group.com.ahmed.hisn"
+    private static let KEY_STATS_EVENTS_QUEUE = "stats_events_queue"
+    private static let CONTENT_REMINDER_CATEGORY_ID = "HESN_CONTENT_REMINDER"
 
     private func getUserDefaults() -> UserDefaults? {
         UserDefaults(suiteName: Self.APP_GROUP_ID)
@@ -24,14 +26,20 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
               let body = defaults.string(forKey: "content_notification_body"),
               let intervalMinutes = defaults.object(forKey: "content_notification_interval_minutes") as? Int,
               intervalMinutes > 0 else { return }  // T008: No notification when content notifications off
+
         let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
         let sanitizedBody = body.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
         let lastDismissTime = Int64(defaults.integer(forKey: "content_notification_last_dismiss_time"))
+        _ = lastDismissTime
+
         var userInfo: [String: Any] = ["type": "content_reminder"]
         if let data = defaults.data(forKey: "content_notification_userinfo"),
            let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             userInfo = parsed
         }
+
+        enqueueStatsEvent(defaults: defaults, type: "notification_shown", userInfo: userInfo)
+
         // T007: Show content notification 1-5s after user opened blocked app (1s meets ≤5s requirement)
         let delaySeconds = 1
 
@@ -40,6 +48,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         content.body = sanitizedBody
         content.sound = .default
         content.userInfo = userInfo
+        content.categoryIdentifier = Self.CONTENT_REMINDER_CATEGORY_ID
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(delaySeconds), repeats: false)
         let request = UNNotificationRequest(identifier: "hesn_blocked_app_reminder", content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request) { _ in }
@@ -51,6 +60,32 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             let intervalTrigger = UNTimeIntervalNotificationTrigger(timeInterval: intervalSeconds, repeats: false)
             let intervalRequest = UNNotificationRequest(identifier: "hesn_blocked_app_during_usage", content: content, trigger: intervalTrigger)
             UNUserNotificationCenter.current().add(intervalRequest) { _ in }
+        }
+    }
+
+    private func enqueueStatsEvent(defaults: UserDefaults, type: String, userInfo: [String: Any]) {
+        var queue: [[String: Any]] = []
+        if let existingData = defaults.data(forKey: Self.KEY_STATS_EVENTS_QUEUE),
+           let parsed = try? JSONSerialization.jsonObject(with: existingData) as? [[String: Any]] {
+            queue = parsed
+        }
+
+        var event: [String: Any] = [
+            "event_id": UUID().uuidString,
+            "type": type,
+            "occurred_at_ms": Int64(Date().timeIntervalSince1970 * 1000),
+        ]
+        if let contentType = userInfo["contentType"] as? String { event["contentType"] = contentType }
+        if let surahId = userInfo["surahId"] as? Int { event["surahId"] = surahId }
+        if let ayahNum = userInfo["ayahNum"] as? Int { event["ayahNum"] = ayahNum }
+        if let endAyahNum = userInfo["endAyahNum"] as? Int { event["endAyahNum"] = endAyahNum }
+        if let reference = userInfo["reference"] as? String { event["reference"] = reference }
+        if let categoryName = userInfo["categoryName"] as? String { event["categoryName"] = categoryName }
+        if let adhkarId = userInfo["adhkarId"] as? Int { event["adhkarId"] = adhkarId }
+
+        queue.append(event)
+        if let data = try? JSONSerialization.data(withJSONObject: queue, options: []) {
+            defaults.set(data, forKey: Self.KEY_STATS_EVENTS_QUEUE)
         }
     }
 }

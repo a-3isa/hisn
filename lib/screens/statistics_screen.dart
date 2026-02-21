@@ -2,10 +2,11 @@
 // Detailed statistics and progress tracking screen
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../utils/constants.dart';
 import '../models/user_statistics.dart';
 import '../services/storage_service.dart';
+import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 
 /// StatisticsScreen shows detailed user progress and statistics.
@@ -16,25 +17,55 @@ class StatisticsScreen extends StatefulWidget {
   State<StatisticsScreen> createState() => _StatisticsScreenState();
 }
 
-class _StatisticsScreenState extends State<StatisticsScreen> {
+class _StatisticsScreenState extends State<StatisticsScreen>
+    with WidgetsBindingObserver {
+  static const MethodChannel _statsChannel = MethodChannel(
+    'com.ahmed.app/stats',
+  );
+
   UserStatistics _stats = UserStatistics.initial();
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadStats();
+    WidgetsBinding.instance.addObserver(this);
+    _setupStatsListener();
+    _loadStats(forceReload: true);
   }
 
-  Future<void> _loadStats() async {
-    final stats = await StorageService.loadStatisticsAsync();
-    if (mounted) {
-      print(stats);
-      setState(() {
-        _stats = stats;
-        _isLoading = false;
-      });
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _statsChannel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadStats(forceReload: true);
     }
+  }
+
+  void _setupStatsListener() {
+    _statsChannel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onStatsUpdated') {
+        await _loadStats(forceReload: true);
+      }
+      return null;
+    });
+  }
+
+  Future<void> _loadStats({required bool forceReload}) async {
+    final stats = await StorageService.loadStatisticsAsync(
+      forceReload: forceReload,
+    );
+    if (!mounted) return;
+    setState(() {
+      _stats = stats;
+      _isLoading = false;
+    });
   }
 
   @override
@@ -70,7 +101,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 children: [
                   _buildOverviewCard(),
                   const SizedBox(height: 20),
-                  _buildWeeklyStatsCard(),
+                  _buildReadingStatsCard(),
                   const SizedBox(height: 20),
                 ],
               ),
@@ -79,6 +110,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _buildOverviewCard() {
+    final totalAyahsRead = _stats.totalQuranAyahReads;
+    final completionRate =
+        (totalAyahsRead / UserStatistics.totalQuranAyahsInMushaf) * 100;
+    final progressValue = (completionRate / 100).clamp(0.0, 1.0);
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -97,7 +133,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       ),
       child: Column(
         children: [
-          // Circular progress
           SizedBox(
             width: 160,
             height: 160,
@@ -107,11 +142,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   width: 160,
                   height: 160,
                   child: CircularProgressIndicator(
-                    value: _stats.closeRate / 100,
+                    value: progressValue,
                     strokeWidth: 12,
                     backgroundColor: AppConstants.overlayLight,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      _getProgressColor(_stats.closeRate),
+                      _getProgressColor(completionRate),
                     ),
                   ),
                 ),
@@ -120,16 +155,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        _stats.closeRateFormatted,
+                        '${completionRate.toStringAsFixed(1)}%',
                         style: TextStyle(
                           fontFamily: 'Inter',
-                          fontSize: 36,
+                          fontSize: 32,
                           fontWeight: FontWeight.w700,
                           color: Theme.of(context).textTheme.bodyLarge?.color,
                         ),
                       ),
                       Text(
-                        LocaleHelper.isArabic ? 'معدل الإغلاق' : 'Close Rate',
+                        LocaleHelper.isArabic
+                            ? 'تقدم القرآن'
+                            : 'Quran Progress',
                         style: TextStyle(
                           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                           fontSize: 12,
@@ -142,19 +179,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          // Encouragement
+          const SizedBox(height: 14),
+          Text(
+            '$totalAyahsRead/${UserStatistics.totalQuranAyahsInMushaf} '
+            '${LocaleHelper.isArabic ? 'آية' : 'Ayahs'}',
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              fontSize: 13,
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ),
+          const SizedBox(height: 12),
           Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
               color: AppConstants.primaryGreen.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              _stats.encouragementMessage,
+              _buildAyahEncouragementMessage(totalAyahsRead),
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                 fontSize: 14,
                 color: Theme.of(context).textTheme.bodyLarge?.color,
               ),
@@ -165,13 +212,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Color _getProgressColor(double rate) {
-    if (rate >= 70) return AppConstants.success;
-    if (rate >= 40) return AppConstants.secondaryGold;
-    return AppConstants.warning;
+  Color _getProgressColor(double completionRate) {
+    if (completionRate >= 60) return AppConstants.success;
+    if (completionRate >= 30) return AppConstants.secondaryGold;
+    return AppConstants.primaryGreen;
   }
 
-  Widget _buildWeeklyStatsCard() {
+  Widget _buildReadingStatsCard() {
+    final totalAyahReads = _stats.totalQuranAyahReads;
+    final uniqueAyahs = _stats.quranAyahsRead;
+    final repeatedAyahs = _stats.repeatedQuranAyahReads;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -186,7 +237,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               const Text('📊', style: TextStyle(fontSize: 20)),
               const SizedBox(width: 8),
               Text(
-                LocaleHelper.isArabic ? 'هذا الأسبوع' : 'This Week',
+                LocaleHelper.isArabic ? 'إحصاءات القراءة' : 'Reading Stats',
                 style: TextStyle(
                   fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   fontSize: 18,
@@ -200,21 +251,21 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Row(
             children: [
               _buildStatItem(
-                LocaleHelper.isArabic ? 'الإجمالي' : 'Total',
-                '${_stats.totalInterruptions}',
-                Icons.notifications_active_outlined,
+                LocaleHelper.isArabic ? 'إجمالي الآيات' : 'Total Ayahs',
+                '$totalAyahReads',
+                Icons.menu_book_outlined,
                 AppConstants.primaryGreen,
               ),
               _buildStatItem(
-                LocaleHelper.isArabic ? 'أغلق' : 'Closed',
-                '${_stats.timesClosedApp}',
-                Icons.check_circle_outline,
+                LocaleHelper.isArabic ? 'فريدة' : 'Unique',
+                '$uniqueAyahs',
+                Icons.auto_stories_outlined,
                 AppConstants.success,
               ),
               _buildStatItem(
-                LocaleHelper.isArabic ? 'اكمل' : 'Continued',
-                '${_stats.timesContinued}',
-                Icons.arrow_forward,
+                LocaleHelper.isArabic ? 'مكررة' : 'Repeated',
+                '$repeatedAyahs',
+                Icons.repeat,
                 AppConstants.textSecondary,
               ),
             ],
@@ -223,7 +274,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const Divider(color: AppConstants.overlayMedium),
           const SizedBox(height: 16),
           Text(
-            LocaleHelper.isArabic ? 'تفاصيل المحتوى' : 'Content Breakdown',
+            LocaleHelper.isArabic ? 'توزيع المحتوى' : 'Content Breakdown',
             style: TextStyle(
               fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               fontSize: 14,
@@ -280,19 +331,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _buildContentBreakdown() {
-    // Count content by type from viewed
-    final quranCount = _stats.contentViewed.entries
-        .where((e) => e.key.startsWith('q'))
-        .fold<int>(0, (sum, e) => sum + e.value);
+    final quranCount = _stats.totalQuranAyahReads;
     final supplicationCount = _stats.contentViewed.entries
-        .where((e) => e.key.startsWith('s'))
+        .where((e) => _isHisnKey(e.key))
         .fold<int>(0, (sum, e) => sum + e.value);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         _buildContentType(
-          LocaleHelper.isArabic ? '📖 قرآن' : '📖 Quran',
+          LocaleHelper.isArabic ? '📖 آيات (إجمالي)' : '📖 Ayahs (Total)',
           quranCount,
         ),
         _buildContentType(
@@ -301,6 +349,39 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ),
       ],
     );
+  }
+
+  String _buildAyahEncouragementMessage(int ayahs) {
+    if (ayahs == 0) {
+      return LocaleHelper.isArabic
+          ? 'ابدأ بآية واحدة اليوم.'
+          : 'Start today with one ayah.';
+    }
+    if (ayahs < 100) {
+      return LocaleHelper.isArabic
+          ? 'بداية جميلة، استمر في القراءة.'
+          : 'Great start, keep reading daily.';
+    }
+    if (ayahs < 1000) {
+      return LocaleHelper.isArabic
+          ? 'تقدم ممتاز، عدد الآيات يزداد.'
+          : 'Excellent progress, your ayah count is growing.';
+    }
+    if (ayahs < 3000) {
+      return LocaleHelper.isArabic
+          ? 'ما شاء الله، قطعت شوطًا كبيرًا.'
+          : 'MashaAllah, you have made strong progress.';
+    }
+    return LocaleHelper.isArabic
+        ? 'ما شاء الله، تقدم عظيم في القرآن.'
+        : 'MashaAllah, remarkable Quran progress.';
+  }
+
+  bool _isHisnKey(String key) {
+    return key.startsWith('s_') ||
+        key.startsWith('hisn_') ||
+        key.startsWith('supplication_') ||
+        key.startsWith('adhkar_');
   }
 
   Widget _buildContentType(String label, int count) {

@@ -126,6 +126,7 @@ class AppGroupManager {
     private static let KEY_LAST_DISMISS_TIME = "content_notification_last_dismiss_time"
     private static let KEY_SHOW_DURING_USAGE = "show_during_usage"
     private static let KEY_BLOCKED_BUNDLE_IDS = "blocked_apps_bundle_ids"
+    private static let KEY_STATS_EVENTS_QUEUE = "stats_events_queue"
 
     static func writeContentNotification(
         title: String,
@@ -167,5 +168,60 @@ class AppGroupManager {
 
     static func readBlockedBundleIds() -> [String] {
         getUserDefaults()?.stringArray(forKey: KEY_BLOCKED_BUNDLE_IDS) ?? []
+    }
+
+    // MARK: - Stats Event Queue (App Group)
+    static func enqueueStatsEvent(
+        type: String,
+        userInfo: [String: Any] = [:],
+        eventId: String = UUID().uuidString,
+        occurredAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        guard let defaults = getUserDefaults() else { return }
+        var queue = readStatsEventsQueue()
+
+        var event: [String: Any] = [
+            "event_id": eventId,
+            "type": type,
+            "occurred_at_ms": occurredAtMs,
+        ]
+        for (key, value) in userInfo {
+            event[key] = value
+        }
+
+        queue.append(event)
+        replaceStatsEventsQueue(queue, defaults: defaults)
+    }
+
+    static func readStatsEventsQueue() -> [[String: Any]] {
+        guard let defaults = getUserDefaults(),
+              let data = defaults.data(forKey: KEY_STATS_EVENTS_QUEUE),
+              let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return parsed
+    }
+
+    static func consumeStatsEventsQueue() -> [[String: Any]] {
+        let queue = readStatsEventsQueue()
+        getUserDefaults()?.removeObject(forKey: KEY_STATS_EVENTS_QUEUE)
+        return queue
+    }
+
+    static func prependStatsEventsQueue(_ events: [[String: Any]]) {
+        guard !events.isEmpty, let defaults = getUserDefaults() else { return }
+        var queue = readStatsEventsQueue()
+        queue.insert(contentsOf: events, at: 0)
+        replaceStatsEventsQueue(queue, defaults: defaults)
+    }
+
+    private static func replaceStatsEventsQueue(_ events: [[String: Any]], defaults: UserDefaults) {
+        if events.isEmpty {
+            defaults.removeObject(forKey: KEY_STATS_EVENTS_QUEUE)
+            return
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: events, options: []) {
+            defaults.set(data, forKey: KEY_STATS_EVENTS_QUEUE)
+        }
     }
 }

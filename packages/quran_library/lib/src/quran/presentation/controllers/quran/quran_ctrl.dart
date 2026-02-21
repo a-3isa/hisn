@@ -9,9 +9,38 @@ class QuranCtrl extends GetxController {
 
   final QuranRepository _quranRepository;
 
+  // تحميل بيانات المصحف (V1/V3) مرة واحدة عند الحاجة (خصوصاً بعد hot restart)
+  Future<void>? _coreDataLoadFuture;
+
+  // --- QPC v4 (الخط المحمّل) ---
+  QpcV4AssetsStore? _qpcV4Store;
+  Future<void>? _qpcV4LoadFuture;
+  QpcV4PageRenderer? _qpcV4PageRenderer;
+  final Map<int, List<QpcV4RenderBlock>> _qpcV4BlocksByPage = {};
+  Future<void>? _qpcV4PrebuildAllFuture;
+  bool _qpcV4PrebuildStarted = false;
+  Timer? _qpcV4IdlePrebuildTimer;
+
+  bool get isQpcV4AllPagesPrebuilt => _qpcV4BlocksByPage.length >= 604;
+
+  double get qpcV4PrebuildProgress {
+    const totalPages = 604;
+    final p = _qpcV4BlocksByPage.length / totalPages;
+    if (p.isNaN || p.isInfinite) return 0.0;
+    return p.clamp(0.0, 1.0);
+  }
+
+  // uq index: (surah,ayah) -> ayahUQNumber
+  final Map<int, int> _ayahUqBySurahAyahKey = {};
+  final Map<int, AyahModel> _ayahByUqCache = {};
+
+  bool get isQpcV4Enabled => state.fontsSelected.value == 0;
+
+  /// تفعيل مسار layout الموحد (QPC layout) للخطوط 0/1/2
+  bool get isQpcLayoutEnabled => isQpcV4Enabled;
+
   RxList<QuranPageModel> staticPages = <QuranPageModel>[].obs;
   RxList<int> quranStops = <int>[].obs;
-  RxList<int> surahsStart = <int>[].obs;
   final List<SurahModel> surahs = [];
   final List<AyahModel> ayahs = [];
   int lastPage = 1;
@@ -34,10 +63,16 @@ class QuranCtrl extends GetxController {
   late FocusNode searchFocusNode;
   late TextEditingController searchTextController;
 
-  // PageController الداخلي
-  PageController? _pageController;
+  /// Callback invoked when the user's last-read position is saved.
+  /// Set this from the host app to persist the reading position externally.
+  Future<void> Function(
+      {required int surah,
+      required int ayah,
+      required int page})? onSaveLastRead;
 
-  late Directory _dir;
+  // PreloadPageController الداخلي
+  PreloadPageController? _pageController;
+
   // late QuranSearch quranSearch;
 
   // final bool _scrollListenerAttached = false;
@@ -45,33 +80,64 @@ class QuranCtrl extends GetxController {
 
   QuranState state = QuranState();
 
-  // Callback to save last read position
-  Future<void> Function(
-      {required int surah,
-      required int ayah,
-      required int page})? onSaveLastRead;
-
   @override
   void onInit() async {
     super.onInit();
+    state.currentPageNumber.value = _quranRepository.getLastPage() ?? 1;
     junpTolastPage();
-    if (!kIsWeb) {
-      _dir = await getApplicationDocumentsDirectory();
-      if (GetStorage().read(_StorageConstants().fontsSelected) == 1 ||
-          state.fontsSelected.value == 1) {
-        await initFontLoader();
-      }
-    }
-    await prepareFonts(state.currentPageNumber.value - 1);
+
+    // QuranFontsService.ensurePagesLoaded(state.currentPageNumber.value,
+    //         radius: 5)
+    //     .then((_) {
+    //   // quranCtrl.update();
+    //   // update(['_pageViewBuild']);
+    //   // تحميل بقية الصفحات في الخلفية
+    //   QuranFontsService.loadRemainingInBackground(
+    //     startNearPage: state.currentPageNumber.value,
+    //     progress: state.fontsLoadProgress,
+    //     ready: state.fontsReady,
+    //   ).then((_) {
+    //     // update();
+    //     update(['_pageViewBuild']);
+    //   });
+    // });
+
+    // ضمان تحميل بيانات المصحف حتى لو لم يتم استدعاء QuranLibrary.init() في التطبيق المضيف.
+    // نطلقها بشكل غير متزامن لتجنب إبطاء onInit.
+    Future(() => ensureCoreDataLoaded());
+
     searchFocusNode = FocusNode();
     searchTextController = TextEditingController();
+  }
+
+  Future<void> ensureCoreDataLoaded() async {
+    if (state.pages.isNotEmpty && state.allAyahs.isNotEmpty) return;
+
+    _coreDataLoadFuture ??= () async {
+      try {
+        await Future.wait<void>([
+          loadQuranDataV3(),
+          fetchSurahs(),
+        ]);
+      } catch (e, st) {
+        log('Failed to load core Quran data: $e',
+            name: 'QuranCtrl', stackTrace: st);
+      } finally {
+        // تحديث عام + تحديث خاص بالـ PageViewBuild
+        update();
+        update(['_pageViewBuild']);
+      }
+    }();
+
+    QuranCtrl.instance.state.isTajweedEnabled.value =
+        GetStorage().read(_StorageConstants().isTajweed) ?? false;
+    await _coreDataLoadFuture;
   }
 
   @override
   void onClose() {
     staticPages.close();
     quranStops.close();
-    surahsStart.close();
     selectedAyahsByUnequeNumber.close();
     searchResultAyahs.close();
     scaleFactor.close();
@@ -83,9 +149,14 @@ class QuranCtrl extends GetxController {
     super.onClose();
     searchFocusNode.dispose();
     searchTextController.dispose();
-    if (!kIsWeb) {
-      disposeFontLoader();
-    }
+
+    _qpcV4BlocksByPage.clear();
+    _ayahUqBySurahAyahKey.clear();
+    _ayahByUqCache.clear();
+    _qpcV4PageRenderer = null;
+    _qpcV4Store = null;
+    _qpcV4LoadFuture = null;
+    _qpcV4IdlePrebuildTimer?.cancel();
   }
 
   /// -------- [Methods] ----------
@@ -96,29 +167,219 @@ class QuranCtrl extends GetxController {
   // }
 
   Future<void> loadQuranDataV3() async {
+    lastPage = _quranRepository.getLastPage() ?? 1;
+    state.currentPageNumber.value = lastPage;
+    if (lastPage != 0) {
+      jumpToPage(lastPage - 1);
+    }
     if (state.surahs.isEmpty) {
       List<dynamic> surahsJson = await _quranRepository.getQuranDataV3();
       state.surahs =
           surahsJson.map((s) => SurahModel.fromDownloadedFontsJson(s)).toList();
 
+      // مزامنة القوائم على مستوى الـ instance مع state لتجنب القوائم الفارغة
+      surahs.addAll(state.surahs);
+
       for (final surah in state.surahs) {
+        // نقل بيانات السورة إلى كل آية حتى يعمل البحث بشكل صحيح
+        for (final ayah in surah.ayahs) {
+          ayah.surahNumber ??= surah.surahNumber;
+          ayah.arabicName ??= surah.arabicName;
+          ayah.englishName ??= surah.englishName;
+        }
         state.allAyahs.addAll(surah.ayahs);
-        // log('Added ${surah.arabicName} ayahs');
-        // update();
       }
+
+      // مزامنة قائمة الآيات على مستوى الـ instance
+      ayahs.addAll(state.allAyahs);
       List.generate(604, (pageIndex) {
         state.pages.add(state.allAyahs
             .where((ayah) => ayah.page == pageIndex + 1)
             .toList());
       });
       state.isQuranLoaded = true;
+      _buildAyahUqIndexIfNeeded();
+
+      // تحميل كسول لملفات QPC v4 فقط عند تفعيل الخط المحمّل (code v4)
+      if (isQpcV4Enabled) {
+        // لا ننتظر هنا لتجنب إبطاء init في الحالات الأخرى.
+        Future(() => _ensureQpcV4AssetsLoaded());
+      }
       // log('Pages Length: ${state.pages.length}', name: 'Quran Controller');
     }
   }
 
+  int _surahAyahKey(int surahNumber, int ayahNumber) =>
+      surahNumber * 1000 + ayahNumber;
+
+  void _buildAyahUqIndexIfNeeded() {
+    if (_ayahUqBySurahAyahKey.isNotEmpty) return;
+    for (final surah in state.surahs) {
+      for (final ayah in surah.ayahs) {
+        _ayahUqBySurahAyahKey[
+                _surahAyahKey(surah.surahNumber, ayah.ayahNumber)] =
+            ayah.ayahUQNumber;
+        _ayahByUqCache[ayah.ayahUQNumber] = ayah;
+      }
+    }
+  }
+
+  int resolveAyahUq({required int surahNumber, required int ayahNumber}) {
+    _buildAyahUqIndexIfNeeded();
+    return _ayahUqBySurahAyahKey[_surahAyahKey(surahNumber, ayahNumber)] ?? 0;
+  }
+
+  AyahModel getAyahByUq(int ayahUqNumber) {
+    _buildAyahUqIndexIfNeeded();
+    final cached = _ayahByUqCache[ayahUqNumber];
+    if (cached != null) return cached;
+    final found = state.allAyahs.firstWhereOrNull(
+      (a) => a.ayahUQNumber == ayahUqNumber,
+    );
+    return found ?? AyahModel.empty();
+  }
+
+  Future<void> _ensureQpcV4AssetsLoaded() async {
+    if (!isQpcLayoutEnabled) return;
+    if (_qpcV4Store != null) return;
+
+    _qpcV4LoadFuture ??= () async {
+      try {
+        _qpcV4Store = await QpcV4AssetsLoader.load();
+        _qpcV4PageRenderer = QpcV4PageRenderer(
+          store: _qpcV4Store!,
+          ayahUqResolver: ({required surahNumber, required ayahNumber}) =>
+              resolveAyahUq(surahNumber: surahNumber, ayahNumber: ayahNumber),
+        );
+      } catch (e, st) {
+        log('Failed to load QPC v4 assets: $e', name: 'QPCv4', stackTrace: st);
+      } finally {
+        // إعادة بناء الواجهة إن كانت الصفحة الحالية تعتمد على QPC
+        update();
+      }
+    }();
+
+    await _qpcV4LoadFuture;
+  }
+
+  /// يبني كل صفحات QPC v4 مرة واحدة لتجنّب التقطيع أثناء التقليب.
+  ///
+  /// ملاحظة: التنفيذ يتم على دفعات مع yield لتفادي تجميد واجهة المستخدم.
+  Future<void> ensureQpcV4AllPagesPrebuilt() async {
+    if (!isQpcV4Enabled) return;
+    await _ensureQpcV4AssetsLoaded();
+    final renderer = _qpcV4PageRenderer;
+    if (renderer == null) return;
+
+    // لا تعِد البناء إن تم البدء/الاكتمال.
+    if (_qpcV4PrebuildAllFuture != null) {
+      await _qpcV4PrebuildAllFuture;
+      return;
+    }
+
+    _qpcV4PrebuildAllFuture = () async {
+      if (_qpcV4BlocksByPage.length >= 604) return;
+      _qpcV4PrebuildStarted = true;
+
+      // نبني بزمن-ميزانية صغيرة مع تأخير بسيط لتقليل منافسة الـ UI أثناء الاستخدام.
+      const totalPages = 604;
+      const timeBudgetMs = 3;
+      final sw = Stopwatch()..start();
+
+      for (var page = 1; page <= totalPages; page++) {
+        if (!isQpcV4Enabled) break;
+        if (_qpcV4BlocksByPage.containsKey(page)) continue;
+        _qpcV4BlocksByPage[page] = renderer.buildPage(pageNumber: page);
+
+        if (sw.elapsedMilliseconds >= timeBudgetMs) {
+          // yield إلى event loop (مع تأخير بسيط) حتى لا ننافس الرسم/الـ gestures.
+          await Future<void>.delayed(const Duration(milliseconds: 4));
+          sw
+            ..reset()
+            ..start();
+        }
+      }
+
+      // لا حاجة لـ update() هنا: الصفحات المعروضة تمت تغذيتها بالفعل عبر prewarmQpcV4Pages.
+      // الصفحات البعيدة ستحصل على البيانات عند التقليب إليها.
+    }();
+
+    await _qpcV4PrebuildAllFuture;
+  }
+
+  /// جدولة تحضير كل صفحات QPC v4 بعد فترة خمول.
+  /// الهدف: منع منافسة CPU أثناء تقليب الصفحات.
+  void scheduleQpcV4AllPagesPrebuild(
+      {Duration delay = const Duration(seconds: 2)}) {
+    if (!isQpcV4Enabled) return;
+    if (_qpcV4BlocksByPage.length >= 604) return;
+    if (_qpcV4PrebuildStarted) return;
+    log('Scheduling QPC v4 prebuild for all pages after $delay of idle time',
+        name: 'QPCv4');
+
+    _qpcV4IdlePrebuildTimer?.cancel();
+    _qpcV4IdlePrebuildTimer = Timer(delay, () {
+      if (!isQpcV4Enabled) return;
+      if (_qpcV4PrebuildStarted) return;
+      Future(() => ensureQpcV4AllPagesPrebuilt());
+    });
+  }
+
+  List<QpcV4RenderBlock> getQpcV4BlocksForPageSync(int pageNumber) {
+    final cached = _qpcV4BlocksByPage[pageNumber];
+    if (cached != null) return cached;
+    log('Building QPC v4 blocks for page $pageNumber synchronously',
+        name: 'QPCv4');
+
+    // تجنّب البناء المتزامن داخل build للصفحة (يسبب jank).
+    // إذا لم تكن الصفحة جاهزة، نعطي أولوية لبناء هذه الصفحة (والمجاورة) أولاً،
+    // ثم نطلق التحضير الكامل في الخلفية.
+    if (isQpcV4Enabled) {
+      Future(() async {
+        // يبني الصفحة المطلوبة + صفحات مجاورة بسرعة لتحسين تجربة الفتح على صفحة بعيدة.
+        await prewarmQpcV4Pages(pageNumber - 1);
+        // التحضير الكامل يتم فقط بعد خمول، لتقليل التقطيع أثناء السحب.
+      });
+    }
+
+    return const <QpcV4RenderBlock>[];
+  }
+
+  List<QpcV4RenderBlock> getQpcLayoutBlocksForPageSync(int pageNumber) {
+    return getQpcV4BlocksForPageSync(pageNumber);
+  }
+
+  Future<void> prewarmQpcV4Pages(int pageIndex) async {
+    if (!isQpcV4Enabled) return;
+    await _ensureQpcV4AssetsLoaded();
+    if (_qpcV4PageRenderer == null) return;
+
+    final basePage = pageIndex + 1;
+    final candidates = <int>{
+      basePage,
+      basePage - 1,
+      basePage + 1,
+      basePage - 2,
+      basePage + 2,
+    }.where((p) => p >= 1 && p <= 604);
+
+    var didBuildAny = false;
+    for (final p in candidates) {
+      if (_qpcV4BlocksByPage.containsKey(p)) continue;
+      _qpcV4BlocksByPage[p] = _qpcV4PageRenderer!.buildPage(pageNumber: p);
+      didBuildAny = true;
+    }
+
+    if (didBuildAny) {
+      // تحديث الصفحات المعنيّة فقط (بدل update() الذي يُعيد بناء الكل)
+      update([
+        for (final p in candidates) 'qpc_page_${p - 1}',
+      ]);
+    }
+  }
+
   void junpTolastPage() {
-    lastPage = _quranRepository.getLastPage() ?? 1;
-    state.currentPageNumber.value = lastPage;
+    lastPage = state.currentPageNumber.value;
     if (lastPage != 0) {
       log('Jumping to last page: $lastPage', name: 'QuranCtrl');
       jumpToPage(lastPage - 1);
@@ -127,105 +388,13 @@ class QuranCtrl extends GetxController {
 
   List<AyahModel> getAyahsByPage(int page) {
     // تصفية القائمة بناءً على رقم الصفحة
-    final filteredAyahs = ayahs.where((ayah) => ayah.page == page).toList();
+    final filteredAyahs =
+        state.allAyahs.where((ayah) => ayah.page == page).toList();
 
     // فرز القائمة حسب رقم الآية
     filteredAyahs.sort((a, b) => a.ayahNumber.compareTo(b.ayahNumber));
 
     return filteredAyahs;
-  }
-
-  Future<void> loadQuranDataV1(
-      {int quranPages = QuranRepository.hafsPagesNumber}) async {
-    // حفظ آخر صفحة
-    lastPage = _quranRepository.getLastPage() ?? 1;
-    state.currentPageNumber.value = lastPage;
-    if (lastPage != 0) {
-      jumpToPage(lastPage - 1);
-    }
-    // إذا كانت الصفحات لم تُملأ أو العدد غير متطابق
-    if (staticPages.isEmpty || quranPages != staticPages.length) {
-      // إنشاء صفحات فارغة
-      staticPages.value = List.generate(
-        quranPages,
-        (index) => QuranPageModel(pageNumber: index + 1, ayahs: [], lines: []),
-      );
-      final quranJson = await _quranRepository.getQuran();
-      int hizb = 1;
-      int surahsIndex = 1;
-      List<AyahModel> thisSurahAyahs = [];
-      for (int i = 0; i < quranJson.length; i++) {
-        // تحويل كل json إلى AyahModel
-        final ayah = AyahModel.fromOriginalJson(quranJson[i]);
-        if (ayah.surahNumber != surahsIndex) {
-          surahs.last.endPage = ayahs.last.page;
-          surahs.last.ayahs = thisSurahAyahs;
-          surahsIndex = ayah.surahNumber!;
-          thisSurahAyahs = [];
-        }
-        ayahs.add(ayah);
-        thisSurahAyahs.add(ayah);
-        staticPages[ayah.page - 1].ayahs.add(ayah);
-        if (ayah.text.contains('۞')) {
-          staticPages[ayah.page - 1].hizb = hizb++;
-          quranStops.add(ayah.page);
-        }
-        if (ayah.text.contains('۩')) {
-          staticPages[ayah.page - 1].hasSajda = true;
-        }
-        if (ayah.ayahNumber == 1) {
-          ayah.text = ayah.text.replaceAll('۞', '');
-          staticPages[ayah.page - 1].numberOfNewSurahs++;
-          surahs.add(SurahModel(
-            surahNumber: ayah.surahNumber!,
-            englishName: ayah.englishName!,
-            arabicName: ayah.arabicName!,
-            ayahs: [],
-            isDownloadedFonts: false,
-          ));
-          surahsStart.add(ayah.page - 1);
-        }
-      }
-      surahs.last.endPage = ayahs.last.page;
-      surahs.last.ayahs = thisSurahAyahs;
-      // ملء الأسطر (lines) لكل صفحة
-      for (QuranPageModel staticPage in staticPages) {
-        List<AyahModel> ayas = [];
-        for (AyahModel aya in staticPage.ayahs) {
-          if (aya.ayahNumber == 1 && ayas.isNotEmpty) {
-            ayas.clear();
-          }
-          if (aya.text.contains('\n')) {
-            final lines = aya.text.split('\n');
-            for (int i = 0; i < lines.length; i++) {
-              bool centered = false;
-              if ((aya.centered ?? false) && i == lines.length - 2) {
-                centered = true;
-              }
-              final a = AyahModel.fromAya(
-                ayah: aya,
-                aya: lines[i],
-                ayaText: lines[i],
-                centered: centered,
-              );
-              ayas.add(a);
-              if (i < lines.length - 1) {
-                staticPage.lines.add(LineModel([...ayas]));
-                ayas.clear();
-              }
-            }
-          } else {
-            ayas.add(aya);
-          }
-        }
-        // إذا بقيت آيات في ayas بعد آخر سطر
-        if (ayas.isNotEmpty) {
-          staticPage.lines.add(LineModel([...ayas]));
-        }
-        ayas.clear();
-      }
-      update();
-    }
   }
 
   Future<void> fetchSurahs() async {
@@ -250,7 +419,7 @@ class QuranCtrl extends GetxController {
       final normalizedSearchText =
           normalizeText(searchText.toLowerCase().trim());
 
-      final filteredAyahs = ayahs.where((aya) {
+      final filteredAyahs = state.allAyahs.where((aya) {
         // تطبيع نص الآية واسم السورة
         final normalizedAyahText =
             normalizeText(aya.ayaTextEmlaey.toLowerCase());
@@ -316,7 +485,7 @@ class QuranCtrl extends GetxController {
       final normalizedSearchText =
           normalizeText(cleanedSearchText.toLowerCase().trim());
 
-      final filteredSurahs = surahs.where((surah) {
+      final filteredSurahs = state.surahs.where((surah) {
         // إزالة التشكيل وتطبيع أسماء السور
         // Remove diacritics and normalize surah names
         final cleanedSurahNameAr = removeDiacriticsQuran(surah.arabicName);
@@ -353,6 +522,7 @@ class QuranCtrl extends GetxController {
   // شرح: تحسين التنقل للحصول على سكرول أكثر سلاسة
   // Explanation: Improved navigation for smoother scrolling
   void jumpToPage(int page) {
+    state.currentPageNumber.value = page + 1;
     if (quranPagesController.hasClients) {
       log('Jumping to page: $page', name: 'QuranCtrl');
       quranPagesController.jumpToPage(
@@ -360,7 +530,7 @@ class QuranCtrl extends GetxController {
       );
     } else {
       log('Creating new PageController for page: $page', name: 'QuranCtrl');
-      quranPagesController = PageController(
+      quranPagesController = PreloadPageController(
         initialPage: page,
         keepPage: true,
         viewportFraction: 1.0,
@@ -382,7 +552,7 @@ class QuranCtrl extends GetxController {
       );
     } else {
       log('Creating new PageController for page: $page', name: 'QuranCtrl');
-      quranPagesController = PageController(
+      quranPagesController = PreloadPageController(
         initialPage: page,
         keepPage: true,
         viewportFraction: 1.0,
@@ -390,7 +560,7 @@ class QuranCtrl extends GetxController {
     }
   }
 
-  PageController getPageController(BuildContext context) {
+  PreloadPageController getPageController(BuildContext context) {
     final Orientation orientation = MediaQuery.of(context).orientation;
 
     // احسب قيمة الـ viewportFraction الهدف بناءً على حجم/اتجاه الشاشة
@@ -426,7 +596,7 @@ class QuranCtrl extends GetxController {
       currentIndex = currentIndex.clamp(0, 603);
 
       final oldController = quranPagesController;
-      quranPagesController = PageController(
+      quranPagesController = PreloadPageController(
         initialPage: currentIndex,
         keepPage: kIsWeb || GetPlatform.isDesktop,
         viewportFraction: targetFraction,
@@ -459,8 +629,7 @@ class QuranCtrl extends GetxController {
       selectedAyahsByUnequeNumber.add(ayahUnequeNumber);
     }
     selectedAyahsByUnequeNumber.refresh();
-    // إعادة بناء محدودة للصفحة الحالية فقط
-    update(['selection_page_']);
+    update();
     log('selectedAyahs: ${selectedAyahsByUnequeNumber.join(', ')}');
   }
 
@@ -472,7 +641,7 @@ class QuranCtrl extends GetxController {
       selectedAyahsByUnequeNumber.add(ayahUniqueNumber);
     }
     selectedAyahsByUnequeNumber.refresh();
-    update(['selection_page_']);
+    update();
   }
 
   void setMultiSelectMode(bool enabled) {
@@ -596,7 +765,7 @@ class QuranCtrl extends GetxController {
 
   void clearSelection() {
     selectedAyahsByUnequeNumber.clear();
-    update(['selection_page_']);
+    update();
   }
 
   Widget textScale(dynamic widget1, dynamic widget2) {
@@ -705,19 +874,31 @@ class QuranCtrl extends GetxController {
     // تأكد من جاهزية المتحكم قبل التحريك
     if (!quranPagesController.hasClients) return KeyEventResult.ignored;
 
+    // وضع الصفحتين (viewportFraction < 1): نقفز بمقدار 2
+    final step = quranPagesController.viewportFraction < 1.0 ? 2 : 1;
+    final currentIndex = quranPagesController.page?.round() ?? 0;
+
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
       log('Left Arrow Pressed');
-      quranPagesController.nextPage(
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeInOut,
-      );
+      final target = currentIndex + step;
+      if (target <= 603) {
+        quranPagesController.animateToPage(
+          target,
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeInOut,
+        );
+      }
       return KeyEventResult.handled;
     } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
       log('Right Arrow Pressed');
-      quranPagesController.previousPage(
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeInOut,
-      );
+      final target = currentIndex - step;
+      if (target >= 0) {
+        quranPagesController.animateToPage(
+          target,
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeInOut,
+        );
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
