@@ -24,7 +24,7 @@ TextSpan _qpcV4SpanSegment({
   required String fontsName,
   String? fontFamilyOverride,
   String? fontPackageOverride,
-  bool usePaintColoring = true,
+  bool usePaintColoring = false,
   required bool isDark,
 }) {
   final quranCtrl = QuranCtrl.instance;

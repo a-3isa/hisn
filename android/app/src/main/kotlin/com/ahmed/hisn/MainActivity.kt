@@ -13,35 +13,36 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.view.WindowCompat
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity: FlutterActivity() {
+class MainActivity: AudioServiceActivity() {
+    companion object {
+        // True once configureFlutterEngine has completed in this process.
+        // Survives activity recreation when the process is kept alive by
+        // HesnMonitorService. Used to distinguish true cold starts (new Dart
+        // isolate) from engine-reuse starts (Dart already running).
+        private var enginePreviouslyConfigured = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Edge-to-edge for Android 15+ compatibility and consistent display on all devices
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
-        // Register overlay dismiss receiver so we receive when app is in background (user in WhatsApp, overlay dismissed)
-        val overlayFilter = IntentFilter(OverlayService.ACTION_OVERLAY_DISMISSED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(overlayDismissReceiver, overlayFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(overlayDismissReceiver, overlayFilter)
-        }
-        // When overlay is shown, ask Flutter to schedule next content so next prefetch gets new content (Quran/Adhkar)
-        val overlayShownFilter = IntentFilter(OverlayService.ACTION_OVERLAY_SHOWN)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(overlayShownReceiver, overlayShownFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(overlayShownReceiver, overlayShownFilter)
-        }
         // Register last read update receiver so home screen can refresh when overlay updates last displayed index
         val lastReadFilter = IntentFilter("com.ahmed.app.LAST_READ_UPDATED")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(lastReadUpdateReceiver, lastReadFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(lastReadUpdateReceiver, lastReadFilter)
+        }
+        // Native progression coordinator requests Flutter to refill scheduled payload.
+        val refillFilter = IntentFilter(ContentProgressCoordinator.ACTION_REQUEST_FLUTTER_REFILL)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(refillRequestReceiver, refillFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(refillRequestReceiver, refillFilter)
         }
     }
 
@@ -88,120 +89,162 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    // When native overlay is dismissed, ask Flutter to schedule next content (50/50 Quran/Adhkar)
-    private val overlayDismissReceiver = object : BroadcastReceiver() {
+    private val refillRequestReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == OverlayService.ACTION_OVERLAY_DISMISSED) {
-                android.util.Log.d("MainActivity", "Overlay dismissed - requesting Flutter to schedule next content")
-                mainHandler.post {
-                    methodChannel?.invokeMethod("scheduleNextOverlayContent", null, object : MethodChannel.Result {
-                        override fun success(result: Any?) {
-                            android.util.Log.d("MainActivity", "scheduleNextOverlayContent completed")
-                        }
-                        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
-                        override fun notImplemented() {}
-                    })
-                }
-            }
+            if (intent?.action != ContentProgressCoordinator.ACTION_REQUEST_FLUTTER_REFILL) return
+            val reason = intent.getStringExtra("channel") ?: "unknown"
+            android.util.Log.d("MainActivity", "Refill requested by native coordinator ($reason)")
+            invokeFlutterScheduleNext("native_refill_$reason")
         }
     }
 
-    // When overlay is SHOWN, ask Flutter to schedule NEXT content so next prefetch gets Quran/Adhkar variety
-    private val overlayShownReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == OverlayService.ACTION_OVERLAY_SHOWN) {
-                android.util.Log.d("MainActivity", "Overlay shown - requesting Flutter to schedule next content for prefetch")
-                mainHandler.post {
-                    methodChannel?.invokeMethod("scheduleNextOverlayContent", null, object : MethodChannel.Result {
-                        override fun success(result: Any?) {
-                            android.util.Log.d("MainActivity", "scheduleNextOverlayContent (after show) completed")
-                        }
-                        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
-                        override fun notImplemented() {}
-                    })
+    private fun invokeFlutterScheduleNext(reason: String) {
+        mainHandler.post {
+            methodChannel?.invokeMethod("scheduleNextOverlayContent", null, object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    android.util.Log.d("MainActivity", "scheduleNextOverlayContent completed ($reason)")
                 }
-            }
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                    android.util.Log.w("MainActivity", "scheduleNextOverlayContent failed ($reason): $errorMessage")
+                }
+                override fun notImplemented() {
+                    android.util.Log.w("MainActivity", "scheduleNextOverlayContent not implemented ($reason)")
+                }
+            })
         }
     }
 
-    private fun handleIntent(intent: Intent, isNewIntent: Boolean) {
-        android.util.Log.d("MainActivity", "handleIntent: action=${intent.action}, isNewIntent=$isNewIntent")
-        
-        if (intent.action == "INTERRUPT") {
-             android.util.Log.d("MainActivity", "INTERRUPT action received")
-             // ... handling for interrupt ...
-             if (isNewIntent && methodChannel != null) {
-                 methodChannel?.invokeMethod("showInterruptionOverlay", null)
-             } else {
-                 pendingInterruptAction = true
-             }
-        } else if (intent.action == "navigateToContent") {
-            val type = intent.getStringExtra("contentType")
-            val cat = intent.getStringExtra("categoryName")
-            val surah = intent.getIntExtra("surahId", -1)
-            val ayah = intent.getIntExtra("ayahNum", -1)
-            val adhkarId = intent.getIntExtra("adhkarId", -1)
-            
-            android.util.Log.d("MainActivity", "navigateToContent received: type=$type, cat=$cat, surah=$surah, ayah=$ayah, adhkarId=$adhkarId")
-            
-            val args = mapOf(
-                "contentType" to type,
-                "surahId" to surah,
-                "ayahNum" to ayah,
-                "categoryName" to cat,
-                "adhkarId" to adhkarId
-            )
-            
-            // Always store as pending navigation
-            pendingNavigationArgs = args
-            
-            // For warm starts (app already running), we need to manually trigger the check
-            // because checkPendingNavigation only runs on initial app load
-            if (isNewIntent && methodChannel != null) {
-                android.util.Log.d("MainActivity", "App is warm - triggering navigation callback")
-                // Notify Flutter that there's new navigation to handle
-                // Use a small delay to ensure UI is ready
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    methodChannel?.invokeMethod("navigateToContent", args)
-                    pendingNavigationArgs = null // Clear after pushing
-                }, 100)
+    private fun launcherIntent(): Intent =
+        Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+
+    /**
+     * Tell Flutter to pop back to home. Safe for both cold and warm starts:
+     * - Cold start: Flutter handler may not be ready yet → silently fails;
+     *   MaterialApp.home already shows HomeScreen.
+     * - Engine reuse (process survived swipe-away): Flutter is running with
+     *   stale nav stack → pops to root.
+     * - Onboarding: Flutter-side guard skips the pop.
+     */
+    private fun openHomeFromLauncher() {
+        android.util.Log.d("MainActivity", "openHomeFromLauncher: dispatching")
+        mainHandler.postDelayed({
+            methodChannel?.invokeMethod("openHomeFromLauncher", null, object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    android.util.Log.d("MainActivity", "openHomeFromLauncher completed")
+                }
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                    android.util.Log.d("MainActivity", "openHomeFromLauncher error: $errorMessage")
+                }
+                override fun notImplemented() {
+                    android.util.Log.d("MainActivity", "openHomeFromLauncher not implemented (Flutter not ready)")
+                }
+            })
+        }, 200)
+    }
+
+    private fun extractNavigationArgs(i: Intent): Map<String, Any?> {
+        val args = mutableMapOf<String, Any?>()
+        val explicitType = i.getStringExtra("contentType")
+        val inferredType = when {
+            !explicitType.isNullOrBlank() -> explicitType
+            i.hasExtra("surahId") || i.hasExtra("ayahNum") -> "quran"
+            i.hasExtra("adhkarId") || i.hasExtra("categoryName") -> "hisn"
+            else -> null
+        }
+        inferredType?.let { args["contentType"] = it }
+        if (i.hasExtra("surahId")) args["surahId"] = i.getIntExtra("surahId", 0)
+        if (i.hasExtra("ayahNum")) args["ayahNum"] = i.getIntExtra("ayahNum", 0)
+        if (i.hasExtra("adhkarId")) args["adhkarId"] = i.getIntExtra("adhkarId", 0)
+        i.getStringExtra("categoryName")?.let { args["categoryName"] = it }
+        return args
+    }
+
+    /**
+     * @param delayMs Use longer delay (e.g. 400) when called from new Activity (isNewIntent=false)
+     *               so a new Dart isolate has time to register the method channel handler.
+     */
+    private fun dispatchNavigateToContentForWarmStart(args: Map<String, Any?>, delayMs: Long = 0L) {
+        if (methodChannel == null) return
+        mainHandler.postDelayed({
+            methodChannel?.invokeMethod("navigateToContent", args)
+            pendingNavigationArgs = null
+        }, delayMs)
+    }
+
+    private fun handleIntent(intent: Intent?, isNewIntent: Boolean) {
+        val i = intent
+        val action = i?.action
+        // Reliable Dart-running detection:
+        //   onNewIntent → activity (and engine) was already alive → true
+        //   configureFlutterEngine → check companion flag set on previous config
+        val dartRunning = isNewIntent || enginePreviouslyConfigured
+
+        android.util.Log.d("MainActivity",
+            "handleIntent: action=$action isNewIntent=$isNewIntent dartRunning=$dartRunning")
+
+        // ── LAUNCHER / NULL / EMPTY ─────────────────────────────────
+        if (i == null || action == Intent.ACTION_MAIN || action.isNullOrEmpty()) {
+            pendingNavigationArgs = null
+            openHomeFromLauncher()
+            setIntent(launcherIntent())
+            return
+        }
+
+        // ── INTERRUPT ───────────────────────────────────────────────
+        if (action == "INTERRUPT") {
+            android.util.Log.d("MainActivity", "INTERRUPT action received (dartRunning=$dartRunning)")
+            if (dartRunning && methodChannel != null) {
+                methodChannel?.invokeMethod("showInterruptionOverlay", null)
             } else {
-                android.util.Log.d("MainActivity", "App is cold - navigation will be checked on startup")
+                pendingInterruptAction = true
             }
-        } else if (intent.action == "CLEAR_HEALTH_NOTIFICATION") {
-            // User tapped health notification - clear the flag so new notifications can be sent
+            return
+        }
+
+        // ── OVERLAY "KEEP READING" / CONTENT TAP ────────────────────
+        if (action == "navigateToContent") {
+            val args = extractNavigationArgs(i)
+            android.util.Log.d("MainActivity", "navigateToContent: $args dartRunning=$dartRunning isNewIntent=$isNewIntent")
+            if (dartRunning && methodChannel != null) {
+                // New activity (isNewIntent=false) may have new engine: give isolate time to register handler
+                val delayMs = if (isNewIntent) 0L else 120L
+                dispatchNavigateToContentForWarmStart(args, delayMs)
+                setIntent(launcherIntent())
+            } else {
+                pendingNavigationArgs = args
+            }
+            return
+        }
+
+        // ── CLEAR HEALTH NOTIFICATION ───────────────────────────────
+        if (action == "CLEAR_HEALTH_NOTIFICATION") {
             android.util.Log.d("MainActivity", "Clearing health notification flag")
             val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putBoolean("health_notification_showing", false).apply()
-            
-            // Also dismiss the notification
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(9999)
-        } else if (intent.action == HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED) {
-            // User tapped content notification: dismiss, navigate to content, allow next after interval
-            android.util.Log.d("MainActivity", "Content notification tapped")
+            return
+        }
+
+        // ── CONTENT NOTIFICATION TAPPED ─────────────────────────────
+        if (action == HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED) {
+            android.util.Log.d("MainActivity", "Content notification tapped (dartRunning=$dartRunning)")
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(HesnMonitorService.CONTENT_NOTIFICATION_ID)
             val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
             prefs.edit()
-                .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
+                .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, System.currentTimeMillis())
                 .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
                 .apply()
-            // T008: Pass intent extras to Flutter for navigation (contentType, surahId, ayahNum, adhkarId, categoryName)
-            val navArgs = mutableMapOf<String, Any?>()
-            intent.getStringExtra("contentType")?.let { navArgs["contentType"] = it }
-            if (intent.hasExtra("surahId")) navArgs["surahId"] = intent.getIntExtra("surahId", 0)
-            if (intent.hasExtra("ayahNum")) navArgs["ayahNum"] = intent.getIntExtra("ayahNum", 0)
-            if (intent.hasExtra("adhkarId")) navArgs["adhkarId"] = intent.getIntExtra("adhkarId", 0)
-            intent.getStringExtra("categoryName")?.let { navArgs["categoryName"] = it }
 
-            val contentType = intent.getStringExtra("contentType")
-            val surahId = if (intent.hasExtra("surahId")) intent.getIntExtra("surahId", 0) else null
-            val ayahNum = if (intent.hasExtra("ayahNum")) intent.getIntExtra("ayahNum", 0) else null
-            val adhkarId = if (intent.hasExtra("adhkarId")) intent.getIntExtra("adhkarId", 0) else null
-            val categoryName = intent.getStringExtra("categoryName")
-            val sessionId = intent.getStringExtra("sessionId")
+            val navArgs = extractNavigationArgs(i).toMutableMap()
+
+            val contentType = i.getStringExtra("contentType")
+            val surahId = if (i.hasExtra("surahId")) i.getIntExtra("surahId", 0) else null
+            val ayahNum = if (i.hasExtra("ayahNum")) i.getIntExtra("ayahNum", 0) else null
+            val adhkarId = if (i.hasExtra("adhkarId")) i.getIntExtra("adhkarId", 0) else null
+            val categoryName = i.getStringExtra("categoryName")
+            val sessionId = i.getStringExtra("sessionId")
             StatsRecorder.recordNotificationDecision(
                 context = this,
                 closedApp = true,
@@ -213,20 +256,52 @@ class MainActivity: FlutterActivity() {
                 adhkarId = adhkarId
             )
 
-            contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", if (navArgs.isNotEmpty()) navArgs else null)
-            android.util.Log.d("MainActivity", "Content notification dismissed (tap); Flutter will navigate")
+            if (dartRunning) {
+                val payload = if (navArgs.isNotEmpty()) navArgs else null
+                val delayMs = if (isNewIntent) 0L else 120L
+                if (delayMs == 0L) {
+                    contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                    setIntent(launcherIntent())
+                } else {
+                    mainHandler.postDelayed({
+                        contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                        setIntent(launcherIntent())
+                    }, delayMs)
+                }
+            } else if (navArgs.isNotEmpty()) {
+                pendingNavigationArgs = navArgs
+            }
+            android.util.Log.d("MainActivity", "Content notification handled")
+            return
         }
+
+        // ── UNKNOWN ACTION ──────────────────────────────────────────
+        android.util.Log.d("MainActivity", "Unknown action=$action, defaulting to home")
+        pendingNavigationArgs = null
+        openHomeFromLauncher()
+        setIntent(launcherIntent())
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Start with no pending nav so launcher open never uses stale state
+        pendingNavigationArgs = null
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "checkPendingNavigation" -> {
-                    // Flutter calls this on startup
-                    val args = pendingNavigationArgs
-                    pendingNavigationArgs = null // Clear after reading
+                    // Only return pending nav when activity was explicitly launched for content (navigateToContent or notification tap).
+                    // If current intent is MAIN (launcher), never return content args so launcher always opens home.
+                    val currentAction = intent?.action
+                    val isLauncherOpen = currentAction == Intent.ACTION_MAIN || currentAction.isNullOrEmpty()
+                    val args = if (isLauncherOpen) null else pendingNavigationArgs
+                    pendingNavigationArgs = null
+                    if (isLauncherOpen) {
+                        android.util.Log.d("MainActivity", "checkPendingNavigation: launcher open, returning null")
+                    } else if (args != null) {
+                        // Consume intent so next launcher open doesn't see stale content action
+                        mainHandler.post { setIntent(launcherIntent()) }
+                    }
                     result.success(args)
                 }
                 "checkPendingInterrupt" -> {
@@ -309,18 +384,51 @@ class MainActivity: FlutterActivity() {
                     }
                 }
                 "setQuranContentIndex" -> {
-                    // Sync last-read ayah index from Flutter so overlay and home "last read" match
                     val index = (call.arguments as? Number)?.toInt() ?: 0
-                    val nextPrefetch = (index + 1) % 6236 // Total Quran verses
-                    android.util.Log.d("MainActivity", "📌 setQuranContentIndex: Current=$index -> NextPrefetch=$nextPrefetch (manual update from Flutter)")
-                    getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-                        .edit()
-                        .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetch.toLong())
-                        .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, index)
-                        .remove(Constants.PrefKeys.SCHEDULED_CONTENT) // flush stale pre-scheduled content
-                        .apply()
+                    val nextPrefetch = (index + 1) % 6236
+                    val syncOk = ContentProgressCoordinator.resetManualLastRead(
+                        context = this,
+                        lastDisplayedIndex = index,
+                        nextPrefetchIndex = nextPrefetch
+                    )
                     clearStaleContentNotificationState("manual_quran_position_update")
-                    // Invalidate service in-memory prefetch so overlay uses fresh position.
+                    result.success(syncOk)
+                }
+                "set_manual_last_read" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                    val explicitLastDisplayed = (args["lastDisplayedIndex"] as? Number)?.toInt()
+                    val explicitPrefetch = (args["nextPrefetchIndex"] as? Number)?.toInt()
+                    val surah = (args["surah"] as? Number)?.toInt() ?: 0
+                    val ayah = (args["ayah"] as? Number)?.toInt() ?: 0
+
+                    val resolvedFromVerse = if (explicitLastDisplayed == null) {
+                        resolveQuranLinearIndex(surah, ayah)
+                    } else {
+                        null
+                    }
+                    val lastDisplayed = explicitLastDisplayed ?: resolvedFromVerse
+                    if (lastDisplayed == null) {
+                        result.error(
+                            "INVALID_ARGS",
+                            "set_manual_last_read requires valid index or surah/ayah",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+                    val nextPrefetch = explicitPrefetch ?: ((lastDisplayed + 1) % 6236)
+
+                    val syncOk = ContentProgressCoordinator.resetManualLastRead(
+                        context = this,
+                        lastDisplayedIndex = lastDisplayed,
+                        nextPrefetchIndex = nextPrefetch
+                    )
+                    clearStaleContentNotificationState("manual_quran_position_update")
+                    result.success(syncOk)
+                }
+                "notifyQuranPositionUpdated" -> {
+                    // Ask monitor service to invalidate/prefetch again after Flutter
+                    // schedules fresh content (post-manual-set sync point).
                     sendBroadcast(Intent(HesnMonitorService.ACTION_QURAN_POSITION_MANUALLY_SET))
                     result.success(true)
                 }
@@ -421,8 +529,8 @@ class MainActivity: FlutterActivity() {
         // Initialize location client
         fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)
         
-        // Handle initial intent (Cold Start) - pass isNewIntent=false
         handleIntent(intent, false)
+        enginePreviouslyConfigured = true
     }
 
     private fun ensureContentNotificationChannel() {
@@ -454,7 +562,6 @@ class MainActivity: FlutterActivity() {
         getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
-            .remove(Constants.PrefKeys.SCHEDULED_CONTENT)
             .apply()
     }
 
@@ -530,23 +637,38 @@ class MainActivity: FlutterActivity() {
             categoryName = categoryName,
             adhkarId = adhkarId
         )
-
-        // Advance index so overlay/last-read and next notification stay in sync
-        // When triggered from Flutter, we must manually advance the index here
-        if (contentType == "quran") {
-             android.util.Log.d("MainActivity", "ðŸ”” showContentNotificationFromFlutter: Type=quran, invoking advanceQuranIndexAfterDisplay with $surahId:$endAyahNum")
-             // Use endAyahNum as the 'lastAya' to ensure we skip the whole chunk
-             val lastAya = endAyahNum ?: ayahNum
-             if (surahId != null && lastAya != null) {
-                 ContentManager.advanceQuranIndexAfterDisplay(this, surahId, lastAya)
-             } else {
-                 ContentManager.advanceQuranIndexAfterDisplay(this)
-             }
-        } else if (contentType == "hisn") {
-             android.util.Log.d("MainActivity", "ðŸ”” showContentNotificationFromFlutter: Type=hisn, invoking advanceHisnIndexAfterDisplay")
-             ContentManager.advanceHisnIndexAfterDisplay(this)
+        val normalizedType = when (contentType?.lowercase()) {
+            "quran" -> "quran"
+            "hisn", "supplication", "adhkar" -> "hisn"
+            else -> null
+        }
+        if (normalizedType != null) {
+            val lastAya = endAyahNum ?: ayahNum ?: 0
+            val providedContent = ContentWithMetadata(
+                arabicText = body,
+                reference = "",
+                contentType = normalizedType,
+                surahId = surahId ?: 0,
+                ayahNum = ayahNum ?: 0,
+                lastSurahId = surahId ?: 0,
+                lastAyahNum = lastAya,
+                categoryName = categoryName ?: "",
+                adhkarId = adhkarId ?: 0
+            )
+            val eventId = ContentProgressCoordinator.newEventId(
+                ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED
+            )
+            ContentProgressCoordinator.consumeProvidedContent(
+                context = this,
+                channel = ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED,
+                eventId = eventId,
+                content = providedContent
+            )
         } else {
-             android.util.Log.w("MainActivity", "âš ï¸ showContentNotificationFromFlutter: Unknown/Missing type ($contentType), index not advanced")
+            android.util.Log.w(
+                "MainActivity",
+                "showContentNotificationFromFlutter: Missing content type, progress not advanced"
+            )
         }
 
         getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
@@ -629,12 +751,7 @@ class MainActivity: FlutterActivity() {
     override fun onDestroy() {
         cancelPendingContentNotification("activity_destroy")
         try {
-            unregisterReceiver(overlayDismissReceiver)
-        } catch (e: Exception) {
-            // Already unregistered or never registered
-        }
-        try {
-            unregisterReceiver(overlayShownReceiver)
+            unregisterReceiver(refillRequestReceiver)
         } catch (e: Exception) {
             // Already unregistered or never registered
         }
@@ -653,6 +770,51 @@ class MainActivity: FlutterActivity() {
         android.util.Log.d("MainActivity", "onNewIntent received: ${intent.action}")
         // Handle new intent (Warm Start) - pass isNewIntent=true
         handleIntent(intent, true)
+    }
+
+    private fun resolveQuranLinearIndex(surah: Int, ayah: Int): Int? {
+        if (surah <= 0 || ayah <= 0) return null
+        return try {
+            val quranDb = getDatabasePath("Quraan.sqlite")
+            if (!quranDb.exists()) return null
+            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                quranDb.path,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                val rowCursor = db.rawQuery(
+                    "SELECT id FROM `ALL` WHERE SURA_num = ? AND AYA_num = ? LIMIT 1",
+                    arrayOf(surah.toString(), ayah.toString())
+                )
+                var rowId: Int? = null
+                if (rowCursor.moveToFirst()) {
+                    rowId = rowCursor.getInt(0)
+                }
+                rowCursor.close()
+                if (rowId == null) return null
+
+                val linearCursor = db.rawQuery(
+                    "SELECT COUNT(*) FROM `ALL` WHERE id < ?",
+                    arrayOf(rowId.toString())
+                )
+                var linearIndex: Int? = null
+                if (linearCursor.moveToFirst()) {
+                    linearIndex = linearCursor.getInt(0)
+                }
+                linearCursor.close()
+                linearIndex
+            } finally {
+                db.close()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(
+                "MainActivity",
+                "Failed to resolve Quran linear index for $surah:$ayah",
+                e
+            )
+            null
+        }
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {

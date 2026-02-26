@@ -17,6 +17,23 @@ import UserNotifications
   private var locationManager: CLLocationManager?
   private var locationPermissionResult: FlutterResult?
   private var pendingLocationResult: FlutterResult?
+  private let healthCheckPushType = "health_check"
+  private let serviceHealthLastFcmMsKey = "service_health_last_fcm_ms"
+  private let serviceHealthFcmSuccessCountKey = "service_health_fcm_success_count"
+  private let serviceHealthFcmFailureCountKey = "service_health_fcm_failure_count"
+  private let serviceHealthLastFcmTypeKey = "service_health_last_fcm_type"
+  private let serviceHealthLastFcmMessageIdKey = "service_health_last_fcm_message_id"
+  private let serviceHealthConsecutiveFailuresKey = "service_health_consecutive_failures"
+  private let serviceHealthFirstConsecutiveFailureMsKey = "service_health_first_consecutive_failure_ms"
+  private let serviceHealthLastReviveSignalMsKey = "service_health_last_revive_signal_ms"
+  private let reviveSignalEndpointKey = "flutter.revive_signal_endpoint"
+  private let reviveSignalBearerKey = "flutter.revive_signal_bearer"
+  private let reviveSignalSecretKey = "flutter.revive_signal_secret"
+  private let defaultReviveSignalEndpoint =
+    "https://us-central1-hisn-5b20c.cloudfunctions.net/reviveApi/v1/revive/signals"
+  private let appFailureThreshold = 3
+  private let appFailureWindowSeconds = 5 * 60
+  private let reviveSignalCooldownMs = 5 * 60 * 1000
 
   override func application(
     _ application: UIApplication,
@@ -185,6 +202,201 @@ import UserNotifications
         completionHandler()
     }
     _ = processQueuedStatsEvents(notifyFlutter: true)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    let pushType = extractPushType(from: userInfo)
+    guard pushType == healthCheckPushType else {
+      super.application(
+        application,
+        didReceiveRemoteNotification: userInfo,
+        fetchCompletionHandler: completionHandler
+      )
+      return
+    }
+
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      guard let self = self else {
+        completionHandler(.failed)
+        return
+      }
+      let messageId = self.extractPushMessageId(from: userInfo)
+      let success = self.handleHealthCheckSilentPush()
+      self.recordFcmHealthResult(
+        success: success,
+        type: pushType,
+        messageId: messageId
+      )
+      completionHandler(success ? .newData : .failed)
+    }
+  }
+
+  private func handleHealthCheckSilentPush() -> Bool {
+    var success = true
+#if !HESN_NO_FAMILY_CONTROLS
+    // iOS parity with Android "revive": re-assert monitoring/shields state.
+    ScreenTimeService.shared.restoreShieldsOnLaunch()
+#endif
+    if let notifManager = notificationManager {
+      scheduleContentNotificationFromAppGroupIfEligible(notificationManager: notifManager)
+    } else {
+      success = false
+    }
+    prayerNotificationScheduler.schedulePrayerNotifications()
+    _ = processQueuedStatsEvents(notifyFlutter: false)
+    return success
+  }
+
+  private func recordFcmHealthResult(
+    success: Bool,
+    type: String?,
+    messageId: String?
+  ) {
+    let defaults = UserDefaults.standard
+    let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+    defaults.set(nowMs, forKey: serviceHealthLastFcmMsKey)
+    if let type {
+      defaults.set(type, forKey: serviceHealthLastFcmTypeKey)
+    }
+    if let messageId, !messageId.isEmpty {
+      defaults.set(messageId, forKey: serviceHealthLastFcmMessageIdKey)
+    }
+    let counterKey = success ? serviceHealthFcmSuccessCountKey : serviceHealthFcmFailureCountKey
+    defaults.set(defaults.integer(forKey: counterKey) + 1, forKey: counterKey)
+
+    if success {
+      defaults.set(0, forKey: serviceHealthConsecutiveFailuresKey)
+      defaults.set(0, forKey: serviceHealthFirstConsecutiveFailureMsKey)
+      return
+    }
+
+    let nextConsecutiveFailures = defaults.integer(forKey: serviceHealthConsecutiveFailuresKey) + 1
+    let firstFailureMs =
+      defaults.integer(forKey: serviceHealthFirstConsecutiveFailureMsKey) > 0
+      ? Int64(defaults.integer(forKey: serviceHealthFirstConsecutiveFailureMsKey))
+      : nowMs
+
+    defaults.set(nextConsecutiveFailures, forKey: serviceHealthConsecutiveFailuresKey)
+    defaults.set(Int(firstFailureMs), forKey: serviceHealthFirstConsecutiveFailureMsKey)
+
+    maybeEmitReviveFailureSignal(
+      consecutiveFailures: nextConsecutiveFailures,
+      firstFailureMs: firstFailureMs,
+      nowMs: nowMs,
+      sourceType: type ?? "health_check"
+    )
+  }
+
+  private func maybeEmitReviveFailureSignal(
+    consecutiveFailures: Int,
+    firstFailureMs: Int64,
+    nowMs: Int64,
+    sourceType: String
+  ) {
+    guard consecutiveFailures >= appFailureThreshold else { return }
+    let elapsedSeconds = Int((nowMs - firstFailureMs) / 1000)
+    guard elapsedSeconds <= appFailureWindowSeconds else {
+      UserDefaults.standard.set(1, forKey: serviceHealthConsecutiveFailuresKey)
+      UserDefaults.standard.set(Int(nowMs), forKey: serviceHealthFirstConsecutiveFailureMsKey)
+      return
+    }
+
+    let lastSignalMs = Int64(UserDefaults.standard.integer(forKey: serviceHealthLastReviveSignalMsKey))
+    if lastSignalMs > 0 && nowMs - lastSignalMs < Int64(reviveSignalCooldownMs) {
+      return
+    }
+
+    UserDefaults.standard.set(Int(nowMs), forKey: serviceHealthLastReviveSignalMsKey)
+    emitReviveFailureSignal(
+      consecutiveFailures: consecutiveFailures,
+      failureWindowSeconds: max(1, elapsedSeconds),
+      sourceType: sourceType
+    )
+  }
+
+  private func emitReviveFailureSignal(
+    consecutiveFailures: Int,
+    failureWindowSeconds: Int,
+    sourceType: String
+  ) {
+    let defaults = UserDefaults.standard
+    let endpoint =
+      defaults.string(forKey: reviveSignalEndpointKey) ?? defaultReviveSignalEndpoint
+    guard let url = URL(string: endpoint) else { return }
+
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    if let bearer = defaults.string(forKey: reviveSignalBearerKey), !bearer.isEmpty {
+      request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+    }
+    if let secret = defaults.string(forKey: reviveSignalSecretKey), !secret.isEmpty {
+      request.setValue(secret, forHTTPHeaderField: "x-revive-signal-secret")
+    }
+
+    let payload: [String: Any] = [
+      "signalType": "app_failure_threshold",
+      "observedAt": ISO8601DateFormatter().string(from: Date()),
+      "source": "ios_\(sourceType)_health_analytics",
+      "sustainedWindowSeconds": 30,
+      "consecutiveFailures": consecutiveFailures,
+      "failureWindowSeconds": failureWindowSeconds,
+      "metadata": [
+        "platform": "ios",
+        "sourceType": sourceType,
+      ],
+    ]
+
+    guard let body = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return }
+    request.httpBody = body
+
+    URLSession.shared.dataTask(with: request) { _, response, error in
+      if let error {
+        print("Revive signal emit failed: \(error.localizedDescription)")
+        return
+      }
+      if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
+        print("Revive signal emit rejected with status: \(httpResponse.statusCode)")
+      }
+    }.resume()
+  }
+
+  private func extractPushType(from userInfo: [AnyHashable: Any]) -> String? {
+    if let type = userInfo["type"] as? String {
+      return type.lowercased()
+    }
+
+    if let data = userInfo["data"] as? [String: Any],
+       let type = data["type"] as? String {
+      return type.lowercased()
+    }
+
+    if let dataString = userInfo["data"] as? String,
+       let data = dataString.data(using: .utf8),
+       let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let type = parsed["type"] as? String {
+      return type.lowercased()
+    }
+
+    return nil
+  }
+
+  private func extractPushMessageId(from userInfo: [AnyHashable: Any]) -> String? {
+    if let id = userInfo["gcm.message_id"] as? String {
+      return id
+    }
+    if let id = userInfo["message_id"] as? String {
+      return id
+    }
+    if let id = userInfo["google.c.a.c_id"] as? String {
+      return id
+    }
+    return nil
   }
 
   @discardableResult

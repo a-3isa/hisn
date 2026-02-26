@@ -1,6 +1,9 @@
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 
-import 'package:hisn/services/database_service.dart';
+import 'package:hisn/data/surah_static_data.dart';
+import 'package:hisn/services/app_monitor_service.dart';
+import 'package:hisn/services/content_scheduler.dart';
 import 'package:hisn/services/storage_service.dart';
 import 'package:hisn/utils/locale_helper.dart';
 import 'package:quran_library/quran.dart';
@@ -23,16 +26,43 @@ class SurahScreen extends StatefulWidget {
 
 class _SurahScreenState extends State<SurahScreen> {
   bool isDark = false;
-  bool _didManualMarkLastRead = false;
+  late final int _initialPageNumber;
+
+  int _resolveInitialPageNumber() {
+    final page = widget.pageNumber;
+    if (page != null && page > 0) return page;
+
+    final surah = widget.surahNumber;
+    if (surah != null && surah > 0) {
+      for (final item in surahStaticData) {
+        final id = item['id'] as int?;
+        if (id == surah) {
+          final startPage = item['page'] as int?;
+          if (startPage != null && startPage > 0) return startPage;
+          break;
+        }
+      }
+    }
+
+    return 1;
+  }
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (widget.pageNumber != null && widget.ayahUQNum != null) {
-        QuranLibrary().jumpToAyah(widget.pageNumber!, widget.ayahUQNum!);
-      } else if (widget.surahNumber != null) {
-        QuranLibrary().jumpToSurah(widget.surahNumber!);
+    _initialPageNumber = _resolveInitialPageNumber();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Page opens directly at target via pageIndex below.
+      // Here we only apply temporary ayah highlight when available.
+      if (widget.ayahUQNum != null && widget.ayahUQNum! > 0) {
+        final ayahUQ = widget.ayahUQNum!;
+        QuranCtrl.instance.toggleAyahSelection(ayahUQ);
+        Future.delayed(const Duration(seconds: 3), () {
+          if (!mounted) return;
+          QuranCtrl.instance.toggleAyahSelection(ayahUQ);
+        });
       }
     });
 
@@ -40,7 +70,7 @@ class _SurahScreenState extends State<SurahScreen> {
     QuranCtrl.instance.onSaveLastRead =
         ({required int surah, required int ayah, required int page}) async {
           await StorageService.setLastReadFromVerse(surah: surah, ayah: ayah);
-          _didManualMarkLastRead = true;
+          await _syncSchedulerAfterManualMark();
           if (!mounted) return;
 
           // Get surah name for the SnackBar
@@ -81,28 +111,26 @@ class _SurahScreenState extends State<SurahScreen> {
         };
   }
 
-  @override
-  void dispose() {
-    // Manual mark is authoritative for this reader session.
-    if (!_didManualMarkLastRead) {
-      _saveCurrentPositionOnExit();
+  Future<void> _syncSchedulerAfterManualMark() async {
+    if (Platform.isAndroid) {
+      // Native coordinator applies manual reset and triggers Flutter refill.
+      return;
     }
-    QuranCtrl.instance.onSaveLastRead = null;
-    super.dispose();
+    try {
+      await ContentScheduler().scheduleNextQuranContent(force: true);
+      await StorageService.notifyNativeQuranPositionUpdated();
+      final refreshed = StorageService.getNextScheduledContent();
+      if (refreshed != null) {
+        await AppMonitorService().syncAyahDataToAppGroup(refreshed);
+      }
+    } catch (_) {}
   }
 
-  Future<void> _saveCurrentPositionOnExit() async {
-    try {
-      final page = QuranCtrl.instance.state.currentPageNumber.value;
-      if (page < 1) return;
-      final verses = await DatabaseService().getVersesForPage(page);
-      if (verses.isEmpty) return;
-      final v = verses.first;
-      await StorageService.setLastReadFromVerse(
-        surah: v.surahNumber,
-        ayah: v.ayaNumber,
-      );
-    } catch (_) {}
+  @override
+  void dispose() {
+    // Last-read should only change through explicit user action from ayah menu.
+    QuranCtrl.instance.onSaveLastRead = null;
+    super.dispose();
   }
 
   @override
@@ -113,6 +141,7 @@ class _SurahScreenState extends State<SurahScreen> {
       parentContext: context,
       isDark: isDark,
       appLanguageCode: 'ar',
+      pageIndex: _initialPageNumber - 1,
       ayahSelectedBackgroundColor: primaryColor.withValues(alpha: .2),
       ayahIconColor: primaryColor,
       backgroundColor: isDark

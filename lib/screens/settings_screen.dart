@@ -16,6 +16,7 @@ import '../services/services.dart';
 import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
+import '../widgets/review_request_dialog.dart';
 import 'help_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
@@ -195,9 +196,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _buildFoldableSection(
             'other',
-            '📋',
-            l10n.otherSectionTitle,
-            _buildOtherSection(l10n),
+            '🔄',
+            l10n.resetAllDataLabel,
+            _buildResetSection(l10n),
           ),
           const SizedBox(height: 40),
         ],
@@ -625,7 +626,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         content = StorageService.getNextScheduledContent();
       }
       if (content == null || !mounted) return;
-      final notificationContentId = content.id;
+
       final navigationArgs = <String, dynamic>{
         'contentType': content.isQuran ? 'quran' : 'hisn',
       };
@@ -640,28 +641,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           navigationArgs['adhkarId'] = content.adhkarId;
         }
       }
-      await StorageService.clearScheduledContent();
-      await StorageService.addToRecentlyShownIds(notificationContentId);
       await StorageService.setContentNotificationNavigationArgs(navigationArgs);
-      await ContentScheduler().scheduleNextContent(
-        force: true,
-        refillOnly: true,
-        refillOnlyAfterQuran: content.isQuran,
-      );
 
-      // Get the newly scheduled content to display in notification
-      final scheduledContent = StorageService.getNextScheduledContent();
-      if (scheduledContent == null || !mounted) return;
-
-      // Build title and body from the NEWLY scheduled content
-      var title = scheduledContent.isQuran
-          ? 'القرآن الكريم'
-          : 'حِصْن المُسلم';
+      var title = content.isQuran ? 'Quran Kareem' : 'Hisn Al Muslim';
       var body =
-          (scheduledContent.arabic ?? '') +
-          (scheduledContent.reference.isNotEmpty
-              ? '\n${scheduledContent.reference}'
-              : '');
+          (content.arabic ?? '') +
+          (content.reference.isNotEmpty ? '\n${content.reference}' : '');
       title = title.replaceAll(RegExp(r'[()]'), '');
       body = body.replaceAll(RegExp(r'[()]'), '');
 
@@ -670,13 +655,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             'title': title,
             'body': body,
             'delaySeconds': 3,
-            'contentType': scheduledContent.isQuran ? 'quran' : 'hisn',
-            'surahId': scheduledContent.surahId,
-            'ayahNum': scheduledContent.ayahNum,
-            'endAyahNum': scheduledContent.endAyahNum,
-            'reference': scheduledContent.reference,
-            'categoryName': scheduledContent.categoryName,
-            'adhkarId': scheduledContent.adhkarId,
+            'contentType': content.isQuran ? 'quran' : 'hisn',
+            'surahId': content.surahId,
+            'ayahNum': content.ayahNum,
+            'endAyahNum': content.endAyahNum,
+            'reference': content.reference,
+            'categoryName': content.categoryName,
+            'adhkarId': content.adhkarId,
           });
       await StorageService.setContentNotificationShowing(true);
       if (mounted) {
@@ -689,9 +674,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.settingsFailedWithError(e.toString()))),
         );
       }
@@ -802,48 +785,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     intent.launch();
   }
 
-  void _showAndroidBatteryGuide() {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
+  // void _showAndroidBatteryGuide() {
+  //   final l10n = AppLocalizations.of(context);
+  //   if (l10n == null) return;
 
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      _showInfoDialog(
-        'Not available',
-        'This guide is only needed on Android devices.',
-      );
-      return;
-    }
+  //   if (defaultTargetPlatform != TargetPlatform.android) {
+  //     _showInfoDialog(
+  //       'Not available',
+  //       'This guide is only needed on Android devices.',
+  //     );
+  //     return;
+  //   }
 
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.settingsBatteryGuideTitle),
-        content: Text(
-          l10n.settingsBatteryGuideBody,
-        ),
-        actions: [
-          TextButton(
-            onPressed: _openBatteryOptimizationSettings,
-            child: Text(l10n.settingsBatterySettings),
-          ),
-          TextButton(
-            onPressed: _openAutoStartSettings,
-            child: Text(l10n.settingsAutoStart),
-          ),
-          TextButton(
-            onPressed: () async {
-              await AppMonitorService().requestIgnoreBatteryOptimizations();
-            },
-            child: Text(l10n.settingsWhitelistHisn),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.cancel),
-          ),
-        ],
-      ),
-    );
-  }
+  //   showDialog(
+  //     context: context,
+  //     builder: (context) => AlertDialog(
+  //       title: Text(l10n.settingsBatteryGuideTitle),
+  //       content: Text(l10n.settingsBatteryGuideBody),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: _openBatteryOptimizationSettings,
+  //           child: Text(l10n.settingsBatterySettings),
+  //         ),
+  //         TextButton(
+  //           onPressed: _openAutoStartSettings,
+  //           child: Text(l10n.settingsAutoStart),
+  //         ),
+  //         TextButton(
+  //           onPressed: () async {
+  //             await AppMonitorService().requestIgnoreBatteryOptimizations();
+  //           },
+  //           child: Text(l10n.settingsWhitelistHisn),
+  //         ),
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: Text(l10n.cancel),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   void _openBatteryOptimizationSettings() {
     const intent = AndroidIntent(
@@ -1090,7 +1071,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: null,
+                  onPressed: () => showReviewRequestDialog(context),
                   icon: const Icon(Icons.favorite, size: 20),
                   label: Text(
                     l10n.donateButtonLabel,
@@ -1116,39 +1097,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
-  Widget _buildOtherSection(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildListTile(
-          '🔄 ${l10n.resetAllDataLabel}',
-          Icons.chevron_right,
-          _showResetDialog,
-        ),
-        _buildListTile(
-          '📄 ${l10n.privacyPolicy}',
-          Icons.chevron_right,
-          () => _showInfoDialog(l10n.privacyPolicy, l10n.comingSoon),
-        ),
-        _buildListTile('❓ ${l10n.helpAndFaq}', Icons.chevron_right, () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const HelpScreen()),
-          );
-        }),
-        _buildListTile(
-          l10n.settingsBatteryGuide,
-          Icons.chevron_right,
-          _showAndroidBatteryGuide,
-        ),
-        _buildListTile(
-          'ℹ️ ${l10n.aboutHesn}',
-          Icons.chevron_right,
-          _showAboutDialog,
-        ),
-      ],
-    );
-  }
+  // Widget _buildOtherSection(AppLocalizations l10n) {
+  //   return Column(
+  //     crossAxisAlignment: CrossAxisAlignment.start,
+  //     children: [
+  //       _buildListTile(
+  //         '🔄 ${l10n.resetAllDataLabel}',
+  //         Icons.chevron_right,
+  //         _showResetDialog,
+  //       ),
+  //       _buildListTile(
+  //         '📄 ${l10n.privacyPolicy}',
+  //         Icons.chevron_right,
+  //         () => _showInfoDialog(l10n.privacyPolicy, l10n.comingSoon),
+  //       ),
+  //       _buildListTile('❓ ${l10n.helpAndFaq}', Icons.chevron_right, () {
+  //         Navigator.push(
+  //           context,
+  //           MaterialPageRoute(builder: (context) => const HelpScreen()),
+  //         );
+  //       }),
+  //       _buildListTile(
+  //         l10n.settingsBatteryGuide,
+  //         Icons.chevron_right,
+  //         _showAndroidBatteryGuide,
+  //       ),
+  //       _buildListTile(
+  //         'ℹ️ ${l10n.aboutHesn}',
+  //         Icons.chevron_right,
+  //         _showAboutDialog,
+  //       ),
+  //     ],
+  //   );
+  // }
 
   Widget _buildListTile(String title, IconData trailing, VoidCallback onTap) {
     return GestureDetector(
@@ -1257,9 +1238,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
-  void _showResetDialog() {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
+  Widget _buildResetSection(AppLocalizations l10n) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: () => _showResetDialog(l10n),
+        icon: const Icon(Icons.restore, size: 20),
+        label: Text(
+          l10n.resetAllDataLabel,
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppConstants.error,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showResetDialog(AppLocalizations l10n) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1295,37 +1299,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
-  void _showAboutDialog() {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
-    _showInfoDialog(l10n.aboutHesn, l10n.aboutHesnContent);
-  }
+  // void _showAboutDialog() {
+  //   final l10n = AppLocalizations.of(context);
+  //   if (l10n == null) return;
+  //   _showInfoDialog(l10n.aboutHesn, l10n.aboutHesnContent);
+  // }
 
-  void _showInfoDialog(String title, String content) {
-    final l10n = AppLocalizations.of(context);
-    if (l10n == null) return;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppConstants.backgroundDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          title,
-          style: const TextStyle(color: AppConstants.textPrimary),
-        ),
-        content: Text(
-          content,
-          style: const TextStyle(color: AppConstants.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.ok),
-          ),
-        ],
-      ),
-    );
-  }
+  // void _showInfoDialog(String title, String content) {
+  //   final l10n = AppLocalizations.of(context);
+  //   if (l10n == null) return;
+  //   showDialog(
+  //     context: context,
+  //     builder: (context) => AlertDialog(
+  //       backgroundColor: AppConstants.backgroundDark,
+  //       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+  //       title: Text(
+  //         title,
+  //         style: const TextStyle(color: AppConstants.textPrimary),
+  //       ),
+  //       content: Text(
+  //         content,
+  //         style: const TextStyle(color: AppConstants.textSecondary),
+  //       ),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: Text(l10n.ok),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   //   Widget _buildPrivacySection(AppLocalizations l10n) {
   //     return Column(
@@ -1469,4 +1473,3 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   //     }
   //   }
 }
-

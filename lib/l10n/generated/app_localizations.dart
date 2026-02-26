@@ -1051,6 +1051,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Whitelist Hisn'**
   String get settingsWhitelistHisn;
+
+  /// No description provided for @reviewPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enjoying Hisn?'**
+  String get reviewPromptTitle;
+
+  /// No description provided for @reviewPromptMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'If Hisn helps you remember Allah, a quick rating would mean a lot to us.'**
+  String get reviewPromptMessage;
+
+  /// No description provided for @reviewPromptRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate on Store'**
+  String get reviewPromptRate;
+
+  /// No description provided for @reviewPromptLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe Later'**
+  String get reviewPromptLater;
 }
 
 class _AppLocalizationsDelegate

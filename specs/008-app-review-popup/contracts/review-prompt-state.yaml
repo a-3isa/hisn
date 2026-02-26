@@ -1,0 +1,35 @@
+# Local storage contract: In-App Review Prompt state
+# Persisted via StorageService (SharedPreferences). No API endpoints.
+
+title: Hisn Review Prompt State
+description: Keys and value schemas for review prompt open count and state
+version: 1.0.0
+
+storage:
+  backend: SharedPreferences
+  namespace: hesn_ (Flutter keys)
+
+keys:
+  main_app_open_count:
+    key: hesn_review_main_app_open_count
+    type: int
+    default: 0
+    description: Number of main-app opens (cold start + resume). Overlay launches do not increment.
+
+  prompt_status:
+    key: hesn_review_prompt_status
+    type: string
+    enum: [never_prompted, dismissed, accepted]
+    default: never_prompted
+    description: Whether user has never been prompted, dismissed at least once, or accepted (opened store).
+
+  last_dismissed_at_count:
+    key: hesn_review_prompt_last_dismissed_count
+    type: int
+    optional: true
+    description: When prompt_status is dismissed, the main_app_open_count at which user last dismissed. Next prompt at this value + 4.
+
+rules:
+  - When status is accepted, prompt is never shown again.
+  - When status is dismissed, next show when main_app_open_count == last_dismissed_at_count + 4 (then +8, +12, ...).
+  - main_app_open_count is only incremented on main-app path (not overlay).

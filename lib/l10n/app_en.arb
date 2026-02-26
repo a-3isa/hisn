@@ -202,5 +202,10 @@
   "settingsBatteryGuideBody": "1. Disable battery optimization for Hisn.\n2. Enable auto-start on your OEM settings.\n3. Keep notifications allowed.\n4. Open the app once after reboot/update.",
   "settingsBatterySettings": "Battery Settings",
   "settingsAutoStart": "Auto-start",
-  "settingsWhitelistHisn": "Whitelist Hisn"
+  "settingsWhitelistHisn": "Whitelist Hisn",
+
+  "reviewPromptTitle": "Enjoying Hisn?",
+  "reviewPromptMessage": "If Hisn helps you remember Allah, a quick rating would mean a lot to us.",
+  "reviewPromptRate": "Rate on Store",
+  "reviewPromptLater": "Maybe Later"
 }

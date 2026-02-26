@@ -2,11 +2,13 @@
 // Firebase and FCM initialization service
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:http/http.dart' as http;
 import '../firebase_options.dart';
 import '../utils/error_handler.dart';
 
@@ -55,6 +57,23 @@ class FirebaseService {
   static const String _healthCheckTopic = 'health_check';
   static const int _maxSubscriptionRetries = 3;
   static const Duration _subscriptionTimeout = Duration(seconds: 15);
+  static const String _reviveSignalEndpoint = String.fromEnvironment(
+    'REVIVE_SIGNAL_ENDPOINT',
+    defaultValue:
+        'https://us-central1-hisn-5b20c.cloudfunctions.net/reviveApi/v1/revive/signals',
+  );
+  static const String _reviveSignalBearer = String.fromEnvironment(
+    'REVIVE_SIGNAL_BEARER',
+    defaultValue: '',
+  );
+  static const String _reviveSignalSecret = String.fromEnvironment(
+    'REVIVE_SIGNAL_SECRET',
+    defaultValue: '',
+  );
+
+  int _subscriptionConsecutiveFailures = 0;
+  DateTime? _subscriptionFirstFailureAt;
+  DateTime? _lastReviveSignalAt;
 
   /// Returns true if device has internet (wifi or mobile data).
   Future<bool> _hasConnectivity() async {
@@ -166,9 +185,12 @@ class FirebaseService {
             '[FirebaseService] Subscribed to $_healthCheckTopic topic (attempt $attempt)',
           );
         }
+        _subscriptionConsecutiveFailures = 0;
+        _subscriptionFirstFailureAt = null;
         return;
       } catch (e) {
         if (attempt == _maxSubscriptionRetries) {
+          await _recordSubscriptionFailureAndMaybeForward(source: 'flutter_firebase_service');
           ErrorHandler.logError(
             'FCM health_check topic subscription failed after $_maxSubscriptionRetries attempts',
             error: e,
@@ -214,5 +236,85 @@ class FirebaseService {
       debugPrint('----------------------------------------');
     }
   }
+
+  Future<void> _recordSubscriptionFailureAndMaybeForward({
+    required String source,
+  }) async {
+    final now = DateTime.now().toUtc();
+    _subscriptionConsecutiveFailures += 1;
+    _subscriptionFirstFailureAt ??= now;
+
+    final windowSeconds = now.difference(_subscriptionFirstFailureAt!).inSeconds;
+    if (_subscriptionConsecutiveFailures < 3) return;
+    if (windowSeconds > 5 * 60) {
+      _subscriptionConsecutiveFailures = 1;
+      _subscriptionFirstFailureAt = now;
+      return;
+    }
+
+    if (_lastReviveSignalAt != null &&
+        now.difference(_lastReviveSignalAt!).inMinutes < 5) {
+      return;
+    }
+
+    _lastReviveSignalAt = now;
+    await _forwardReviveAppFailureSignal(
+      source: source,
+      consecutiveFailures: _subscriptionConsecutiveFailures,
+      failureWindowSeconds: windowSeconds <= 0 ? 1 : windowSeconds,
+    );
+  }
+
+  Future<void> _forwardReviveAppFailureSignal({
+    required String source,
+    required int consecutiveFailures,
+    required int failureWindowSeconds,
+  }) async {
+    if (_reviveSignalEndpoint.trim().isEmpty) return;
+    final uri = Uri.tryParse(_reviveSignalEndpoint);
+    if (uri == null) return;
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    if (_reviveSignalBearer.trim().isNotEmpty) {
+      headers['Authorization'] = 'Bearer ${_reviveSignalBearer.trim()}';
+    }
+    if (_reviveSignalSecret.trim().isNotEmpty) {
+      headers['x-revive-signal-secret'] = _reviveSignalSecret.trim();
+    }
+
+    final payload = <String, dynamic>{
+      'signalType': 'app_failure_threshold',
+      'observedAt': nowIso(),
+      'source': source,
+      'sustainedWindowSeconds': 30,
+      'consecutiveFailures': consecutiveFailures,
+      'failureWindowSeconds': failureWindowSeconds,
+      'metadata': <String, dynamic>{
+        'platform': defaultTargetPlatform.name,
+        'component': 'firebase_service',
+      },
+    };
+
+    try {
+      final response = await http
+          .post(uri, headers: headers, body: jsonEncode(payload))
+          .timeout(const Duration(seconds: 5));
+      if (kDebugMode) {
+        debugPrint(
+          '[FirebaseService] revive signal forward response: ${response.statusCode}',
+        );
+      }
+    } catch (e) {
+      ErrorHandler.logError(
+        'Failed forwarding app_failure_threshold signal to revive endpoint',
+        error: e,
+      );
+    }
+  }
+
+  String nowIso() => DateTime.now().toUtc().toIso8601String();
 }
 

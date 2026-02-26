@@ -527,4 +527,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWhitelistHisn => 'Whitelist Hisn';
+
+  @override
+  String get reviewPromptTitle => 'Enjoying Hisn?';
+
+  @override
+  String get reviewPromptMessage =>
+      'If Hisn helps you remember Allah, a quick rating would mean a lot to us.';
+
+  @override
+  String get reviewPromptRate => 'Rate on Store';
+
+  @override
+  String get reviewPromptLater => 'Maybe Later';
 }

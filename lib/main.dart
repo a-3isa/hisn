@@ -1,5 +1,5 @@
 // lib/main.dart
-// Hesn (حصن) - Your Spiritual Fortress
+// Hesn - Your Spiritual Fortress
 // Main entry point for the application
 
 import 'dart:io' show Platform;
@@ -36,14 +36,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   if (kDebugMode) {
-    debugPrint('════════════════════════════════════════');
-    debugPrint('[Background] 🔔 FCM BACKGROUND MESSAGE');
+    debugPrint('========================================');
+    debugPrint('[Background] FCM BACKGROUND MESSAGE');
     debugPrint('[Background]    MessageId: ${message.messageId}');
     debugPrint('[Background]    Data: ${message.data}');
     debugPrint(
-      '[Background]    ⚠️ App was terminated - native FCMService handles this',
+      '[Background]    WARNING: App was terminated - native FCMService handles this',
     );
-    debugPrint('════════════════════════════════════════');
+    debugPrint('========================================');
   }
 }
 
@@ -101,6 +101,8 @@ void main() async {
     // CRITICAL: Initialize StorageService before app runs
     try {
       await StorageService.init();
+      // 008-app-review-popup: count main-app cold start (overlay path does not run here)
+      await StorageService.incrementReviewMainAppOpenCount();
     } catch (e) {
       ErrorHandler.logError('StorageService init failed', error: e);
       // HesnAppLoader will show error UI and retry if init failed
@@ -166,18 +168,40 @@ class HesnAppLoader extends StatefulWidget {
   State<HesnAppLoader> createState() => _HesnAppLoaderState();
 }
 
-class _HesnAppLoaderState extends State<HesnAppLoader> {
+class _HesnAppLoaderState extends State<HesnAppLoader>
+    with WidgetsBindingObserver {
   bool _showOnboarding = true;
   String? _initError;
   bool _isRetrying = false;
   bool _isClearingData = false;
+  AppLifecycleState? _lastLifecycleState;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _showOnboarding = !StorageService.isOnboardingComplete();
     _initializeBackgroundServices();
     StorageService.incrementAppLaunchCount();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // 008-app-review-popup: count only when returning from background (not on first resumed after cold start)
+    final prev = _lastLifecycleState;
+    _lastLifecycleState = state;
+    if (state == AppLifecycleState.resumed &&
+        (prev == AppLifecycleState.paused ||
+            prev == AppLifecycleState.inactive)) {
+      StorageService.incrementReviewMainAppOpenCount();
+    }
   }
 
   Future<void> _initializeBackgroundServices() async {
@@ -506,17 +530,24 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     required bool navigateToContent,
     dynamic callArguments,
   }) async {
-    // T041: Dismiss/tap records chunk displayed and advances prefetch_index.
-    await StorageService.reloadNativePrefsForLastRead();
-    await Future.delayed(const Duration(milliseconds: 50));
-
-    // Refill scheduled content so overlay and next notification use the same source of truth.
-    if (!StorageService.hasScheduledContent()) {
+    // Android progression is native-owned (single consumer).
+    if (Platform.isAndroid) {
+      await StorageService.reloadNativePrefsForLastRead();
+      await Future.delayed(const Duration(milliseconds: 50));
+    } else {
+      // iOS flow keeps Flutter-managed refill behavior.
+      await StorageService.clearScheduledContent();
       await ContentScheduler().scheduleNextContent(
         force: true,
         refillOnly: true,
         refillOnlyAfterQuran: false,
       );
+      if (Platform.isIOS && AppConstants.useFamilyControls) {
+        final refreshed = StorageService.getNextScheduledContent();
+        if (refreshed != null) {
+          await AppMonitorService().syncAyahDataToAppGroup(refreshed);
+        }
+      }
     }
     await StorageService.setLastContentNotificationDismissTime(
       DateTime.now().millisecondsSinceEpoch,
@@ -546,7 +577,10 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         final surahId = normalized['surahId'] as int?;
         final ayahNum = normalized['ayahNum'] as int?;
         if (surahId != null && ayahNum != null && surahId > 0 && ayahNum > 0) {
-          await StorageService.setLastReadFromVerse(surah: surahId, ayah: ayahNum);
+          await StorageService.setLastReadFromVerse(
+            surah: surahId,
+            ayah: ayahNum,
+          );
         }
       }
       await _handleNavigation(normalized);
@@ -607,7 +641,9 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       if (scheduledContent == null) return;
 
       // Build title and body from the NEWLY scheduled content
-      var title = scheduledContent.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var title = scheduledContent.isQuran
+          ? '\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645'
+          : '\u062D\u0650\u0635\u0652\u0646 \u0627\u0644\u0645\u064F\u0633\u0644\u0645';
       var body =
           (scheduledContent.arabic ?? '') +
           (scheduledContent.reference.isNotEmpty
@@ -670,7 +706,9 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
         content = StorageService.getNextScheduledContent();
       }
       if (content == null) return;
-      var title = content.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم';
+      var title = content.isQuran
+          ? '\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645'
+          : '\u062D\u0650\u0635\u0652\u0646 \u0627\u0644\u0645\u064F\u0633\u0644\u0645';
       var body =
           (content.arabic ?? '') +
           (content.reference.isNotEmpty ? '\n${content.reference}' : '');
@@ -726,7 +764,12 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
       await Future.delayed(const Duration(milliseconds: 50));
       if (!mounted) return;
       final args = await platform.invokeMethod('checkPendingNavigation');
-      if (args == null || args is! Map) return;
+      if (args == null || args is! Map) {
+        // Launcher open (no pending content): always rebuild a fresh root route
+        // to prevent stale page state from previous sessions.
+        await _resetToLauncherRoot(reason: 'pending_navigation_launcher_open');
+        return;
+      }
       if (kDebugMode) debugPrint('[Main] Found pending navigation args: $args');
       final navArgs = Map<String, dynamic>.from(args);
       _schedulePendingNavigation(navArgs, attempt: 0);
@@ -778,7 +821,7 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     }
   }
 
-  /// Normalize nav args from iOS userInfo (NSNumber → int for surahId/ayahNum/adhkarId)
+  /// Normalize nav args from iOS userInfo (NSNumber -> int for surahId/ayahNum/adhkarId)
   Map<String, dynamic> _normalizeContentNotificationNavArgs(
     Map<String, dynamic> args,
   ) {
@@ -798,13 +841,58 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
 
   Future<void> _handleNavigation(Map<String, dynamic> args) async {
     if (kDebugMode) debugPrint('[Main] Handling navigation: $args');
-    await Future.delayed(const Duration(milliseconds: 50));
+
+    if ((args['contentType'] as String?) == 'home') {
+      await _resetToLauncherRoot(reason: 'launcher_home_event');
+      return;
+    }
+
     if (!mounted) return;
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) {
+      _schedulePendingNavigation(args, attempt: 0);
+      return;
+    }
+
     await OverlayNavigationHandler.handleNavigation(
       args,
-      navigator: _navigatorKey.currentState,
+      navigator: navigator,
       contextForSnackBar: _navigatorKey.currentContext,
     );
+  }
+
+  PageRoute<void> _buildInstantRoute(Widget child) {
+    return PageRouteBuilder<void>(
+      pageBuilder: (_, _, _) => child,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+    );
+  }
+
+  Future<void> _resetToLauncherRoot({required String reason}) async {
+    if (!mounted) return;
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) {
+      if (kDebugMode) {
+        debugPrint('[Main] Launcher reset skipped ($reason): navigator null');
+      }
+      return;
+    }
+
+    final onboardingComplete = StorageService.isOnboardingComplete();
+    final Widget root = onboardingComplete
+        ? const HomeScreen()
+        : OnboardingScreen(
+            key: ValueKey<int>(DateTime.now().microsecondsSinceEpoch),
+          );
+
+    await navigator.pushAndRemoveUntil(_buildInstantRoute(root), (_) => false);
+
+    if (kDebugMode) {
+      debugPrint(
+        '[Main] Launcher reset ($reason) -> ${onboardingComplete ? 'home' : 'onboarding'}',
+      );
+    }
   }
 
   @override

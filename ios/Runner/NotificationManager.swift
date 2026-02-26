@@ -137,6 +137,9 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         print("Notification received with info: \(userInfo)")
 
         if (userInfo["type"] as? String) == "content_reminder" {
+            // Keep App Group cooldown/source-of-truth aligned even before
+            // Flutter callback handling completes.
+            AppGroupManager.markContentNotificationConsumed(clearPayload: true)
             let payload = buildStatsPayload(from: userInfo)
             if response.actionIdentifier == UNNotificationDismissActionIdentifier {
                 AppGroupManager.enqueueStatsEvent(type: "notification_clear", userInfo: payload)

@@ -82,9 +82,7 @@ class OverlayNavigationHandler {
 
       if (ayahNum != null && ayahNum > 0) {
         final chunk = await DatabaseService().getChunk(surahId, ayahNum);
-        if (chunk != null &&
-            chunk.page != null &&
-            chunk.ayahUQnumber != null) {
+        if (chunk != null && chunk.page != null && chunk.ayahUQnumber != null) {
           targetPage = chunk.page!;
           ayahUniqueId = chunk.ayahUQnumber;
           if (kDebugMode) {
@@ -120,15 +118,17 @@ class OverlayNavigationHandler {
         );
       }
 
-      await navigator.push(
+      // External entry points (overlay/notification) should not preserve
+      // stale in-app stack from previous sessions.
+      await navigator.pushAndRemoveUntil(
         PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) => SurahScreen(
-            pageNumber: targetPage,
-            ayahUQNum: ayahUniqueId,
-          ),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              SurahScreen(pageNumber: targetPage, ayahUQNum: ayahUniqueId),
+          maintainState: false,
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
         ),
+        (route) => route.isFirst,
       );
     } catch (e) {
       if (kDebugMode) {
@@ -169,10 +169,11 @@ class OverlayNavigationHandler {
       }
 
       if (category != null) {
-        await navigator.push(
+        await navigator.pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (context) => AdhkarDetailScreen(category: category!),
           ),
+          (route) => route.isFirst,
         );
       } else {
         if (kDebugMode) {

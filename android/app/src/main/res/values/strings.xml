@@ -19,6 +19,9 @@
     <string name="notification_action_dismiss">Dismiss</string>
     <string name="hisn_ul_muslim">Hisn ul-Muslim</string>
     <string name="quran_kareem">The Noble Quran</string>
+    <string name="quran_ref_surah_ayah">Surah %1$s : Ayah %2$s</string>
+    <string name="quran_ref_surah_range">Surah %1$s : %2$s - %3$s</string>
+    <string name="quran_ref_surah_to_surah">Surah %1$s : %2$s - Surah %3$s : %4$s</string>
 
     <!-- Notification channels -->
     <string name="notification_channel_monitor">Monitoring</string>

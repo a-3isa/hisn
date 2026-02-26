@@ -285,7 +285,9 @@ class AppMonitorService extends ChangeNotifier {
   Future<void> logNativeServiceHealthSnapshot() async {
     if (!Platform.isAndroid) return;
     try {
-      final raw = await _channel.invokeMethod<dynamic>('getServiceHealthMetrics');
+      final raw = await _channel.invokeMethod<dynamic>(
+        'getServiceHealthMetrics',
+      );
       if (raw is! Map) return;
 
       final metrics = <String, dynamic>{};
@@ -463,6 +465,10 @@ class AppMonitorService extends ChangeNotifier {
   /// Whether there's a pending interruption request
   bool _hasPendingInterruption = false;
 
+  /// Callback/pending payload for native-triggered content navigation.
+  Function(Map<String, dynamic>)? _onNavigationRequested;
+  Map<String, dynamic>? _pendingNavigationArgs;
+
   /// Setter for the interruption callback that also processes any pending requests
   set onInterruptionRequested(Function()? callback) {
     _onInterruptionRequested = callback;
@@ -485,8 +491,42 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
-  /// Callback for when content navigation is requested by native service
-  Function(Map<String, dynamic>)? onNavigationRequested;
+  /// Callback for when content navigation is requested by native service.
+  set onNavigationRequested(Function(Map<String, dynamic>)? callback) {
+    _onNavigationRequested = callback;
+    if (kDebugMode) {
+      print(
+        '[AppMonitorService] Navigation callback set: ${callback != null} (pending=${_pendingNavigationArgs != null})',
+      );
+    }
+    if (callback != null && _pendingNavigationArgs != null) {
+      final pending = Map<String, dynamic>.from(_pendingNavigationArgs!);
+      _pendingNavigationArgs = null;
+      Future.delayed(const Duration(milliseconds: 50), () {
+        callback(pending);
+      });
+    }
+  }
+
+  Function(Map<String, dynamic>)? get onNavigationRequested =>
+      _onNavigationRequested;
+
+  void _dispatchOrQueueNavigation(
+    Map<String, dynamic> args, {
+    required String source,
+  }) {
+    final callback = _onNavigationRequested;
+    if (callback != null) {
+      callback(args);
+      return;
+    }
+    _pendingNavigationArgs = Map<String, dynamic>.from(args);
+    if (kDebugMode) {
+      print(
+        '[AppMonitorService] Navigation callback not set; queued payload from $source: $_pendingNavigationArgs',
+      );
+    }
+  }
 
   /// Handle method calls from native code
   Future<dynamic> _handleMethodCall(MethodCall call) async {
@@ -518,30 +558,34 @@ class AppMonitorService extends ChangeNotifier {
             '[AppMonitorService] Navigation requested from MainActivity: ${call.arguments}',
           );
         }
-        if (onNavigationRequested != null) {
-          try {
-            // Handle both warm start (from MainActivity) and other navigation requests
-            final args = call.arguments is Map
-                ? Map<String, dynamic>.from(call.arguments)
-                : <String, dynamic>{};
+        try {
+          // Handle both warm start (from MainActivity) and other navigation requests.
+          final args = call.arguments is Map
+              ? Map<String, dynamic>.from(call.arguments)
+              : <String, dynamic>{};
 
-            if (kDebugMode) {
-              print(
-                '[AppMonitorService] Invoking navigation callback with args: $args',
-              );
-            }
-
-            onNavigationRequested!(args);
-          } catch (e) {
-            if (kDebugMode) {
-              print('[AppMonitorService] Error parsing nav args: $e');
-            }
-          }
-        } else {
           if (kDebugMode) {
-            print('[AppMonitorService] Navigation callback not set yet');
+            print(
+              '[AppMonitorService] Dispatching navigation callback with args: $args',
+            );
+          }
+
+          _dispatchOrQueueNavigation(args, source: 'navigateToContent');
+        } catch (e) {
+          if (kDebugMode) {
+            print('[AppMonitorService] Error parsing nav args: $e');
           }
         }
+        break;
+      case 'openHomeFromLauncher':
+        if (kDebugMode) {
+          print(
+            '[AppMonitorService] Launcher intent received - reset navigation to home (callback=${_onNavigationRequested != null})',
+          );
+        }
+        _dispatchOrQueueNavigation(<String, dynamic>{
+          'contentType': 'home',
+        }, source: 'openHomeFromLauncher');
         break;
       case 'scheduleNextOverlayContent':
         // Native overlay was dismissed; schedule next content so next overlay can show Quran or Adhkar (50/50)
@@ -553,7 +597,10 @@ class AppMonitorService extends ChangeNotifier {
         try {
           // Mandatory reload: Ensure Flutter sees the index just updated by the native overlay/notification
           await StorageService.reloadNativePrefsForLastRead();
-          await ContentScheduler().scheduleNextContent(force: true);
+          await ContentScheduler().scheduleNextContent(
+            force: true,
+            refillOnly: true,
+          );
           if (kDebugMode) {
             final content = ContentScheduler().getScheduledContent();
             print(
@@ -1090,12 +1137,10 @@ class AppMonitorService extends ChangeNotifier {
             '[AppMonitorService] iOS Navigation requested: ${call.arguments}',
           );
         }
-        if (onNavigationRequested != null) {
-          final args = call.arguments is Map
-              ? Map<String, dynamic>.from(call.arguments)
-              : <String, dynamic>{};
-          onNavigationRequested!(args);
-        }
+        final args = call.arguments is Map
+            ? Map<String, dynamic>.from(call.arguments)
+            : <String, dynamic>{};
+        _dispatchOrQueueNavigation(args, source: 'ios_navigateToContent');
         break;
       default:
         if (kDebugMode) {

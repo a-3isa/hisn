@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hisn - App Store Mockups</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700;800;900&family=Cairo:wght@400;600;700;800;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    font-family: 'Noto Kufi Arabic', 'Cairo', sans-serif;
+    color: #fff;
+    padding: 40px;
+  }
+
+  .controls {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: rgba(10,10,10,0.95);
+    backdrop-filter: blur(10px);
+    padding: 16px 40px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 1000;
+    border-bottom: 1px solid #222;
+    direction: ltr;
+  }
+
+  .controls h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    margin-left: auto;
+    font-family: 'Cairo', sans-serif;
+  }
+
+  .controls button {
+    padding: 10px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Cairo', sans-serif;
+  }
+
+  .btn-export {
+    background: linear-gradient(135deg, #1a9c6e, #0d7a52);
+    color: white;
+  }
+  .btn-export:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(26,156,110,0.4); }
+
+  .btn-export-all {
+    background: linear-gradient(135deg, #d4a843, #b8912a);
+    color: white;
+  }
+  .btn-export-all:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(212,168,67,0.4); }
+
+  .slide-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 32px;
+    justify-content: center;
+    padding-top: 80px;
+  }
+
+  .slide-wrapper {
+    position: relative;
+  }
+
+  .slide-label {
+    text-align: center;
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 12px;
+    direction: ltr;
+    font-family: monospace;
+  }
+
+  /* ============= SLIDE (App Store Screenshot) ============= */
+  .slide {
+    width: 430px;
+    height: 932px;
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .slide .bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .slide .content {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 60px;
+  }
+
+  .text-block {
+    text-align: center;
+    padding: 0 32px;
+    margin-bottom: 24px;
+  }
+
+  .headline {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.5;
+    color: #ffffff;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.5);
+  }
+
+  .subtitle {
+    font-size: 16px;
+    font-weight: 400;
+    color: rgba(180, 200, 220, 0.85);
+    margin-top: 12px;
+    line-height: 1.6;
+  }
+
+  .subtitle.gold {
+    color: #d4a843;
+    font-weight: 600;
+  }
+
+  /* ============= PHONE FRAME ============= */
+  .phone-container {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 0;
+    width: 100%;
+  }
+
+  .phone {
+    width: 240px;
+    height: 510px;
+    border-radius: 28px;
+    border: 3px solid rgba(255,255,255,0.15);
+    overflow: hidden;
+    position: relative;
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.05),
+      0 20px 60px rgba(0,0,0,0.6),
+      0 0 100px rgba(26,156,110,0.08);
+    background: #000;
+    transform: translateY(30px);
+  }
+
+  .phone .notch {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 90px;
+    height: 22px;
+    background: #000;
+    border-radius: 0 0 16px 16px;
+    z-index: 10;
+  }
+
+  .phone img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  /* ============= BACKGROUND VARIANTS ============= */
+  .bg-default {
+    background: linear-gradient(170deg, #0D1B2A 0%, #132640 40%, #0D1B2A 100%);
+  }
+
+  .bg-warm {
+    background: linear-gradient(170deg, #0D1B2A 0%, #1a2235 30%, #1c1a10 70%, #0D1B2A 100%);
+  }
+
+  /* Bokeh particles */
+  .particles {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    z-index: 0;
+  }
+
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    opacity: 0.15;
+  }
+
+  .p1 { width: 200px; height: 200px; background: radial-gradient(circle, rgba(26,156,110,0.4), transparent 70%); top: 10%; right: -40px; }
+  .p2 { width: 150px; height: 150px; background: radial-gradient(circle, rgba(212,168,67,0.3), transparent 70%); top: 50%; left: -30px; }
+  .p3 { width: 100px; height: 100px; background: radial-gradient(circle, rgba(100,180,255,0.2), transparent 70%); bottom: 20%; right: 20%; }
+  .p4 { width: 80px; height: 80px; background: radial-gradient(circle, rgba(26,156,110,0.3), transparent 70%); top: 5%; left: 30%; }
+  .p5 { width: 250px; height: 250px; background: radial-gradient(circle, rgba(212,168,67,0.15), transparent 70%); bottom: 30%; left: 50%; transform: translateX(-50%); }
+
+  .dot {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+  }
+
+  /* ============= SLIDE-SPECIFIC OVERRIDES ============= */
+  .slide-5 .headline {
+    font-size: 36px;
+    line-height: 1.8;
+    letter-spacing: 1px;
+  }
+
+  .slide-6 .headline {
+    font-size: 28px;
+  }
+
+  .slide-6 .phone {
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.05),
+      0 20px 60px rgba(0,0,0,0.6),
+      0 0 120px rgba(212,168,67,0.12);
+  }
+
+  /* Golden glow for final slide */
+  .glow-gold {
+    position: absolute;
+    top: 30%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(212,168,67,0.12), transparent 70%);
+    border-radius: 50%;
+    z-index: 0;
+  }
+
+  /* Accent line */
+  .accent-line {
+    width: 40px;
+    height: 3px;
+    background: linear-gradient(90deg, #1a9c6e, #d4a843);
+    border-radius: 2px;
+    margin: 16px auto 0;
+  }
+
+  /* Status bar (minimal) */
+  .status-bar {
+    position: absolute;
+    top: 5px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 8px;
+    color: rgba(255,255,255,0.5);
+    direction: ltr;
+    z-index: 11;
+    font-family: -apple-system, sans-serif;
+  }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <h1>Hisn - App Store Mockups (1290×2796)</h1>
+  <button class="btn-export-all" onclick="exportAll()">Export All (PNG)</button>
+</div>
+
+<div class="slide-grid">
+
+  <!-- ==================== SLIDE 1: OVERLAY ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 1 — Overlay</div>
+    <div class="slide slide-1" id="slide1">
+      <div class="bg bg-default">
+        <div class="particles">
+          <div class="particle p1"></div>
+          <div class="particle p4"></div>
+          <div class="dot" style="top:15%;left:20%"></div>
+          <div class="dot" style="top:8%;right:25%"></div>
+          <div class="dot" style="top:25%;left:60%"></div>
+          <div class="dot" style="top:12%;left:45%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            لا تجعل وقتك يضيع…<br>اجعله قرآنًا
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle">
+            آية تظهر مع استخدامك اليومي لهاتفك
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide1_overlay.png" alt="Overlay Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE 2: PROGRESS ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 2 — Progress</div>
+    <div class="slide slide-2" id="slide2">
+      <div class="bg bg-default">
+        <div class="particles">
+          <div class="particle p2"></div>
+          <div class="particle p3"></div>
+          <div class="dot" style="top:10%;left:30%"></div>
+          <div class="dot" style="top:20%;right:15%"></div>
+          <div class="dot" style="top:5%;left:70%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            يبدأ من حيث توقفت<br>ويقودك بهدوء نحو الختمة
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle">
+            متابعة تلقائية لتقدمك
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide2_progress.png" alt="Progress Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE 3: APP SELECTION ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 3 — App Selection</div>
+    <div class="slide slide-3" id="slide3">
+      <div class="bg bg-default">
+        <div class="particles">
+          <div class="particle p1"></div>
+          <div class="particle p2"></div>
+          <div class="dot" style="top:18%;left:25%"></div>
+          <div class="dot" style="top:6%;right:35%"></div>
+          <div class="dot" style="top:22%;left:55%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            اختر تطبيقاتك اليومية<br>ليذكّرك بكلام الله
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle">
+            تحفيز بسيط… دون إزعاج
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide3_apps.png" alt="App Selection Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE 4: INTEGRATION ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 4 — Integration</div>
+    <div class="slide slide-4" id="slide4">
+      <div class="bg bg-default">
+        <div class="particles">
+          <div class="particle p3"></div>
+          <div class="particle p4"></div>
+          <div class="dot" style="top:12%;left:40%"></div>
+          <div class="dot" style="top:7%;right:20%"></div>
+          <div class="dot" style="top:28%;left:15%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            رفيقك في يومك<br>من الأذكار إلى مواقيت الصلاة
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle">
+            تجربة إيمانية متكاملة
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide4_integration.png" alt="Integration Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE 5: QURAN ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 5 — Quran</div>
+    <div class="slide slide-5" id="slide5">
+      <div class="bg bg-default">
+        <div class="particles">
+          <div class="particle p1"></div>
+          <div class="particle p5"></div>
+          <div class="dot" style="top:8%;left:50%"></div>
+          <div class="dot" style="top:20%;right:30%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            اقرأ.<br>استمع.<br>وواصل التقدم.
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle">
+            تلاوات متعددة وحفظ تلقائي للموضع
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide5_quran.png" alt="Quran Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE 6: FINAL CTA ==================== -->
+  <div class="slide-wrapper">
+    <div class="slide-label">Slide 6 — Final</div>
+    <div class="slide slide-6" id="slide6">
+      <div class="bg bg-warm">
+        <div class="particles">
+          <div class="glow-gold"></div>
+          <div class="particle p5"></div>
+          <div class="particle p2"></div>
+          <div class="dot" style="top:10%;left:35%"></div>
+          <div class="dot" style="top:15%;right:25%"></div>
+          <div class="dot" style="top:25%;left:20%"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="text-block">
+          <div class="headline">
+            كل لحظة تقضيها على هاتفك<br>يمكن أن تكون في ميزان حسناتك
+          </div>
+          <div class="accent-line"></div>
+          <div class="subtitle gold">
+            دقائق بسيطة… وأجر لا ينقطع
+          </div>
+        </div>
+        <div class="phone-container">
+          <div class="phone">
+            <div class="notch"></div>
+            <img src="screenshots/slide6_final.png" alt="Final Screenshot">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const EXPORT_SCALE = 3;
+
+function showStatus(msg, isError) {
+  let el = document.getElementById('export-status');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'export-status';
+    el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 28px;border-radius:10px;font-size:14px;font-weight:600;z-index:9999;font-family:Cairo,sans-serif;transition:opacity 0.3s;';
+    document.body.appendChild(el);
+  }
+  el.style.background = isError ? '#c0392b' : 'rgba(26,156,110,0.95)';
+  el.style.color = '#fff';
+  el.textContent = msg;
+  el.style.opacity = '1';
+  if (!isError) setTimeout(() => { el.style.opacity = '0'; }, 4000);
+}
+
+async function exportSlide(slideId, filename) {
+  const el = document.getElementById(slideId);
+  if (!el) throw new Error('Slide not found: ' + slideId);
+
+  const canvas = await html2canvas(el, {
+    scale: EXPORT_SCALE,
+    useCORS: true,
+    allowTaint: true,
+    backgroundColor: null,
+    width: 430,
+    height: 932,
+    logging: false,
+    imageTimeout: 15000,
+  });
+
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = canvas.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+async function exportAll() {
+  const btn = document.querySelector('.btn-export-all');
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.style.opacity = '0.6';
+
+  const slides = [
+    { id: 'slide1', name: 'hisn_store_01_overlay.png' },
+    { id: 'slide2', name: 'hisn_store_02_progress.png' },
+    { id: 'slide3', name: 'hisn_store_03_apps.png' },
+    { id: 'slide4', name: 'hisn_store_04_integration.png' },
+    { id: 'slide5', name: 'hisn_store_05_quran.png' },
+    { id: 'slide6', name: 'hisn_store_06_final.png' },
+  ];
+
+  try {
+    for (let i = 0; i < slides.length; i++) {
+      const s = slides[i];
+      btn.textContent = `Exporting ${i + 1} / ${slides.length}...`;
+      showStatus(`Exporting slide ${i + 1} of ${slides.length}...`);
+      await exportSlide(s.id, s.name);
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    showStatus('All 6 slides exported!');
+  } catch (err) {
+    showStatus('Export error: ' + err.message, true);
+    console.error('Export failed:', err);
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+    btn.style.opacity = '1';
+  }
+}
+</script>
+
+</body>
+</html>

@@ -526,4 +526,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsWhitelistHisn => 'إضافة حصن للاستثناء';
+
+  @override
+  String get reviewPromptTitle => 'حصن يناسبك؟';
+
+  @override
+  String get reviewPromptMessage =>
+      'إذا كان حصن يساعدك على ذكر الله، تقييمك السريع يعني لنا الكثير.';
+
+  @override
+  String get reviewPromptRate => 'قيّم على المتجر';
+
+  @override
+  String get reviewPromptLater => 'لاحقاً';
 }

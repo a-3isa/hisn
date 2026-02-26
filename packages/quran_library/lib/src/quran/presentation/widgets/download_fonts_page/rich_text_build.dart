@@ -21,7 +21,7 @@ class QpcV4RichTextLine extends StatefulWidget {
     required this.fontsName,
     this.fontFamilyOverride,
     this.fontPackageOverride,
-    this.usePaintColoring = true,
+    this.usePaintColoring = false,
     required this.ayahBookmarked,
     required this.isCentered,
   });

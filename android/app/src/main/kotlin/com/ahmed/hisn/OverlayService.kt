@@ -187,12 +187,7 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
         
-        // CHECK FOR PREFETCHED CONTENT
-        val prefetchedContent = if (intent?.hasExtra("prefetched_content") == true) {
-             intent.getSerializableExtra("prefetched_content") as? ContentWithMetadata
-        } else null
-        
-        showOverlay(prefetchedContent)
+        showOverlay()
         
         return START_NOT_STICKY
     }
@@ -206,7 +201,7 @@ class OverlayService : Service() {
     private var currentCategoryName: String = ""
     private var currentAdhkarId: Int = 0
 
-    private fun showOverlay(prefetchedContent: ContentWithMetadata? = null) {
+    private fun showOverlay() {
         if (overlayView != null) {
             Log.d(TAG, "Overlay already exists, skipping")
             return
@@ -353,35 +348,37 @@ class OverlayService : Service() {
             .setDuration(500)
             .start()
         
-        // USE PREFETCHED CONTENT IF AVAILABLE
-        if (prefetchedContent != null) {
-            Log.d(TAG, "Using PREFETCHED content! Instant show.")
-            renderOverlayContent(container, prefetchedContent)
-            sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
-            container.post { container.requestFocus() }
-            return
-        }
-        
-        Log.d(TAG, "No prefetched content, loading from DB (Slower fallback)...")
-        
-        // 2. Load Data in Background Thread (Fallback)
+        Log.d(TAG, "Loading content through progression coordinator")
+
+        // Load content in background, then consume/advance only after successful render.
         Thread {
             try {
-                // Get content from storage with metadata (Heavy I/O)
+                val eventId = ContentProgressCoordinator.newEventId(
+                    ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED
+                )
                 val contentData = ContentManager.getContentWithMetadata(applicationContext)
-                
-                // 3. Update UI on Main Thread
+                 
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (overlayView == null) return@post // Service might have been stopped
-                    
-                    // Render the actual content using our helper
-                    renderOverlayContent(container, contentData)
-                    sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
-                    
-                    container.post {
-                        container.requestFocus()
+
+                    try {
+                        renderOverlayContent(container, contentData)
+                        ContentProgressCoordinator.consumeProvidedContent(
+                            context = applicationContext,
+                            channel = ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED,
+                            eventId = eventId,
+                            content = contentData
+                        )
+                        sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
+
+                        container.post {
+                            container.requestFocus()
+                        }
+                        Log.d(TAG, "Overlay shown - contentType=${contentData.contentType}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error rendering overlay content", e)
+                        dismiss()
                     }
-                    Log.d(TAG, "Enhanced overlay shown (Fallback load) - contentType=${contentData.contentType}")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading overlay data", e)
@@ -414,7 +411,6 @@ class OverlayService : Service() {
         try {
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 action = "navigateToContent"
-                addCategory(Intent.CATEGORY_LAUNCHER)
                 // Use singleTop to reuse activity, but ensure we trigger onNewIntent
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 
@@ -581,14 +577,6 @@ class OverlayService : Service() {
         currentEndAyahNum = contentData.lastAyahNum.takeIf { it > 0 } ?: contentData.ayahNum
         currentCategoryName = contentData.categoryName
         currentAdhkarId = contentData.adhkarId
-        
-        // Advance Quran index only when we actually DISPLAY the chunk (so same chunk is not shown again; last-read updates)
-        if (isQuran && contentData.lastSurahId > 0 && contentData.lastAyahNum > 0) {
-            Log.d(TAG, "📱 Overlay about to display Quran chunk ending at Surah ${contentData.lastSurahId} Ayah ${contentData.lastAyahNum}. Triggering index update...")
-            ContentManager.onQuranChunkDisplayed(applicationContext, contentData.lastSurahId, contentData.lastAyahNum)
-        } else if (isQuran) {
-            Log.w(TAG, "⚠️ Overlay displaying Quran but chunk metadata is missing: lastSurah=${contentData.lastSurahId} lastAyah=${contentData.lastAyahNum}")
-        }
         
         Log.d(TAG, "📱 Setting navigation data: type=$currentContentType, cat=$currentCategoryName, adhkarId=$currentAdhkarId, surah=$currentSurahId")
         

@@ -521,43 +521,99 @@ class QuranCtrl extends GetxController {
 
   // شرح: تحسين التنقل للحصول على سكرول أكثر سلاسة
   // Explanation: Improved navigation for smoother scrolling
+  void _recreatePageControllerForPage(
+    int page, {
+    required String reason,
+  }) {
+    final controller = quranPagesController;
+    log(
+      'Recreating PageController for page: $page (reason: $reason)',
+      name: 'QuranCtrl',
+    );
+    quranPagesController = PreloadPageController(
+      initialPage: page,
+      keepPage: true,
+      viewportFraction: controller.viewportFraction,
+    );
+    // Force a rebuild so the active Quran view binds to the new controller.
+    update();
+  }
+
   void jumpToPage(int page) {
-    state.currentPageNumber.value = page + 1;
-    if (quranPagesController.hasClients) {
-      log('Jumping to page: $page', name: 'QuranCtrl');
-      quranPagesController.jumpToPage(
-        page,
+    final targetPage = page.clamp(0, 603);
+    state.currentPageNumber.value = targetPage + 1;
+
+    final controller = quranPagesController;
+    final attachedPositions = controller.positions.length;
+
+    // Guard against "ScrollController attached to multiple scroll views".
+    if (attachedPositions > 1) {
+      _recreatePageControllerForPage(
+        targetPage,
+        reason: 'attached to $attachedPositions scroll views',
       );
-    } else {
-      log('Creating new PageController for page: $page', name: 'QuranCtrl');
-      quranPagesController = PreloadPageController(
-        initialPage: page,
-        keepPage: true,
-        viewportFraction: 1.0,
-      );
+      return;
     }
+
+    if (controller.hasClients) {
+      log('Jumping to page: $targetPage', name: 'QuranCtrl');
+      try {
+        controller.jumpToPage(targetPage);
+      } catch (e, st) {
+        log('jumpToPage failed: $e', name: 'QuranCtrl', stackTrace: st);
+        _recreatePageControllerForPage(
+          targetPage,
+          reason: 'jumpToPage threw',
+        );
+      }
+      return;
+    }
+
+    _recreatePageControllerForPage(
+      targetPage,
+      reason: 'controller has no clients',
+    );
   }
 
   // شرح: تحسين التنقل للحصول على سكرول أكثر سلاسة
   // Explanation: Improved navigation for smoother scrolling
   void animateToPage(int page) {
-    if (quranPagesController.hasClients) {
-      log('Animating to page: $page', name: 'QuranCtrl');
+    final targetPage = page.clamp(0, 603);
+    final controller = quranPagesController;
+    final attachedPositions = controller.positions.length;
+
+    if (attachedPositions > 1) {
+      _recreatePageControllerForPage(
+        targetPage,
+        reason: 'attached to $attachedPositions scroll views',
+      );
+      return;
+    }
+
+    if (controller.hasClients) {
+      log('Animating to page: $targetPage', name: 'QuranCtrl');
       // استخدام animateToPage بدلاً من jumpToPage للحصول على انتقال أكثر سلاسة
       // Use animateToPage instead of jumpToPage for smoother transition
-      quranPagesController.animateToPage(
-        page,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-    } else {
-      log('Creating new PageController for page: $page', name: 'QuranCtrl');
-      quranPagesController = PreloadPageController(
-        initialPage: page,
-        keepPage: true,
-        viewportFraction: 1.0,
-      );
+      try {
+        controller.animateToPage(
+          targetPage,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
+      } catch (e, st) {
+        log('animateToPage failed: $e', name: 'QuranCtrl', stackTrace: st);
+        _recreatePageControllerForPage(
+          targetPage,
+          reason: 'animateToPage threw',
+        );
+      }
+      return;
     }
+
+    _recreatePageControllerForPage(
+      targetPage,
+      reason: 'controller has no clients',
+    );
   }
 
   PreloadPageController getPageController(BuildContext context) {
@@ -589,9 +645,15 @@ class QuranCtrl extends GetxController {
         currentIndex =
             (p != null) ? p.round() : state.currentPageNumber.value - 1;
       } else {
-        // إذا لم يكن هناك clients، استخدم القيمة المحفوظة مباشرة
-        final savedPage = _quranRepository.getLastPage() ?? 1;
-        currentIndex = savedPage - 1;
+        // No clients yet: prefer in-memory state (latest navigation request),
+        // then fall back to repository value.
+        final fromState = state.currentPageNumber.value - 1;
+        if (fromState >= 0 && fromState <= 603) {
+          currentIndex = fromState;
+        } else {
+          final savedPage = _quranRepository.getLastPage() ?? 1;
+          currentIndex = savedPage - 1;
+        }
       }
       currentIndex = currentIndex.clamp(0, 603);
 

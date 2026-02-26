@@ -166,5 +166,10 @@
   "settingsBatteryGuideBody": "1. عطّل تحسين البطارية لتطبيق حصن.\n2. فعّل التشغيل التلقائي من إعدادات الشركة المصنعة.\n3. تأكد من السماح بالإشعارات.\n4. افتح التطبيق مرة واحدة بعد إعادة التشغيل أو التحديث.",
   "settingsBatterySettings": "إعدادات البطارية",
   "settingsAutoStart": "التشغيل التلقائي",
-  "settingsWhitelistHisn": "إضافة حصن للاستثناء"
+  "settingsWhitelistHisn": "إضافة حصن للاستثناء",
+
+  "reviewPromptTitle": "حصن يناسبك؟",
+  "reviewPromptMessage": "إذا كان حصن يساعدك على ذكر الله، تقييمك السريع يعني لنا الكثير.",
+  "reviewPromptRate": "قيّم على المتجر",
+  "reviewPromptLater": "لاحقاً"
 }

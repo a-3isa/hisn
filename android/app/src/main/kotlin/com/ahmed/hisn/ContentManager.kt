@@ -193,7 +193,7 @@ object ContentManager {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         
         // Try to read Flutter-scheduled content first (single source of truth)
-        val scheduledContentJson = prefs.getString("flutter.scheduled_content", null)
+        val scheduledContentJson = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
         if (scheduledContentJson != null && scheduledContentJson.isNotEmpty()) {
             try {
                 val json = org.json.JSONObject(scheduledContentJson)
@@ -226,7 +226,7 @@ object ContentManager {
                 )
                 
                 // [FIX] Consumption: Remove the content so it's not read again (single use)
-                prefs.edit().remove("flutter.scheduled_content").apply()
+                prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
                 
                 Log.d(TAG, "Using Flutter-scheduled content: type=$contentType surahId=${meta.surahId} ayahNum=${meta.ayahNum}")
                 return meta
@@ -309,13 +309,16 @@ object ContentManager {
                 "getQuranContentReadOnly: prefetch=$quranIndex offset=$nextOffset anchor=${chunk.targetSura}:${chunk.targetAya} chunk=${chunk.chunkValue} range=${chunk.firstSura}:${chunk.firstAya}-${chunk.lastSura}:${chunk.lastAya}"
             )
 
+            val ctx = getLocalizedContext(context)
             val surahName = SurahNames.getName(chunk.firstSura, true)
+            val firstAyaStr = toArabicDigits(chunk.firstAya)
+            val lastAyaStr = toArabicDigits(chunk.lastAya)
             val reference = if (chunk.firstSura == chunk.lastSura && chunk.firstAya == chunk.lastAya) {
-                "Surah $surahName : Ayah ${toArabicDigits(chunk.firstAya)}"
+                ctx.getString(R.string.quran_ref_surah_ayah, surahName, firstAyaStr)
             } else if (chunk.firstSura == chunk.lastSura) {
-                "Surah $surahName : ${toArabicDigits(chunk.firstAya)} - ${toArabicDigits(chunk.lastAya)}"
+                ctx.getString(R.string.quran_ref_surah_range, surahName, firstAyaStr, lastAyaStr)
             } else {
-                "Surah $surahName : ${toArabicDigits(chunk.firstAya)} - Surah ${SurahNames.getName(chunk.lastSura, true)} : ${toArabicDigits(chunk.lastAya)}"
+                ctx.getString(R.string.quran_ref_surah_to_surah, surahName, firstAyaStr, SurahNames.getName(chunk.lastSura, true), lastAyaStr)
             }
 
             return ContentWithMetadata(
@@ -564,55 +567,6 @@ object ContentManager {
 
     private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        // Prefer Flutter-scheduled content when available (single source of truth)
-        val scheduledJson = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
-        if (!scheduledJson.isNullOrEmpty()) {
-            try {
-                val obj = org.json.JSONObject(scheduledJson)
-                val type = obj.optString("type", "hisn")
-                val arabic = obj.optString("arabic", "")
-                val reference = obj.optString("reference", "")
-                if (arabic.isNotEmpty()) {
-                    prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
-                    val id = obj.optString("id", "")
-                    var surahId = 0
-                    var ayahNum = 0
-                    var adhkarId = 0
-                    val categoryName = obj.optString("category", "")
-                    if (type.equals("quran", ignoreCase = true)) {
-                        val page = obj.optInt("page", 1)
-                        val ayahUQ = obj.optInt("ayahUQnumber", 0)
-                        if (id.startsWith("quran_")) {
-                            val parts = id.removePrefix("quran_").split("_")
-                            if (parts.size >= 2) {
-                                surahId = parts[0].toIntOrNull() ?: 1
-                                ayahNum = parts[1].toIntOrNull() ?: 1
-                            }
-                        }
-                        return ContentWithMetadata(
-                            arabicText = arabic,
-                            reference = reference,
-                            contentType = "quran",
-                            surahId = surahId,
-                            ayahNum = ayahNum,
-                            lastSurahId = surahId, // For single verse, last = first
-                            lastAyahNum = obj.optInt("endAyahNum", ayahNum)
-                        )
-                    } else {
-                        if (id.startsWith("adhkar_")) adhkarId = id.removePrefix("adhkar_").toIntOrNull() ?: 0
-                        return ContentWithMetadata(
-                            arabicText = arabic,
-                            reference = reference,
-                            contentType = "hisn",
-                            categoryName = categoryName,
-                            adhkarId = adhkarId
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error parsing scheduled content", e)
-            }
-        }
         val random = Random()
         val useQuran = random.nextBoolean()
         
@@ -799,9 +753,8 @@ object ContentManager {
                               cursor.close()
                               
                               if (text.isNotEmpty()) {
-                                  // Save the NEXT index (currentOffset + 1)
-                                  prefs.edit().putInt(Constants.PrefKeys.CONTENT_INDEX_HISN, (currentOffset + 1)).apply()
-                                  
+                                  // Do not mutate hisn cursor here.
+                                  // Progression is advanced once by ContentProgressCoordinator after display.
                                   var currentCount = 0
                                   try {
                                       val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
@@ -875,8 +828,8 @@ object ContentManager {
                           cursor.close()
                           
                           if (text.isNotEmpty()) {
-                              prefs.edit().putInt(Constants.PrefKeys.CONTENT_INDEX_HISN, (hisnIndex + 1)).apply()
-                              
+                              // Do not mutate hisn cursor here.
+                              // Progression is advanced once by ContentProgressCoordinator after display.
                               var currentCount = 0
                               try {
                                   val countersJson = prefs.getString(Constants.PrefKeys.ADHKAR_COUNTERS_JSON, "{}") ?: "{}"
@@ -985,5 +938,3 @@ object ContentManager {
     }
 
 }
-
-

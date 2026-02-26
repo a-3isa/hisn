@@ -51,7 +51,13 @@ class FCMService : FirebaseMessagingService() {
             wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
 
             val type = remoteMessage.data["type"]
-            sendFcmReceivedNotification(type, remoteMessage.messageId)
+            val route = remoteMessage.data["revive_route"] ?: "unknown"
+            val source = remoteMessage.data["revive_source"] ?: "unknown"
+            sendFcmReceivedNotification(type, route, source, remoteMessage.messageId)
+            Log.i(
+                TAG,
+                "FCM payload diagnostics: type=$type route=$route source=$source messageId=${remoteMessage.messageId}"
+            )
 
             if (remoteMessage.data.isEmpty()) {
                 Log.w(TAG, "FCM message has no data payload; skipping revive logic")
@@ -73,7 +79,12 @@ class FCMService : FirebaseMessagingService() {
         }
     }
 
-    private fun sendFcmReceivedNotification(type: String?, messageId: String?) {
+    private fun sendFcmReceivedNotification(
+        type: String?,
+        route: String?,
+        source: String?,
+        messageId: String?
+    ) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -93,7 +104,10 @@ class FCMService : FirebaseMessagingService() {
             val receivedAt = diagnosticTimeFormatter.get()?.format(Date()) ?: ""
             val resolvedType = if (type.isNullOrBlank()) "unknown" else type
             val idSuffix = if (messageId.isNullOrBlank()) "n/a" else messageId.take(8)
-            val contentText = "type=$resolvedType, id=$idSuffix, at=$receivedAt"
+            val resolvedRoute = if (route.isNullOrBlank()) "unknown" else route
+            val resolvedSource = if (source.isNullOrBlank()) "unknown" else source
+            val contentText =
+                "type=$resolvedType route=$resolvedRoute source=$resolvedSource id=$idSuffix at=$receivedAt"
 
             val notification = NotificationCompat.Builder(applicationContext, FCM_DIAGNOSTIC_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_shield)

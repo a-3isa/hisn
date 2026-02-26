@@ -172,17 +172,22 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         IconButton(
                           icon: const Icon(Icons.menu_book, size: 20),
                           color: AppConstants.textSecondary,
-                          tooltip: LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
+                          tooltip: LocaleHelper.isArabic
+                              ? 'التفسير'
+                              : 'Tafseer',
                           onPressed: () => _showTafseer(context, verse),
                         ),
                         IconButton(
                           icon: const Icon(Icons.arrow_forward, size: 20),
                           color: AppConstants.textSecondary,
-                          tooltip: LocaleHelper.isArabic ? 'اذهب للصفحة' : 'Go to Page',
+                          tooltip: LocaleHelper.isArabic
+                              ? 'اذهب للصفحة'
+                              : 'Go to Page',
                           onPressed: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
+                                maintainState: false,
                                 builder: (context) => SurahScreen(
                                   pageNumber: verse.page,
                                   ayahUQNum: verse.id,
@@ -204,8 +209,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(context)
-                                          ?.copiedToClipboard ??
+                                  AppLocalizations.of(
+                                        context,
+                                      )?.copiedToClipboard ??
                                       (LocaleHelper.isArabic
                                           ? 'تم النسخ إلى الحافظة'
                                           : 'Copied to clipboard'),
@@ -353,7 +359,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                           LocaleHelper.isArabic
                               ? 'التفسير غير متاح'
                               : 'Tafseer not available',
-                          style: const TextStyle(color: AppConstants.textSecondary),
+                          style: const TextStyle(
+                            color: AppConstants.textSecondary,
+                          ),
                         ),
                       );
                     }

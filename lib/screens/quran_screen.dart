@@ -4,7 +4,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:hisn/screens/bookmarks_screen.dart';
 import 'package:hisn/screens/surah_screen_new.dart';
 
 import '../models/surah_info.dart';
@@ -317,8 +316,17 @@ class _QuranScreenState extends State<QuranScreen> {
 
   void _navigateToSurah(SurahInfo surah) {
     HapticFeedback.lightImpact();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SurahScreen(surahNumber: surah.id)),
+    Navigator.of(
+      context,
+    ).push(_buildInstantRoute(SurahScreen(surahNumber: surah.id)));
+  }
+
+  Route<void> _buildInstantRoute(Widget screen) {
+    return PageRouteBuilder<void>(
+      pageBuilder: (context, animation, secondaryAnimation) => screen,
+      maintainState: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
     );
   }
 }

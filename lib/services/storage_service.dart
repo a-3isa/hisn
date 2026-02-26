@@ -104,6 +104,12 @@ class StorageService {
   static const String _keyContentNotificationNavigationArgs =
       'hesn_content_notification_navigation_args';
   static const String _keySebhaCount = 'hesn_sebha_count';
+  // In-app review prompt (008-app-review-popup); keys per contracts/review-prompt-state.yaml
+  static const String _keyReviewMainAppOpenCount =
+      'hesn_review_main_app_open_count';
+  static const String _keyReviewPromptStatus = 'hesn_review_prompt_status';
+  static const String _keyReviewPromptLastDismissedCount =
+      'hesn_review_prompt_last_dismissed_count';
   static const String dailyCheckMorningAdhkar = 'morning_adhkar';
   static const String dailyCheckEveningAdhkar = 'evening_adhkar';
   static const Set<String> _supportedDailyChecks = {
@@ -753,6 +759,63 @@ class StorageService {
     if (kDebugMode) {
       print('[StorageService] App launch count incremented to ${current + 1}');
     }
+  }
+
+  // ================== In-App Review Prompt (008-app-review-popup) ==================
+
+  static const String reviewStatusNeverPrompted = 'never_prompted';
+  static const String reviewStatusDismissed = 'dismissed';
+  static const String reviewStatusAccepted = 'accepted';
+
+  /// Main-app open count (only non-overlay launches). Used for review prompt timing.
+  static int getReviewMainAppOpenCount() {
+    if (_nativePrefs == null) return 0;
+    return _getInt(_keyReviewMainAppOpenCount) ?? 0;
+  }
+
+  static Future<void> incrementReviewMainAppOpenCount() async {
+    _ensureInitialized();
+    final current = getReviewMainAppOpenCount();
+    await _setInt(_keyReviewMainAppOpenCount, current + 1);
+    if (kDebugMode) {
+      ErrorHandler.logInfo(
+        '[StorageService] Review main-app open count: ${current + 1}',
+      );
+    }
+  }
+
+  static String getReviewPromptStatus() {
+    if (_nativePrefs == null) return reviewStatusNeverPrompted;
+    return _getString(_keyReviewPromptStatus) ?? reviewStatusNeverPrompted;
+  }
+
+  static Future<void> setReviewPromptStatus(String status) async {
+    _ensureInitialized();
+    await _setString(_keyReviewPromptStatus, status);
+  }
+
+  static int getReviewPromptLastDismissedCount() {
+    if (_nativePrefs == null) return 0;
+    return _getInt(_keyReviewPromptLastDismissedCount) ?? 0;
+  }
+
+  static Future<void> setReviewPromptLastDismissedCount(int count) async {
+    _ensureInitialized();
+    await _setInt(_keyReviewPromptLastDismissedCount, count);
+  }
+
+  /// True when we should show the review prompt: 4th open (never_prompted) or every 4 opens after dismiss.
+  static bool shouldShowReviewPrompt() {
+    final count = getReviewMainAppOpenCount();
+    if (count < 4) return false;
+    final status = getReviewPromptStatus();
+    if (status == reviewStatusAccepted) return false;
+    if (status == reviewStatusNeverPrompted) return count == 4;
+    if (status == reviewStatusDismissed) {
+      final last = getReviewPromptLastDismissedCount();
+      return count >= last + 4 && (count - last) % 4 == 0;
+    }
+    return false;
   }
 
   // ================== Sequential Content Index ==================
@@ -1684,6 +1747,50 @@ class StorageService {
     return {'surah': 1, 'ayah': 1, 'page': 1};
   }
 
+  static Future<void> _syncManualLastReadToNative({
+    required int surah,
+    required int ayah,
+    required int lastDisplayedIndex,
+    required int nextPrefetchIndex,
+  }) async {
+    if (Platform.isAndroid) {
+      final existingLast = _nativePrefs?.getInt('quran_last_displayed_index');
+      final existingNext = _nativePrefs?.getInt('quran_content_index');
+      if (existingLast == lastDisplayedIndex &&
+          existingNext == nextPrefetchIndex) {
+        if (kDebugMode) {
+          print(
+            '[StorageService] set_manual_last_read skipped (no cursor change): '
+            'last=$lastDisplayedIndex prefetch=$nextPrefetchIndex',
+          );
+        }
+        return;
+      }
+      try {
+        const channel = MethodChannel('com.ahmed.app/monitor');
+        await channel.invokeMethod<void>('set_manual_last_read', {
+          'surah': surah,
+          'ayah': ayah,
+          'lastDisplayedIndex': lastDisplayedIndex,
+          'nextPrefetchIndex': nextPrefetchIndex,
+        });
+        return;
+      } catch (e) {
+        if (kDebugMode) {
+          print('[StorageService] set_manual_last_read channel failed: $e');
+        }
+      }
+    }
+
+    // Fallback for non-Android or channel failures.
+    await _nativePrefs!.setInt(
+      'quran_last_displayed_index',
+      lastDisplayedIndex,
+    );
+    await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
+    await clearScheduledContent();
+  }
+
   /// Set last read from a verse (surah, ayah). Finds the chunk containing this verse,
   /// uses the chunk END to set last_displayed_index and prefetch_index.
   /// Per data-model: progress saved from chunk boundaries.
@@ -1708,12 +1815,12 @@ class StorageService {
       final globalIndex = calculateGlobalIndex(endSurah, endAyah);
       final nextPrefetchIndex = (globalIndex + 1) % 6236;
 
-      await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
-      await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
-
-      // Flush any pre-scheduled overlay content so the next display reads
-      // from the freshly-updated quran_content_index instead of stale content.
-      await clearScheduledContent();
+      await _syncManualLastReadToNative(
+        surah: endSurah,
+        ayah: endAyah,
+        lastDisplayedIndex: globalIndex,
+        nextPrefetchIndex: nextPrefetchIndex,
+      );
 
       await _setInt(_keyLastReadSurah, endSurah);
       await _setInt(_keyLastReadAyah, endAyah);
@@ -1722,14 +1829,6 @@ class StorageService {
           getSurahAyahFromLinearIndex(globalIndex);
       await _setInt(_keyLastReadPage, pageMap['page'] ?? 1);
 
-      if (Platform.isAndroid) {
-        try {
-          const channel = MethodChannel('com.ahmed.app/monitor');
-          await channel.invokeMethod<void>('setQuranContentIndex', globalIndex);
-        } catch (e) {
-          if (kDebugMode) print('[StorageService] Native sync failed: $e');
-        }
-      }
       if (kDebugMode) {
         print(
           '[StorageService] setLastReadFromVerse: $surah:$ayah -> chunk end $endSurah:$endAyah '
@@ -1762,32 +1861,13 @@ class StorageService {
       final nextPrefetchIndex =
           (globalIndex + 1) % 6236; // Wrap at total verses
 
-      // 3. Save to SharedPreferences for Native
-      // The SharedPreferences plugin automatically adds the 'flutter.' prefix.
-      if (kDebugMode) {
-        print('[StorageService] 📝 Saving to SharedPreferences:');
-        print(
-          '[StorageService]   -> quran_content_index: $nextPrefetchIndex (Next)',
-        );
-        print(
-          '[StorageService]   -> quran_last_displayed_index: $globalIndex (Just Read)',
-        );
-      }
-      await _nativePrefs!.setInt('quran_content_index', nextPrefetchIndex);
-      await _nativePrefs!.setInt('quran_last_displayed_index', globalIndex);
-
-      // Flush stale pre-scheduled overlay content.
-      await clearScheduledContent();
-
-      // 4. Sync to native via MethodChannel
-      if (Platform.isAndroid) {
-        try {
-          const channel = MethodChannel('com.ahmed.app/monitor');
-          await channel.invokeMethod<void>('setQuranContentIndex', globalIndex);
-        } catch (e) {
-          if (kDebugMode) print('[StorageService] Native sync failed: $e');
-        }
-      }
+      // 3. Sync authoritative cursor state to native coordinator.
+      await _syncManualLastReadToNative(
+        surah: surah,
+        ayah: ayah,
+        lastDisplayedIndex: globalIndex,
+        nextPrefetchIndex: nextPrefetchIndex,
+      );
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving last read position: $e');
@@ -1811,6 +1891,20 @@ class StorageService {
       print('[StorageService] 📝 updatePrefetchIndex: $index');
     }
     await _nativePrefs?.setInt('quran_content_index', index);
+  }
+
+  /// Notify Android native monitor service that Quran position/content was
+  /// updated and it should invalidate/prefetch fresh overlay content.
+  static Future<void> notifyNativeQuranPositionUpdated() async {
+    if (!Platform.isAndroid) return;
+    try {
+      const channel = MethodChannel('com.ahmed.app/monitor');
+      await channel.invokeMethod<void>('notifyQuranPositionUpdated');
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] notifyNativeQuranPositionUpdated failed: $e');
+      }
+    }
   }
 
   /// Reload native SharedPreferences so Flutter sees values written by overlay/notification.

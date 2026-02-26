@@ -51,7 +51,7 @@
     <!-- 11. Phone State - To detect calls and suppress overlay - REMOVED -->
     
     <application
-        android:label="Hisn"
+        android:label="حصن"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true">

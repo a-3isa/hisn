@@ -40,6 +40,7 @@ import 'sebha_screen.dart';
 
 import '../services/database_service.dart';
 import '../providers/app_state_providers.dart';
+import '../widgets/review_request_dialog.dart';
 
 /// HomeScreen is the main dashboard of the app.
 /// T058: UI updates on progress change are silent (no toast/animation).
@@ -79,6 +80,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // Check for battery optimization on 2nd launch
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkSecondLaunchBattery();
+    });
+    // 008-app-review-popup: show review dialog after main screen visible with delay
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        if (StorageService.shouldShowReviewPrompt()) {
+          showReviewRequestDialog(context);
+        }
+      });
     });
   }
 
@@ -300,7 +310,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: Tooltip(
               message: LocaleHelper.isArabic ? 'دعم' : 'Support',
               child: InkWell(
-                onTap: null,
+                onTap: () => showReviewRequestDialog(context),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -433,9 +443,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildLastReadCard(chunk: data.chunk!, verse: data.verse!),
+                        _buildLastReadCard(
+                          chunk: data.chunk!,
+                          verse: data.verse!,
+                        ),
                         SizedBox(
-                          height: MediaQuery.of(context).size.height * spaceConstant,
+                          height:
+                              MediaQuery.of(context).size.height *
+                              spaceConstant,
                         ),
                       ],
                     );
@@ -470,7 +485,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return result;
   }
 
-  Widget _buildLastReadCard({required ContentItem chunk, required QuranVerse verse}) {
+  Widget _buildLastReadCard({
+    required ContentItem chunk,
+    required QuranVerse verse,
+  }) {
     return GestureDetector(
       onTap: () => _navigateToQuran(chunk: chunk),
       child: Container(
@@ -953,11 +971,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
         if (!mounted || pageNum == null || rowId == null) return;
         await Navigator.of(context).push(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                SurahScreen(pageNumber: pageNum, ayahUQNum: rowId),
-            transitionDuration: Duration.zero,
-            reverseTransitionDuration: Duration.zero,
+          _buildInstantRoute(
+            SurahScreen(pageNumber: pageNum, ayahUQNum: rowId),
           ),
         );
         ref.invalidate(lastReadCardProvider);
@@ -989,9 +1004,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
         if (rowId != null) {
           await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => SurahScreen(pageNumber: page, ayahUQNum: rowId),
-            ),
+            _buildInstantRoute(SurahScreen(pageNumber: page, ayahUQNum: rowId)),
           );
           ref.invalidate(lastReadCardProvider);
           return;
@@ -1004,11 +1017,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
           if (pageVerses.isNotEmpty && pageVerses.first.id != null) {
             await Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => SurahScreen(
-                  pageNumber: page,
-                  ayahUQNum: pageVerses.first.id!,
-                ),
+              _buildInstantRoute(
+                SurahScreen(pageNumber: page, ayahUQNum: pageVerses.first.id!),
               ),
             );
             ref.invalidate(lastReadCardProvider);
@@ -1045,6 +1055,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     await _loadData();
   }
 
+  Route<void> _buildInstantRoute(Widget screen) {
+    return PageRouteBuilder<void>(
+      pageBuilder: (context, animation, secondaryAnimation) => screen,
+      maintainState: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+    );
+  }
+
   void _navigateTo(Widget screen) {
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => screen))
@@ -1074,6 +1093,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
   bool _showBatteryRow = false; // New flag for delayed display
   // bool _accessibilityGranted = false; // Removed as requested
   bool _isChecking = true;
+  bool _allGrantedCallbackSent = false;
 
   @override
   void initState() {
@@ -1133,8 +1153,16 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       _isChecking = false;
     });
 
-    if (mounted && _allPermissionsGranted) {
-      widget.onPermissionChanged?.call();
+    if (!mounted) return;
+
+    if (_allPermissionsGranted) {
+      // Avoid repeating expensive "all granted" side-effects on every resume.
+      if (!_allGrantedCallbackSent) {
+        _allGrantedCallbackSent = true;
+        widget.onPermissionChanged?.call();
+      }
+    } else {
+      _allGrantedCallbackSent = false;
     }
   }
 
@@ -1378,4 +1406,3 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     intent.launch();
   }
 }
-

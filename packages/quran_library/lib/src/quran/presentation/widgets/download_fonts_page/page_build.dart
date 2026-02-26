@@ -146,7 +146,7 @@ class PageBuild extends StatelessWidget {
                   fontsName: fontsName ?? '',
                   fontFamilyOverride: null,
                   fontPackageOverride: null,
-                  usePaintColoring: true,
+                  usePaintColoring: false,
                   ayahBookmarked: ayahBookmarked,
                   isCentered: b.isCentered,
                 ),

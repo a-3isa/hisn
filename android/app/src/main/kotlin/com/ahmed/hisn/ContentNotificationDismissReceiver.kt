@@ -7,7 +7,7 @@ import android.util.Log
 
 /**
  * Called when the user dismisses the content notification (e.g. swipes it away).
- * Advances content progress and records dismiss time so the next notification can be shown after the interval.
+ * Records dismiss time and marks notification as not showing.
  */
 class ContentNotificationDismissReceiver : BroadcastReceiver() {
 
@@ -42,7 +42,10 @@ class ContentNotificationDismissReceiver : BroadcastReceiver() {
                 adhkarId = adhkarId
             )
 
-            // Do NOT call getContentWithMetadata - content was already advanced when notification was scheduled
+            // Notify running components to prefetch/schedule fresh content immediately.
+            context.sendBroadcast(Intent(HesnMonitorService.ACTION_CONTENT_NOTIFICATION_CONSUMED))
+
+            // Do NOT call getContentWithMetadata - content index was already advanced when notification was shown.
             Log.d(TAG, "Content notification dismissed (swipe)")
         } catch (e: Exception) {
             Log.e(TAG, "Error on content notification dismiss", e)

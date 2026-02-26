@@ -1,11 +1,14 @@
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/quran_verse.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/database_service.dart';
+import '../services/app_monitor_service.dart';
+import '../services/content_scheduler.dart';
 import '../services/storage_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
@@ -158,6 +161,20 @@ class _QuranPageTextState extends State<QuranPageText>
                       surah: verse.surahNumber,
                       ayah: verse.ayaNumber,
                     );
+                    if (Platform.isIOS) {
+                      try {
+                        await ContentScheduler().scheduleNextQuranContent(
+                          force: true,
+                        );
+                        final refreshed =
+                            StorageService.getNextScheduledContent();
+                        if (refreshed != null) {
+                          await AppMonitorService().syncAyahDataToAppGroup(
+                            refreshed,
+                          );
+                        }
+                      } catch (_) {}
+                    }
                     if (context.mounted) {
                       final l10n = AppLocalizations.of(context);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -200,19 +217,19 @@ class _QuranPageTextState extends State<QuranPageText>
                   Icons.share,
                   LocaleHelper.isArabic ? 'مشاركة' : 'Share',
                   () {
-                  Share.share(
-                    '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
-                  );
-                  Navigator.pop(context);
-                },
+                    Share.share(
+                      '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
+                    );
+                    Navigator.pop(context);
+                  },
                 ),
                 _buildActionButton(
                   Icons.menu_book,
                   LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
                   () {
-                  Navigator.pop(context);
-                  _showTafseer(context, verse);
-                },
+                    Navigator.pop(context);
+                    _showTafseer(context, verse);
+                  },
                 ),
               ],
             ),

@@ -85,8 +85,10 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
           }
         } else {
           _log('⏳ Stale content detected, invalidating and reloading...');
-          // Invalidate cache
-          await StorageService.clearScheduledContent();
+          // Native Android progression owns scheduled payload lifecycle.
+          if (!Platform.isAndroid) {
+            await StorageService.clearScheduledContent();
+          }
           // Fallback to async load
           await _initialize();
         }
@@ -193,6 +195,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
   }
 
   void _scheduleNextContentInBackground() {
+    if (Platform.isAndroid) return;
     Future.microtask(() async {
       try {
         await StorageService.clearScheduledContent();
@@ -427,7 +430,9 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: AppConstants.primaryGreen.withValues(alpha: 0.08),
+                        color: AppConstants.primaryGreen.withValues(
+                          alpha: 0.08,
+                        ),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -435,7 +440,9 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
                         style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 12,
-                          color: AppConstants.primaryGreen.withValues(alpha: 0.8),
+                          color: AppConstants.primaryGreen.withValues(
+                            alpha: 0.8,
+                          ),
                           fontWeight: FontWeight.w500,
                         ),
                       ),

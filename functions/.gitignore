@@ -8,3 +8,8 @@ typings/
 # Node.js dependency directory
 node_modules/
 *.local
+dist/
+build/
+coverage/
+*.log
+.env*

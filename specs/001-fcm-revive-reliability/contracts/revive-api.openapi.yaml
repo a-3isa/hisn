@@ -1,0 +1,350 @@
+openapi: 3.0.3
+info:
+  title: FCM Revive Reliability API
+  version: 1.0.0
+  description: Contracts for revive signal ingestion, incident visibility, and safe replay operations.
+servers:
+  - url: https://us-central1-hisn-5b20c.cloudfunctions.net/reviveApi
+security:
+  - BearerAuth: []
+paths:
+  /v1/revive/signals:
+    post:
+      summary: Ingest revive trigger signal
+      operationId: ingestReviveSignal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignalIngestRequest"
+      responses:
+        "202":
+          description: Signal accepted and mapped to an incident
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalIngestResponse"
+        "400":
+          description: Invalid signal payload
+        "401":
+          description: Missing or invalid authentication
+        "403":
+          description: Caller not authorized to submit revive signals
+  /v1/revive/incidents/{incidentId}:
+    get:
+      summary: Get incident summary and state
+      operationId: getRecoveryIncident
+      parameters:
+        - in: path
+          name: incidentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Incident details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryIncident"
+        "400":
+          description: Invalid incident identifier
+        "401":
+          description: Missing or invalid authentication
+        "403":
+          description: Caller not authorized to view incident details
+        "404":
+          description: Incident not found
+  /v1/revive/incidents/{incidentId}/deliveries:
+    get:
+      summary: List delivery records for an incident
+      operationId: listIncidentDeliveries
+      parameters:
+        - in: path
+          name: incidentId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+            enum: [recovering, failed, expired, delivered]
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - in: query
+          name: pageToken
+          schema:
+            type: string
+        - in: query
+          name: categories
+          schema:
+            type: string
+          description: Comma-separated category filter for operator status views.
+        - in: query
+          name: onlyUnexpired
+          schema:
+            type: boolean
+          description: When true, returns only non-expired records.
+      responses:
+        "200":
+          description: Delivery list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NotificationDeliveryRecord"
+                  nextPageToken:
+                    type: string
+                    nullable: true
+        "400":
+          description: Invalid query parameters or incident identifier
+        "401":
+          description: Missing or invalid authentication
+        "403":
+          description: Caller not authorized to view incident deliveries
+        "404":
+          description: Incident not found
+  /v1/revive/replays:
+    post:
+      summary: Create replay job for eligible failed records
+      operationId: createReplayJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplayRequest"
+      responses:
+        "202":
+          description: Replay job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayJob"
+        "400":
+          description: Invalid replay request
+        "401":
+          description: Missing or invalid authentication
+        "403":
+          description: Caller lacks replay permission
+  /v1/revive/replays/{replayJobId}:
+    get:
+      summary: Get replay job status
+      operationId: getReplayJob
+      parameters:
+        - in: path
+          name: replayJobId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Replay job details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayJob"
+        "400":
+          description: Invalid replay job identifier
+        "401":
+          description: Missing or invalid authentication
+        "403":
+          description: Caller not authorized to view replay job details
+        "404":
+          description: Replay job not found
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SignalIngestRequest:
+      type: object
+      required:
+        - signalType
+        - observedAt
+        - source
+      properties:
+        signalType:
+          type: string
+          enum: [provider_outage, app_failure_threshold]
+        observedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+        sustainedWindowSeconds:
+          type: integer
+          minimum: 1
+          default: 30
+        consecutiveFailures:
+          type: integer
+          minimum: 0
+        failureWindowSeconds:
+          type: integer
+          minimum: 1
+        metadata:
+          type: object
+          additionalProperties: true
+    SignalIngestResponse:
+      type: object
+      required:
+        - incidentId
+        - status
+      properties:
+        incidentId:
+          type: string
+        status:
+          type: string
+          enum: [detecting, active]
+        acceptedAt:
+          type: string
+          format: date-time
+    RecoveryIncident:
+      type: object
+      required:
+        - incidentId
+        - status
+        - triggerSources
+        - startedAt
+      properties:
+        incidentId:
+          type: string
+        status:
+          type: string
+          enum: [detecting, active, stabilizing, resolved]
+        triggerSources:
+          type: array
+          items:
+            type: string
+            enum: [provider_outage, app_failure_threshold]
+        startedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        impactedCategories:
+          type: array
+          items:
+            type: string
+    NotificationDeliveryRecord:
+      type: object
+      required:
+        - deliveryRecordId
+        - notificationId
+        - recipientId
+        - category
+        - state
+        - validUntil
+      properties:
+        deliveryRecordId:
+          type: string
+        notificationId:
+          type: string
+        recipientId:
+          type: string
+        category:
+          type: string
+        state:
+          type: string
+          enum: [queued, recovering, delivered, failed, expired]
+        validUntil:
+          type: string
+          format: date-time
+        incidentId:
+          type: string
+          nullable: true
+        idempotencyKey:
+          type: string
+        lastAttemptAt:
+          type: string
+          format: date-time
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+    ReplayRequest:
+      type: object
+      required:
+        - requestedBy
+        - selection
+      properties:
+        requestedBy:
+          type: string
+        incidentId:
+          type: string
+          nullable: true
+        statusViewedAt:
+          type: string
+          format: date-time
+          description: Optional timestamp of the operator status view used for SC-005 latency measurement.
+        selection:
+          type: object
+          required:
+            - states
+          properties:
+            recipientIds:
+              type: array
+              minItems: 1
+              maxItems: 5000
+              items:
+                type: string
+            categories:
+              type: array
+              items:
+                type: string
+            states:
+              type: array
+              items:
+                type: string
+                enum: [failed, recovering]
+            onlyUnexpired:
+              type: boolean
+              default: true
+            maxRecipients:
+              type: integer
+              minimum: 1
+              maximum: 5000
+              default: 5000
+    ReplayJob:
+      type: object
+      required:
+        - replayJobId
+        - status
+        - targetCount
+        - processedCount
+        - deliveredCount
+        - requestedAt
+      properties:
+        replayJobId:
+          type: string
+        status:
+          type: string
+          enum: [requested, running, completed, partially_completed, failed]
+        targetCount:
+          type: integer
+        processedCount:
+          type: integer
+        deliveredCount:
+          type: integer
+        requestedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true

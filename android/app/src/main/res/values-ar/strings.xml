@@ -17,6 +17,9 @@
     <string name="notification_action_dismiss">إغلاق</string>
     <string name="hisn_ul_muslim">حصن المسلم</string>
     <string name="quran_kareem">القرآن الكريم</string>
+    <string name="quran_ref_surah_ayah">سورة %1$s : آية %2$s</string>
+    <string name="quran_ref_surah_range">سورة %1$s : %2$s - %3$s</string>
+    <string name="quran_ref_surah_to_surah">سورة %1$s : %2$s - سورة %3$s : %4$s</string>
 
     <!-- Notification channels -->
     <string name="notification_channel_monitor">المراقبة</string>

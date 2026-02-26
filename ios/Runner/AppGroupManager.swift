@@ -162,6 +162,20 @@ class AppGroupManager {
         return (title, body, userInfo, intervalMinutes, lastDismissTime)
     }
 
+    /// Mark content reminder notification as consumed (tap or dismiss).
+    /// Updates last-dismiss timestamp and optionally clears stale payload so
+    /// native surfaces do not replay the same content before Flutter refreshes.
+    static func markContentNotificationConsumed(clearPayload: Bool = true) {
+        guard let defaults = getUserDefaults() else { return }
+        let nowMs = Int(Date().timeIntervalSince1970 * 1000)
+        defaults.set(nowMs, forKey: KEY_LAST_DISMISS_TIME)
+        if clearPayload {
+            defaults.removeObject(forKey: KEY_CONTENT_TITLE)
+            defaults.removeObject(forKey: KEY_CONTENT_BODY)
+            defaults.removeObject(forKey: KEY_CONTENT_USERINFO)
+        }
+    }
+
     static func writeBlockedBundleIds(_ bundleIds: [String]) {
         getUserDefaults()?.set(bundleIds, forKey: KEY_BLOCKED_BUNDLE_IDS)
     }

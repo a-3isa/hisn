@@ -78,7 +78,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
     private val prefetchRunnable = Runnable {
         try {
-            nextOverlayContent = ContentManager.getContentWithMetadata(applicationContext)
+            // Read-only prefetch to avoid consuming scheduled payload ahead of display.
+            nextOverlayContent = ContentManager.getContentSnapshotForNotification(applicationContext)
             debugLog {
                 "Prefetch complete: type=${nextOverlayContent?.contentType} " +
                     "(surah=${nextOverlayContent?.surahId} ayah=${nextOverlayContent?.ayahNum})"
@@ -104,8 +105,29 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     Log.d(TAG, "Received ACTION_OVERLAY_SHOWN - starting prefetch for next cycle")
                     prefetchContent()
                 }
+                ACTION_CONTENT_NOTIFICATION_CONSUMED -> {
+                    Log.d(TAG, "Received ACTION_CONTENT_NOTIFICATION_CONSUMED - refreshing prefetched content")
+                    nextOverlayContent = null
+                    prefetchContent()
+                }
                 ACTION_QURAN_POSITION_MANUALLY_SET -> {
                     Log.d(TAG, "Received ACTION_QURAN_POSITION_MANUALLY_SET - invalidating stale prefetched content")
+                    // Cross-process SharedPreferences may be stale in this service process.
+                    // If sender provided indices, write them locally first so prefetch uses
+                    // the latest manual position immediately.
+                    val explicitLastDisplayed = intent.getIntExtra("last_displayed_index", -1)
+                    val explicitPrefetch = intent.getIntExtra("prefetch_index", -1)
+                    if (explicitLastDisplayed >= 0 && explicitPrefetch >= 0) {
+                        getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, explicitLastDisplayed.toLong())
+                            .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, explicitPrefetch.toLong())
+                            .commit()
+                        Log.d(
+                            TAG,
+                            "Applied explicit manual Quran indices in service process: last=$explicitLastDisplayed next=$explicitPrefetch"
+                        )
+                    }
                     nextOverlayContent = null
                     // If an old content notification is still visible, dismiss it so next one uses fresh Quran position.
                     try {
@@ -141,6 +163,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel"
         const val CONTENT_NOTIFICATION_ID = 1002
         const val ACTION_CONTENT_NOTIFICATION_TAPPED = "com.ahmed.hisn.CONTENT_NOTIFICATION_TAPPED"
+        const val ACTION_CONTENT_NOTIFICATION_CONSUMED = "com.ahmed.hisn.CONTENT_NOTIFICATION_CONSUMED"
         const val ACTION_QURAN_POSITION_MANUALLY_SET = "com.ahmed.hisn.QURAN_POSITION_MANUALLY_SET"
         
         // Reliability heartbeat with reduced wake frequency to lower battery impact.
@@ -298,6 +321,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         val filter = android.content.IntentFilter().apply {
             addAction(OverlayService.ACTION_OVERLAY_DISMISSED)
             addAction(OverlayService.ACTION_OVERLAY_SHOWN)
+            addAction(ACTION_CONTENT_NOTIFICATION_CONSUMED)
             addAction(ACTION_QURAN_POSITION_MANUALLY_SET)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -330,6 +354,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val filter = android.content.IntentFilter().apply {
                 addAction(OverlayService.ACTION_OVERLAY_DISMISSED)
                 addAction(OverlayService.ACTION_OVERLAY_SHOWN)
+                addAction(ACTION_CONTENT_NOTIFICATION_CONSUMED)
                 addAction(ACTION_QURAN_POSITION_MANUALLY_SET)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -499,6 +524,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
     override fun onSharedPreferenceChanged(sharedPreferences: android.content.SharedPreferences?, key: String?) {
         val prefs = sharedPreferences ?: getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        val isQuranPositionKey = key == Constants.PrefKeys.CONTENT_INDEX_QURAN ||
+            key == "quran_content_index" ||
+            key == Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX ||
+            key == "quran_last_displayed_index"
+        val isScheduledContentKey = key == Constants.PrefKeys.SCHEDULED_CONTENT ||
+            key == "scheduled_content"
         val shouldHandle = key == KEY_BLOCKED_APPS ||
             key == "flutter.$KEY_BLOCKED_APPS" ||
             key == KEY_CONTENT_NOTIFICATION_INTERVAL ||
@@ -509,6 +540,25 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             key == "flutter.$KEY_SHOW_OVERLAY_DURING_USAGE" ||
             key == KEY_INTERRUPTION_INTERVAL ||
             key == "flutter.$KEY_INTERRUPTION_INTERVAL"
+        if (isScheduledContentKey) {
+            val hasScheduledPayload = !prefs
+                .getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
+                .isNullOrEmpty()
+            if (hasScheduledPayload) {
+                Log.d(TAG, "Scheduled payload updated ($key) - refreshing in-memory prefetch")
+                nextOverlayContent = null
+                prefetchContent()
+            } else {
+                // Important: do not prefetch fallback content immediately when scheduled payload is
+                // consumed/cleared; otherwise we can overwrite the just-refreshed Quran prefetch
+                // with random native Hisn/Quran content before overlay display.
+                Log.d(TAG, "Scheduled payload cleared ($key) - keeping current in-memory prefetch")
+            }
+        } else if (isQuranPositionKey) {
+            Log.d(TAG, "Quran position changed ($key) - invalidating in-memory prefetch")
+            nextOverlayContent = null
+            prefetchContent()
+        }
         if (shouldHandle) {
             loadBlockedApps()
             refreshRuntimeConfig(prefs)
@@ -959,12 +1009,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val missingDailyChecks = checkForIncompleteMorningEveningChecks()
             
             val intent = Intent(this, OverlayService::class.java).apply {
-                // Attach PREFETCHED content if available
-                if (nextOverlayContent != null) {
-                    putExtra("prefetched_content", nextOverlayContent)
-                    Log.d(TAG, "Attached prefetched content: ${nextOverlayContent?.contentType}")
-                }
-                
                 if (missedPrayers.isNotEmpty()) {
                     // Convert list to JSON string
                     val jsonArray = org.json.JSONArray()
@@ -1322,17 +1366,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 startMonitoring()
             }
             
-            val content = ContentManager.getContentSnapshotForNotification(applicationContext)
+            val eventId = ContentProgressCoordinator.newEventId(
+                ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED
+            )
+            val content = ContentManager.getContentWithMetadata(applicationContext)
             val sessionId = StatsRecorder.newNotificationSessionId()
-            // Advance index so overlay/last-read and next notification stay in sync
-            when (content.contentType) {
-                "quran" -> ContentManager.advanceQuranIndexAfterDisplay(
-                    applicationContext, 
-                    content.lastSurahId, 
-                    content.lastAyahNum
-                )
-                "hisn" -> ContentManager.advanceHisnIndexAfterDisplay(applicationContext)
-            }
             
             val now = System.currentTimeMillis()
             val deleteIntent = Intent(this, ContentNotificationDismissReceiver::class.java).apply {
@@ -1387,6 +1425,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
             getSystemService(NotificationManager::class.java).notify(CONTENT_NOTIFICATION_ID, notification)
+            ContentProgressCoordinator.consumeProvidedContent(
+                context = applicationContext,
+                channel = ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED,
+                eventId = eventId,
+                content = content
+            )
 
             StatsRecorder.recordNotificationShown(
                 context = applicationContext,

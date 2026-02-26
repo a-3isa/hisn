@@ -46,6 +46,9 @@ class AyahMenuDialog extends StatelessWidget {
   @override
   Widget build(BuildContext overlayContext) {
     final rootContext = context;
+    final localeCode = Localizations.localeOf(overlayContext).languageCode;
+    final setLastReadTooltip =
+        localeCode == 'ar' ? 'تحديد كآخر موضع قراءة' : 'Set as last read';
 
     void close() {
       QuranCtrl.instance.state.isShowMenu.value = false;
@@ -185,36 +188,39 @@ class AyahMenuDialog extends StatelessWidget {
                           ayah != null) {
                         addDividerIfNeeded();
                         widgets.add(
-                          GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onTap: () {
-                              final a = ayah!;
-                              int resolvedSurah = a.surahNumber ?? 0;
-                              if (resolvedSurah <= 0) {
-                                try {
-                                  resolvedSurah = QuranCtrl.instance
-                                      .getSurahDataByAyahUQ(a.ayahUQNumber)
-                                      .surahNumber;
-                                } catch (_) {
-                                  resolvedSurah = 0;
+                          Tooltip(
+                            message: setLastReadTooltip,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onTap: () {
+                                final a = ayah!;
+                                int resolvedSurah = a.surahNumber ?? 0;
+                                if (resolvedSurah <= 0) {
+                                  try {
+                                    resolvedSurah = QuranCtrl.instance
+                                        .getSurahDataByAyahUQ(a.ayahUQNumber)
+                                        .surahNumber;
+                                  } catch (_) {
+                                    resolvedSurah = 0;
+                                  }
                                 }
-                              }
-                              if (resolvedSurah <= 0) {
+                                if (resolvedSurah <= 0) {
+                                  close();
+                                  return;
+                                }
                                 close();
-                                return;
-                              }
-                              close();
-                              QuranCtrl.instance.onSaveLastRead!(
-                                surah: resolvedSurah,
-                                ayah: a.ayahNumber,
-                                page: QuranCtrl
-                                    .instance.state.currentPageNumber.value,
-                              );
-                            },
-                            child: Icon(
-                              Icons.menu_book_rounded,
-                              color: s.playIconColor,
-                              size: s.iconSize,
+                                QuranCtrl.instance.onSaveLastRead!(
+                                  surah: resolvedSurah,
+                                  ayah: a.ayahNumber,
+                                  page: QuranCtrl
+                                      .instance.state.currentPageNumber.value,
+                                );
+                              },
+                              child: Icon(
+                                Icons.bookmark_added_rounded,
+                                color: s.playIconColor,
+                                size: s.iconSize,
+                              ),
                             ),
                           ),
                         );
