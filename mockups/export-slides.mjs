@@ -12,6 +12,7 @@ const slides = [
   { id: 'slide4', name: 'hisn_store_04_integration.png' },
   { id: 'slide5', name: 'hisn_store_05_quran.png' },
   { id: 'slide6', name: 'hisn_store_06_final.png' },
+  { id: 'slide7', name: 'hisn_store_07_prayer_widget.png' },
 ];
 
 const WIDTH = 1290;

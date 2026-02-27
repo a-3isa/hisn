@@ -10,7 +10,12 @@
 		D0C20001000000000000000E /* ShieldAction.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20001000000000000000D /* ShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		D0C20002000000000000000E /* ShieldConfiguration.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20002000000000000000D /* ShieldConfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		D0C20004000000000000000E /* DeviceActivityMonitor.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20004000000000000000D /* DeviceActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		D0C20005000000000000000E /* PrayerTimesWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D0C20005000000000000000D /* PrayerTimesWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		D0C200040000000000000006 /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200040000000000000003 /* DeviceActivityMonitorExtension.swift */; };
+		D0C200050000000000000006 /* PrayerTimesWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200050000000000000003 /* PrayerTimesWidgetBundle.swift */; };
+		D0C200050000000000000016 /* PrayerTimesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200050000000000000013 /* PrayerTimesWidget.swift */; };
+		D0C200050000000000000017 /* PrayerTimesSmallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200050000000000000014 /* PrayerTimesSmallView.swift */; };
+		D0C200050000000000000018 /* PrayerTimesMediumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200050000000000000015 /* PrayerTimesMediumView.swift */; };
 		D0C200010000000000000006 /* ShieldActionExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200010000000000000003 /* ShieldActionExtension.swift */; };
 		D0C200020000000000000006 /* ShieldConfigurationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C200020000000000000003 /* ShieldConfigurationExtension.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -95,6 +100,13 @@
 		D0C200040000000000000003 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
 		D0C200040000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0C200040000000000000005 /* DeviceActivityMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DeviceActivityMonitor.entitlements; sourceTree = "<group>"; };
+		D0C20005000000000000000D /* PrayerTimesWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PrayerTimesWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0C200050000000000000003 /* PrayerTimesWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetBundle.swift; sourceTree = "<group>"; };
+		D0C200050000000000000013 /* PrayerTimesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidget.swift; sourceTree = "<group>"; };
+		D0C200050000000000000014 /* PrayerTimesSmallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesSmallView.swift; sourceTree = "<group>"; };
+		D0C200050000000000000015 /* PrayerTimesMediumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesMediumView.swift; sourceTree = "<group>"; };
+		D0C200050000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D0C200050000000000000005 /* PrayerTimesWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PrayerTimesWidget.entitlements; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -162,6 +174,19 @@
 			path = DeviceActivityMonitor;
 			sourceTree = "<group>";
 		};
+		D0C200050000000000000002 /* PrayerTimesWidget */ = {
+			isa = PBXGroup;
+			children = (
+				D0C200050000000000000003 /* PrayerTimesWidgetBundle.swift */,
+				D0C200050000000000000013 /* PrayerTimesWidget.swift */,
+				D0C200050000000000000014 /* PrayerTimesSmallView.swift */,
+				D0C200050000000000000015 /* PrayerTimesMediumView.swift */,
+				D0C200050000000000000004 /* Info.plist */,
+				D0C200050000000000000005 /* PrayerTimesWidget.entitlements */,
+			);
+			path = PrayerTimesWidget;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -192,6 +217,7 @@
 				D0C200010000000000000002 /* ShieldAction */,
 				D0C200020000000000000002 /* ShieldConfiguration */,
 				D0C200040000000000000002 /* DeviceActivityMonitor */,
+				D0C200050000000000000002 /* PrayerTimesWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -203,6 +229,7 @@
 				D0C20001000000000000000D /* ShieldAction.appex */,
 				D0C20002000000000000000D /* ShieldConfiguration.appex */,
 				D0C20004000000000000000D /* DeviceActivityMonitor.appex */,
+				D0C20005000000000000000D /* PrayerTimesWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -281,6 +308,22 @@
 			productReference = D0C20004000000000000000D /* DeviceActivityMonitor.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D0C200050000000000000001 /* PrayerTimesWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0C200050000000000000009 /* Build configuration list for PBXNativeTarget "PrayerTimesWidgetExtension" */;
+			buildPhases = (
+				D0C200050000000000000007 /* Sources */,
+				D0C200050000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PrayerTimesWidgetExtension;
+			productName = PrayerTimesWidgetExtension;
+			productReference = D0C20005000000000000000D /* PrayerTimesWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		331C8080294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "RunnerTests" */;
@@ -357,6 +400,7 @@
 				D0C200010000000000000001 /* ShieldAction */,
 				D0C200020000000000000001 /* ShieldConfiguration */,
 				D0C200040000000000000001 /* DeviceActivityMonitor */,
+				D0C200050000000000000001 /* PrayerTimesWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -377,6 +421,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D0C200040000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0C200050000000000000008 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -460,6 +511,17 @@
 			buildActionMask = 2147483647;
 			files = (
 				D0C200040000000000000006 /* DeviceActivityMonitorExtension.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0C200050000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0C200050000000000000006 /* PrayerTimesWidgetBundle.swift in Sources */,
+				D0C200050000000000000016 /* PrayerTimesWidget.swift in Sources */,
+				D0C200050000000000000017 /* PrayerTimesSmallView.swift in Sources */,
+				D0C200050000000000000018 /* PrayerTimesMediumView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -690,6 +752,67 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.DeviceActivityMonitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
+		D0C20005000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PrayerTimesWidget/PrayerTimesWidget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PrayerTimesWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.PrayerTimesWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D0C20005000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PrayerTimesWidget/PrayerTimesWidget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PrayerTimesWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.PrayerTimesWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D0C20005000000000000000C /* Profile */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PrayerTimesWidget/PrayerTimesWidget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 4486W538CK;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PrayerTimesWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ahmed.hisn.PrayerTimesWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -1103,6 +1226,16 @@
 				D0C20004000000000000000A /* Debug */,
 				D0C20004000000000000000B /* Release */,
 				D0C20004000000000000000C /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D0C200050000000000000009 /* Build configuration list for PBXNativeTarget "PrayerTimesWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0C20005000000000000000A /* Debug */,
+				D0C20005000000000000000B /* Release */,
+				D0C20005000000000000000C /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

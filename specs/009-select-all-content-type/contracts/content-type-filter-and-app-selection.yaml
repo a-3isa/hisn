@@ -1,0 +1,33 @@
+# Content Type Filter and App Selection Contract
+# 009-select-all-content-type
+# Documents persistence and behavior; no new API surface.
+
+description: |
+  - Content type preference is the single source of truth for which content types
+    may be shown (Quran, Adhkar, or both). When only one type is enabled and
+    no content of that type is available, the system may show the other type as fallback.
+  - App selection set is persisted and synced to native; select all / deselect all
+    operate on in-scope list (full or filtered) and persist via existing storage.
+
+storage:
+  blocked_apps:
+    flutter_key: "hesn_blocked_apps"   # or project constant
+    native_key: "blocked_apps_list"     # SharedPreferences key for native
+    format: list of { packageName, name?, enabled? }  # existing BlockedApp shape
+  content_preferences:
+    part_of: app settings (contentPreferences / content_enabled_quran, content_enabled_adhkar)
+    values: ["quran"] | ["adhkar"] | ["quran", "adhkar"]
+
+content_filter_behavior:
+  when_scheduling_or_displaying:
+    - Read settings (isQuranEnabled, isAdhkarEnabled).
+    - Primary paths: schedule only enabled type(s).
+    - Fallback path (e.g. ContentManager.allContent): filter pool by enabled types
+      before selection; if pool empty for enabled type(s), allow fallback to other type.
+  fallback_rule: If selected type has no content available, MAY show the other type.
+
+select_all_behavior:
+  scope: Full list when no search/filter; currently visible (filtered) list when filter active.
+  control: Single toggle; label "Select all" vs "Deselect all" by whether all in-scope are selected.
+  when_empty_or_loading: Control visible but disabled; do not persist empty selection as meaningful.
+  after_action: Persist via saveBlockedApps + saveBlockedAppsListForNative (existing).

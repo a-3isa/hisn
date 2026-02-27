@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import CoreLocation
 import UserNotifications
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, CLLocationManagerDelegate {
@@ -672,6 +673,26 @@ import UserNotifications
       }
     case "testAdhan":
       prayerNotificationScheduler.scheduleTestAdhanNotification()
+      result(true)
+    case "syncWidgetData":
+      if let args = call.arguments as? [String: Any] {
+        let fajr = (args["fajr"] as? NSNumber)?.int64Value ?? 0
+        let dhuhr = (args["dhuhr"] as? NSNumber)?.int64Value ?? 0
+        let asr = (args["asr"] as? NSNumber)?.int64Value ?? 0
+        let maghrib = (args["maghrib"] as? NSNumber)?.int64Value ?? 0
+        let isha = (args["isha"] as? NSNumber)?.int64Value ?? 0
+        let language = args["language"] as? String ?? "ar"
+        let enabled = args["enabled"] as? Bool ?? false
+        AppGroupManager.writePrayerWidgetData(
+          fajr: fajr, dhuhr: dhuhr, asr: asr, maghrib: maghrib, isha: isha,
+          language: language, enabled: enabled
+        )
+      }
+      result(true)
+    case "refreshPrayerWidget":
+      if #available(iOS 14.0, *) {
+        WidgetCenter.shared.reloadAllTimelines()
+      }
       result(true)
     case "requestLocationPermission":
       requestLocationPermission(result: result)

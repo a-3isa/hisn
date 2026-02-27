@@ -32,4 +32,8 @@
     <string name="notification_channel_adhan_description">Prayer time notifications</string>
     <string name="notification_channel_prayer_alarm">Prayer alarm</string>
     <string name="notification_channel_prayer_alarm_description">Prayer time alarms</string>
+
+    <!-- Widget descriptions -->
+    <string name="widget_prayer_small_desc">Compact prayer times</string>
+    <string name="widget_prayer_medium_desc">Prayer times with Hijri date and countdown</string>
 </resources>

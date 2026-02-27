@@ -184,6 +184,37 @@ class AppGroupManager {
         getUserDefaults()?.stringArray(forKey: KEY_BLOCKED_BUNDLE_IDS) ?? []
     }
 
+    // MARK: - Prayer Widget Data
+    static func writePrayerWidgetData(
+        fajr: Int64, dhuhr: Int64, asr: Int64, maghrib: Int64, isha: Int64,
+        language: String, enabled: Bool
+    ) {
+        guard let defaults = getUserDefaults() else { return }
+        defaults.set(fajr, forKey: "widget_prayer_fajr")
+        defaults.set(dhuhr, forKey: "widget_prayer_dhuhr")
+        defaults.set(asr, forKey: "widget_prayer_asr")
+        defaults.set(maghrib, forKey: "widget_prayer_maghrib")
+        defaults.set(isha, forKey: "widget_prayer_isha")
+        defaults.set(language, forKey: "widget_prayer_language")
+        defaults.set(enabled, forKey: "widget_prayer_enabled")
+    }
+
+    static func readPrayerWidgetData() -> [String: Any]? {
+        guard let defaults = getUserDefaults() else { return nil }
+        guard defaults.bool(forKey: "widget_prayer_enabled") else { return nil }
+        let fajr = Int64(defaults.integer(forKey: "widget_prayer_fajr"))
+        guard fajr > 0 else { return nil }
+        return [
+            "fajr": fajr,
+            "dhuhr": Int64(defaults.integer(forKey: "widget_prayer_dhuhr")),
+            "asr": Int64(defaults.integer(forKey: "widget_prayer_asr")),
+            "maghrib": Int64(defaults.integer(forKey: "widget_prayer_maghrib")),
+            "isha": Int64(defaults.integer(forKey: "widget_prayer_isha")),
+            "language": defaults.string(forKey: "widget_prayer_language") ?? "ar",
+            "enabled": true
+        ]
+    }
+
     // MARK: - Stats Event Queue (App Group)
     static func enqueueStatsEvent(
         type: String,

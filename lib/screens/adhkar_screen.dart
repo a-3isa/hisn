@@ -37,6 +37,8 @@ class _AdhkarScreenState extends State<AdhkarScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Pre-warm database so detail screen loads instantly when user taps a category
+    unawaited(DatabaseService().initialize().catchError((_) {}));
     // Always load fresh to check time constraints
     _loadCategories();
   }
@@ -403,34 +405,36 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                     // Category name
                     Row(
                       children: [
-                        Text(
-                          adhkarCategoryNames.containsKey(category.id)
-                              ? (LocaleHelper.isArabic
-                                    ? (adhkarCategoryNames[category
-                                              .id]?['ar'] ??
-                                          category.nameAr)
-                                    : (adhkarCategoryNames[category
-                                              .id]?['en'] ??
-                                          category.nameEn ??
-                                          category.nameAr))
-                              : (LocaleHelper.isArabic
-                                    ? category.nameAr
-                                    : (category.nameEn ?? category.nameAr)),
-                          style: TextStyle(
-                            fontFamily: LocaleHelper.isArabic
-                                ? 'Amiri'
-                                : 'Inter',
-                            fontSize: LocaleHelper.isArabic ? 18 : 14,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).textTheme.bodyLarge?.color,
+                        Expanded(
+                          child: Text(
+                            adhkarCategoryNames.containsKey(category.id)
+                                ? (LocaleHelper.isArabic
+                                      ? (adhkarCategoryNames[category
+                                                .id]?['ar'] ??
+                                            category.nameAr)
+                                      : (adhkarCategoryNames[category
+                                                .id]?['en'] ??
+                                            category.nameEn ??
+                                            category.nameAr))
+                                : (LocaleHelper.isArabic
+                                      ? category.nameAr
+                                      : (category.nameEn ?? category.nameAr)),
+                            style: TextStyle(
+                              fontFamily: LocaleHelper.isArabic
+                                  ? 'Amiri'
+                                  : 'Inter',
+                              fontSize: LocaleHelper.isArabic ? 18 : 14,
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).textTheme.bodyLarge?.color,
+                            ),
+                            textDirection: LocaleHelper.isArabic
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          textDirection: LocaleHelper.isArabic
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Icon(
                           Icons.arrow_forward_ios_rounded,
                           size: 14,

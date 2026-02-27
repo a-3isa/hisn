@@ -13,6 +13,7 @@ import 'package:android_intent_plus/flag.dart';
 import '../utils/constants.dart';
 import '../models/app_settings.dart';
 import '../services/services.dart';
+import '../services/prayer_service_helper.dart';
 import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
@@ -31,6 +32,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with WidgetsBindingObserver {
   late AppSettings _settings;
   bool _isLoading = true;
+  bool _isPrayerTrackingActionInProgress = false;
   final bool _showPermissionsSection = false;
   final Set<String> _expandedSections = {};
 
@@ -63,6 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _saveSettings() async {
+    final oldPrefs = ref.read(settingsNotifierProvider).value.contentPreferences;
     // T047: Persist Content Preferences (Quran/Adhkar) to SharedPreferences
     await StorageService.saveSettings(_settings);
     // T049: Update frequency manager with interruption_interval_minutes
@@ -72,6 +75,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     await AppMonitorService().syncUnlockDuration(
       _settings.interruptionIntervalMinutes,
     );
+
+    // When content type preference changes, clear stale scheduled content
+    // so the next display picks content matching the new preference (FR-006).
+    if (!_listEquals(oldPrefs, _settings.contentPreferences)) {
+      await StorageService.clearScheduledContent();
+      await ContentScheduler().scheduleNextContent(force: true);
+    }
+  }
+
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   void _updateSettings(AppSettings Function(AppSettings) updater) {
@@ -480,6 +498,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Widget _buildAdhanSection(AppLocalizations l10n) {
+    final prayerSettings = StorageService.loadPrayerSettings();
+    final showLocationHelper =
+        !_settings.prayerTrackingEnabled && !prayerSettings.enabled;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -527,10 +549,277 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     _updateSettings((s) => s.copyWith(adhanVibrate: value)),
                 activeThumbColor: AppConstants.primaryGreen,
               ),
+              _buildPrayerTrackingTile(
+                l10n,
+                showLocationHelper: showLocationHelper,
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPrayerTrackingTile(
+    AppLocalizations l10n, {
+    required bool showLocationHelper,
+  }) {
+    final warningColor = Theme.of(context).colorScheme.error;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          title: Text(
+            l10n.prayerTrackingLabel,
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              fontSize: 15,
+            ),
+          ),
+          subtitle: Text(
+            l10n.prayerTrackingHint,
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ),
+          value: _settings.prayerTrackingEnabled,
+          onChanged: _isPrayerTrackingActionInProgress
+              ? null
+              : (value) => _handlePrayerTrackingToggle(value, l10n: l10n),
+          activeThumbColor: AppConstants.primaryGreen,
+        ),
+        if (showLocationHelper)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 16),
+            child: Text(
+              l10n.prayerTrackingLocationNotSet,
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 11,
+                color: warningColor,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _handlePrayerTrackingToggle(
+    bool enable, {
+    required AppLocalizations l10n,
+  }) async {
+    if (_isPrayerTrackingActionInProgress) {
+      return;
+    }
+
+    setState(() {
+      _isPrayerTrackingActionInProgress = true;
+    });
+
+    try {
+      if (enable) {
+        final currentPrayerSettings = StorageService.loadPrayerSettings();
+        if (currentPrayerSettings.enabled) {
+          _updateSettings((s) => s.copyWith(prayerTrackingEnabled: true));
+          await PrayerServiceHelper.updatePrayerSettings(
+            currentPrayerSettings.copyWith(enabled: true),
+          );
+          return;
+        }
+
+        await _showLocationSetupBottomSheet(l10n);
+        return;
+      }
+
+      _updateSettings((s) => s.copyWith(prayerTrackingEnabled: false));
+      final currentPrayerSettings = StorageService.loadPrayerSettings();
+      await PrayerServiceHelper.updatePrayerSettings(
+        currentPrayerSettings.copyWith(enabled: false),
+      );
+    } finally {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isPrayerTrackingActionInProgress = false;
+      });
+    }
+  }
+
+  Future<void> _showLocationSetupBottomSheet(AppLocalizations l10n) async {
+    bool isResolvingLocation = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            Future<void> handleEnableLocation() async {
+              if (isResolvingLocation) {
+                return;
+              }
+
+              setSheetState(() {
+                isResolvingLocation = true;
+              });
+
+              final permissionGranted =
+                  await PrayerServiceHelper.requestLocationPermission();
+              if (!permissionGranted) {
+                if (sheetContext.mounted) {
+                  Navigator.of(sheetContext).pop();
+                }
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(l10n.prayerTrackingPermissionDenied),
+                    ),
+                  );
+                }
+                return;
+              }
+
+              final location = await PrayerServiceHelper.getCurrentLocation();
+              if (location == null ||
+                  !location.containsKey('latitude') ||
+                  !location.containsKey('longitude')) {
+                if (sheetContext.mounted) {
+                  Navigator.of(sheetContext).pop();
+                }
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(l10n.prayerTrackingLocationFetchFailed),
+                    ),
+                  );
+                }
+                return;
+              }
+
+              final updatedPrayerSettings = StorageService.loadPrayerSettings()
+                  .copyWith(
+                    enabled: true,
+                    latitude: location['latitude']!,
+                    longitude: location['longitude']!,
+                  );
+
+              _updateSettings((s) => s.copyWith(prayerTrackingEnabled: true));
+              await PrayerServiceHelper.updatePrayerSettings(
+                updatedPrayerSettings,
+              );
+
+              if (sheetContext.mounted) {
+                Navigator.of(sheetContext).pop();
+              }
+            }
+
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  20 + MediaQuery.of(sheetContext).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).dividerColor,
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l10n.prayerTrackingLocationRequiredTitle,
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.prayerTrackingLocationRequiredBody,
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 13,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isResolvingLocation
+                            ? null
+                            : handleEnableLocation,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.primaryGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: isResolvingLocation
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                l10n.prayerTrackingEnableLocation,
+                                style: TextStyle(
+                                  fontFamily: LocaleHelper.isArabic
+                                      ? 'Amiri'
+                                      : 'Inter',
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: isResolvingLocation
+                            ? null
+                            : () => Navigator.of(sheetContext).pop(),
+                        child: Text(
+                          l10n.prayerTrackingNotNow,
+                          style: TextStyle(
+                            fontFamily: LocaleHelper.isArabic
+                                ? 'Amiri'
+                                : 'Inter',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

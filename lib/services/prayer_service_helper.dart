@@ -85,6 +85,10 @@ class PrayerServiceHelper {
         await stopPrayerScheduler();
         await startPrayerScheduler();
 
+        try {
+          await _channel.invokeMethod('refreshPrayerWidget');
+        } catch (_) {}
+
         if (kDebugMode) {
           print(
             '[PrayerServiceHelper] Prayer settings updated and scheduler restarted',
@@ -93,6 +97,9 @@ class PrayerServiceHelper {
       } else {
         // Stop scheduler if disabled
         await stopPrayerScheduler();
+        try {
+          await _channel.invokeMethod('refreshPrayerWidget');
+        } catch (_) {}
         if (kDebugMode) {
           print('[PrayerServiceHelper] Prayer tracking disabled');
         }

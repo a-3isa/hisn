@@ -1424,7 +1424,26 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
-            getSystemService(NotificationManager::class.java).notify(CONTENT_NOTIFICATION_ID, notification)
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            val persisted = prefs.edit()
+                .putBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, true)
+                .putLong(KEY_CONTENT_NOTIFICATION_SHOWN_AT, now)
+                .putLong(KEY_LAST_CONTENT_NOTIFICATION_SHOW, now)
+                .putString(Constants.PrefKeys.CONTENT_NOTIFICATION_SESSION_ID, sessionId)
+                .commit()
+            if (!persisted) {
+                Log.e(TAG, "Failed to persist content-notification state before notify()")
+                return
+            }
+
+            try {
+                getSystemService(NotificationManager::class.java)
+                    .notify(CONTENT_NOTIFICATION_ID, notification)
+            } catch (notifyError: Exception) {
+                prefs.edit().putBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, false).apply()
+                throw notifyError
+            }
+
             ContentProgressCoordinator.consumeProvidedContent(
                 context = applicationContext,
                 channel = ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED,
@@ -1443,14 +1462,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 categoryName = content.categoryName,
                 adhkarId = content.adhkarId.takeIf { it > 0 }
             )
-
-            getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, true)
-                .putLong(KEY_CONTENT_NOTIFICATION_SHOWN_AT, now)
-                .putLong(KEY_LAST_CONTENT_NOTIFICATION_SHOW, now)
-                .putString(Constants.PrefKeys.CONTENT_NOTIFICATION_SESSION_ID, sessionId)
-                .apply()
             val logDetails = if (content.contentType == "quran") {
                 "surah=${content.surahId} ayah=${content.ayahNum}"
             } else {

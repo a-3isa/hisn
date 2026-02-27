@@ -62,6 +62,15 @@
   "adhanMuteHint": "إظهار إشعار وقت الصلاة دون تشغيل صوت الأذان",
   "adhanVibrateLabel": "اهتزاز عند الأذان",
   "adhanVibrateHint": "اهتزاز الجهاز عند ظهور إشعار الأذان",
+  "prayerTrackingLabel": "تتبع أوقات الصلاة",
+  "prayerTrackingHint": "احسب أوقات الصلاة بناءً على موقعك",
+  "prayerTrackingLocationNotSet": "⚠ الموقع غير مُعيَّن — اضغط للإعداد",
+  "prayerTrackingLocationRequiredTitle": "📍 الموقع مطلوب",
+  "prayerTrackingLocationRequiredBody": "لحساب أوقات الصلاة بدقة، يحتاج تطبيق حصن إلى موقعك الجغرافي. سيبقى تتبع الصلاة متوقفًا حتى يتم تحديد الموقع.",
+  "prayerTrackingEnableLocation": "تفعيل الموقع",
+  "prayerTrackingNotNow": "ليس الآن",
+  "prayerTrackingPermissionDenied": "تم رفض إذن الموقع. يبقى تتبع الصلاة متوقفًا.",
+  "prayerTrackingLocationFetchFailed": "تعذر تحديد موقعك. يبقى تتبع الصلاة متوقفًا.",
   "showOverlayDuringUsageLabel": "إظهار الشاشة أثناء استخدام التطبيق",
   "showOverlayDuringUsageHint": "إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)",
   "settingsTitle": "الإعدادات",
@@ -171,5 +180,8 @@
   "reviewPromptTitle": "حصن يناسبك؟",
   "reviewPromptMessage": "إذا كان حصن يساعدك على ذكر الله، تقييمك السريع يعني لنا الكثير.",
   "reviewPromptRate": "قيّم على المتجر",
-  "reviewPromptLater": "لاحقاً"
+  "reviewPromptLater": "لاحقاً",
+
+  "appSelectionSelectAll": "تحديد الكل",
+  "appSelectionDeselectAll": "إلغاء تحديد الكل"
 }

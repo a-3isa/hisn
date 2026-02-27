@@ -340,6 +340,19 @@ class PrayerService {
         },
       );
 
+      final settings = StorageService.loadPrayerSettings();
+      try {
+        await _channel.invokeMethod('syncWidgetData', {
+          'fajr': todayPrayerTimes.fajr.millisecondsSinceEpoch,
+          'dhuhr': todayPrayerTimes.dhuhr.millisecondsSinceEpoch,
+          'asr': todayPrayerTimes.asr.millisecondsSinceEpoch,
+          'maghrib': todayPrayerTimes.maghrib.millisecondsSinceEpoch,
+          'isha': todayPrayerTimes.isha.millisecondsSinceEpoch,
+          'language': StorageService.loadSettings().language,
+          'enabled': settings.enabled,
+        });
+      } catch (_) {}
+
       if (kDebugMode) {
         ErrorHandler.logInfo(
           'PrayerService: Prayer times synced to native storage (Next Occurrences)',

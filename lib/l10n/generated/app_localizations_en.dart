@@ -201,6 +201,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adhanVibrateHint => 'Vibrate when adhan notification is shown';
 
   @override
+  String get prayerTrackingLabel => 'Track prayer times';
+
+  @override
+  String get prayerTrackingHint =>
+      'Calculate prayer times based on your location';
+
+  @override
+  String get prayerTrackingLocationNotSet =>
+      '⚠ Location not set — tap to set up';
+
+  @override
+  String get prayerTrackingLocationRequiredTitle => '📍 Location Required';
+
+  @override
+  String get prayerTrackingLocationRequiredBody =>
+      'To calculate accurate prayer times, Hisn needs your location. Prayer tracking will stay off until location is set.';
+
+  @override
+  String get prayerTrackingEnableLocation => 'Enable Location';
+
+  @override
+  String get prayerTrackingNotNow => 'Not Now';
+
+  @override
+  String get prayerTrackingPermissionDenied =>
+      'Location permission denied. Prayer tracking remains off.';
+
+  @override
+  String get prayerTrackingLocationFetchFailed =>
+      'Couldn\'t determine your location. Prayer tracking remains off.';
+
+  @override
   String get showOverlayDuringUsageLabel => 'Show overlay during app usage';
 
   @override
@@ -540,4 +572,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewPromptLater => 'Maybe Later';
+
+  @override
+  String get appSelectionSelectAll => 'Select all';
+
+  @override
+  String get appSelectionDeselectAll => 'Deselect all';
 }

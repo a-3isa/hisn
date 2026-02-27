@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
+import '../services/database_service.dart';
+import '../services/storage_service.dart';
 import '../utils/constants.dart';
 
 /// AdhkarDetailScreen displays adhkar items from a category with counters.
@@ -24,7 +26,13 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
   final PageController _pageController = PageController();
   List<AdhkarItem> _adhkarList = [];
   bool _isLoading = true;
+  bool _isFetching = false;
+  String? _error;
   int _currentIndex = 0;
+
+  Future<void> _saveCurrentCategoryPosition(int index) async {
+    await StorageService.saveAdhkarCategoryLastIndex(widget.category.id, index);
+  }
 
   @override
   void initState() {
@@ -39,35 +47,109 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
   }
 
   Future<void> _loadAdhkar() async {
+    if (_isFetching) return;
+    _isFetching = true;
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
+
+    int retryCount = 0;
+    const maxRetries = 3;
     try {
-      final adhkar = await _adhkarService.getAdhkarForCategory(
-        widget.category.id,
-      );
-      if (adhkar.isEmpty) {
-        // Try by category name as fallback
-        final adhkarByName = await _adhkarService.getAdhkarForCategoryName(
-          widget.category.nameAr,
-        );
-        if (mounted) {
-          setState(() {
-            _adhkarList = adhkarByName;
-            _isLoading = false;
+      while (retryCount < maxRetries) {
+        try {
+          // CRITICAL: Ensure database is ready before loading adhkar.
+          // User may navigate here before main app's background init completes.
+          await DatabaseService()
+              .initialize()
+              .timeout(const Duration(seconds: 25), onTimeout: () {
+            throw TimeoutException('Database initialization timed out');
           });
+
+          await _adhkarService.initialize().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () {
+              throw TimeoutException('Adhkar service initialization timed out');
+            },
+          );
+
+          final adhkar = await _adhkarService
+              .getAdhkarForCategory(widget.category.id)
+              .timeout(
+                const Duration(seconds: 15),
+                onTimeout: () {
+                  throw TimeoutException('Loading adhkar timed out');
+                },
+              );
+
+          final list = adhkar.isEmpty
+              ? await _adhkarService
+                    .getAdhkarForCategoryName(widget.category.nameAr)
+                    .timeout(
+                      const Duration(seconds: 15),
+                      onTimeout: () {
+                        throw TimeoutException(
+                          'Loading adhkar by name timed out',
+                        );
+                      },
+                    )
+              : adhkar;
+
+          if (mounted) {
+            final savedIndex = StorageService.getAdhkarCategoryLastIndex(
+              widget.category.id,
+            );
+            final initialIndex = list.isEmpty
+                ? 0
+                : savedIndex.clamp(0, list.length - 1);
+            setState(() {
+              _adhkarList = list;
+              _currentIndex = initialIndex;
+              _isLoading = false;
+              _error = null;
+            });
+            if (list.isNotEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _pageController.jumpToPage(initialIndex);
+              });
+            }
+          }
+          _isFetching = false;
+          return;
+        } on TimeoutException catch (e) {
+          debugPrint('[AdhkarDetailScreen] Timeout (attempt ${retryCount + 1}): $e');
+        } catch (e) {
+          debugPrint('[AdhkarDetailScreen] Load error (attempt ${retryCount + 1}): $e');
         }
-      } else {
-        if (mounted) {
-          setState(() {
-            _adhkarList = adhkar;
-            _isLoading = false;
-          });
+
+        retryCount++;
+        if (retryCount < maxRetries) {
+          final delayMs = 800 * retryCount;
+          await Future.delayed(Duration(milliseconds: delayMs));
+          DatabaseService().retryInitialization();
+          _adhkarService.clearCache();
         }
       }
-    } catch (e) {
       if (mounted) {
         setState(() {
+          _error = 'تعذر تحميل الأذكار. حاول مرة أخرى';
           _isLoading = false;
         });
       }
+    } catch (e) {
+      debugPrint('[AdhkarDetailScreen] Fatal load error: $e');
+      if (mounted) {
+        setState(() {
+          _error = 'تعذر تحميل الأذكار. حاول مرة أخرى';
+          _isLoading = false;
+        });
+      }
+    } finally {
+      _isFetching = false;
     }
   }
 
@@ -261,6 +343,40 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     if (_isLoading) {
       return const Center(
         child: CircularProgressIndicator(color: AppConstants.primaryGreen),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 48,
+                color: AppConstants.error,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 18,
+                  color: AppConstants.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _loadAdhkar,
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -634,10 +750,14 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
 
       // Auto-advance to next if available
       if (_currentIndex < _adhkarList.length - 1) {
+        final nextIndex = _currentIndex + 1;
+        await _saveCurrentCategoryPosition(nextIndex);
         await _pageController.nextPage(
           duration: const Duration(milliseconds: 400),
           curve: Curves.easeInOut,
         );
+      } else {
+        await _saveCurrentCategoryPosition(_currentIndex);
       }
     }
   }

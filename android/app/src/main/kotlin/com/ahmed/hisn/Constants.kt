@@ -26,9 +26,12 @@ object Constants {
         const val APP_LANGUAGE = "flutter.app_language"
         /** Flutter-scheduled content JSON for overlay (single source of truth when set). */
         const val SCHEDULED_CONTENT = "flutter.scheduled_content"
+        const val CONTENT_ENABLED_QURAN = "flutter.content_enabled_quran"
+        const val CONTENT_ENABLED_ADHKAR = "flutter.content_enabled_adhkar"
         const val ADHAN_MUTED = "flutter.adhan_muted"
         const val ADHAN_VIBRATE = "flutter.adhan_vibrate"
         const val SHOW_OVERLAY_DURING_USAGE = "flutter.show_overlay_during_usage"
+        const val PRAYER_ENABLED = "flutter.prayer_enabled"
     }
 
     object PrayerKeys {

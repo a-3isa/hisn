@@ -112,16 +112,14 @@ class _SurahScreenState extends State<SurahScreen> {
   }
 
   Future<void> _syncSchedulerAfterManualMark() async {
-    if (Platform.isAndroid) {
-      // Native coordinator applies manual reset and triggers Flutter refill.
-      return;
-    }
     try {
       await ContentScheduler().scheduleNextQuranContent(force: true);
-      await StorageService.notifyNativeQuranPositionUpdated();
-      final refreshed = StorageService.getNextScheduledContent();
-      if (refreshed != null) {
-        await AppMonitorService().syncAyahDataToAppGroup(refreshed);
+      if (!Platform.isAndroid) {
+        await StorageService.notifyNativeQuranPositionUpdated();
+        final refreshed = StorageService.getNextScheduledContent();
+        if (refreshed != null) {
+          await AppMonitorService().syncAyahDataToAppGroup(refreshed);
+        }
       }
     } catch (_) {}
   }

@@ -204,6 +204,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     super.didChangeAppLifecycleState(state);
     // Reload data when app returns to foreground (after user dismissed overlay)
     if (state == AppLifecycleState.resumed) {
+      // Always refresh the Continue Reading card; keep heavy loads throttled.
+      ref.invalidate(lastReadCardProvider);
       // OPTIMIZATION: Throttle reloads to at most once per 30 seconds
       final now = DateTime.now();
       if (_lastLoadTime == null ||

@@ -1,0 +1,143 @@
+# Widget Data Bridge Contract
+# Defines the data interface between Flutter and native widget code
+# Branch: 010-prayer-times-widget
+# Date: 2026-02-26
+
+---
+# ============================================================
+# ANDROID: SharedPreferences (FlutterSharedPreferences)
+# ============================================================
+# The Android widget reads from the same SharedPreferences file
+# that Flutter writes to. No additional bridge needed.
+# File: FlutterSharedPreferences (Context.MODE_PRIVATE)
+
+android:
+  storage: SharedPreferences
+  file: FlutterSharedPreferences
+
+  # Existing keys (already written by PrayerService.syncPrayerTimesToNative)
+  existing_keys:
+    prayer_time_today_fajr:
+      native_key: "flutter.prayer_time_today_fajr"
+      type: int  # milliseconds since epoch
+      written_by: StorageService.savePrayerTimesForNative()
+    prayer_time_today_dhuhr:
+      native_key: "flutter.prayer_time_today_dhuhr"
+      type: int
+      written_by: StorageService.savePrayerTimesForNative()
+    prayer_time_today_asr:
+      native_key: "flutter.prayer_time_today_asr"
+      type: int
+      written_by: StorageService.savePrayerTimesForNative()
+    prayer_time_today_maghrib:
+      native_key: "flutter.prayer_time_today_maghrib"
+      type: int
+      written_by: StorageService.savePrayerTimesForNative()
+    prayer_time_today_isha:
+      native_key: "flutter.prayer_time_today_isha"
+      type: int
+      written_by: StorageService.savePrayerTimesForNative()
+    app_language:
+      native_key: "flutter.app_language"
+      type: string  # "ar" or "en"
+      default: "ar"
+      written_by: StorageService.saveSettings()
+
+  # New key (to be added)
+  new_keys:
+    prayer_enabled:
+      native_key: "flutter.prayer_enabled"
+      type: boolean
+      default: false
+      written_by: StorageService.savePrayerSettings()
+      purpose: "Widget shows UNCONFIGURED state when false"
+
+  # Widget update signal
+  update_signal:
+    mechanism: explicit_broadcast
+    action: "android.appwidget.action.APPWIDGET_UPDATE"
+    trigger: "After PrayerService.syncPrayerTimesToNative() completes"
+    method_channel: "com.ahmed.app/prayer"
+    method_name: "refreshPrayerWidget"
+
+# ============================================================
+# iOS: App Group UserDefaults (group.com.ahmed.hisn)
+# ============================================================
+# WidgetKit runs in a separate process and cannot access
+# UserDefaults.standard. Data must be in App Group.
+
+ios:
+  storage: UserDefaults
+  suite_name: "group.com.ahmed.hisn"
+  managed_by: AppGroupManager
+
+  # New keys (all new — prayer times not yet in App Group)
+  new_keys:
+    widget_prayer_fajr:
+      key: "widget_prayer_fajr"
+      type: Int64  # milliseconds since epoch
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_dhuhr:
+      key: "widget_prayer_dhuhr"
+      type: Int64
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_asr:
+      key: "widget_prayer_asr"
+      type: Int64
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_maghrib:
+      key: "widget_prayer_maghrib"
+      type: Int64
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_isha:
+      key: "widget_prayer_isha"
+      type: Int64
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_language:
+      key: "widget_prayer_language"
+      type: String  # "ar" or "en"
+      default: "ar"
+      written_by: AppGroupManager.writePrayerWidgetData()
+    widget_prayer_enabled:
+      key: "widget_prayer_enabled"
+      type: Bool
+      default: false
+      written_by: AppGroupManager.writePrayerWidgetData()
+
+  # Widget update signal
+  update_signal:
+    mechanism: WidgetCenter.shared.reloadAllTimelines()
+    trigger: "After AppGroupManager.writePrayerWidgetData() completes"
+    method_channel: "com.ahmed.app/prayer"
+    method_name: "refreshPrayerWidget"
+
+# ============================================================
+# METHOD CHANNEL CONTRACT
+# ============================================================
+# New method added to existing "com.ahmed.app/prayer" channel
+
+method_channel:
+  name: "com.ahmed.app/prayer"
+  new_methods:
+    refreshPrayerWidget:
+      direction: flutter_to_native
+      arguments: null
+      return: bool  # true on success
+      behavior:
+        android: "Sends ACTION_APPWIDGET_UPDATE broadcast for prayer widget component"
+        ios: "Calls WidgetCenter.shared.reloadAllTimelines()"
+
+    syncWidgetData:
+      direction: flutter_to_native
+      arguments:
+        fajr: int      # ms timestamp
+        dhuhr: int
+        asr: int
+        maghrib: int
+        isha: int
+        language: string  # "ar" or "en"
+        enabled: bool
+      return: bool
+      behavior:
+        android: "No-op (data already in SharedPreferences)"
+        ios: "Writes to App Group via AppGroupManager.writePrayerWidgetData()"

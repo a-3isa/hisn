@@ -45,6 +45,106 @@ void main() {
     });
 
     test(
+      'themeLocaleNotifier is initialized from loaded settings in init',
+      () async {
+        final seededSettings = AppSettings.defaults().copyWith(
+          theme: 'light',
+          appLanguage: 'en',
+        );
+
+        await StorageService.resetForTesting();
+        SharedPreferences.setMockInitialValues({
+          'hesn_app_settings': seededSettings.toJsonString(),
+        });
+        await StorageService.init();
+
+        final themeLocale = StorageService.themeLocaleNotifier.value;
+        expect(themeLocale.theme, 'light');
+        expect(themeLocale.appLanguage, 'en');
+      },
+    );
+
+    test(
+      'themeLocaleNotifier does not fire for non-theme or locale changes',
+      () async {
+        final settings = StorageService.loadSettings();
+        var listenerCallCount = 0;
+
+        void listener() {
+          listenerCallCount++;
+        }
+
+        StorageService.themeLocaleNotifier.addListener(listener);
+        try {
+          await StorageService.saveSettings(
+            settings.copyWith(adhanMuted: !settings.adhanMuted),
+          );
+        } finally {
+          StorageService.themeLocaleNotifier.removeListener(listener);
+        }
+
+        expect(listenerCallCount, 0);
+        expect(StorageService.themeLocaleNotifier.value.theme, settings.theme);
+        expect(
+          StorageService.themeLocaleNotifier.value.appLanguage,
+          settings.appLanguage,
+        );
+      },
+    );
+
+    test('themeLocaleNotifier fires when theme changes', () async {
+      final settings = StorageService.loadSettings();
+      final updatedTheme = settings.theme == 'dark' ? 'light' : 'dark';
+      var listenerCallCount = 0;
+
+      void listener() {
+        listenerCallCount++;
+      }
+
+      StorageService.themeLocaleNotifier.addListener(listener);
+      try {
+        await StorageService.saveSettings(
+          settings.copyWith(theme: updatedTheme),
+        );
+      } finally {
+        StorageService.themeLocaleNotifier.removeListener(listener);
+      }
+
+      expect(listenerCallCount, 1);
+      expect(StorageService.themeLocaleNotifier.value.theme, updatedTheme);
+      expect(
+        StorageService.themeLocaleNotifier.value.appLanguage,
+        settings.appLanguage,
+      );
+    });
+
+    test('themeLocaleNotifier fires when app language changes', () async {
+      final settings = StorageService.loadSettings();
+      final updatedLanguage = settings.appLanguage == 'ar' ? 'en' : 'ar';
+      var listenerCallCount = 0;
+
+      void listener() {
+        listenerCallCount++;
+      }
+
+      StorageService.themeLocaleNotifier.addListener(listener);
+      try {
+        await StorageService.saveSettings(
+          settings.copyWith(appLanguage: updatedLanguage),
+        );
+      } finally {
+        StorageService.themeLocaleNotifier.removeListener(listener);
+      }
+
+      expect(listenerCallCount, 1);
+      expect(StorageService.themeLocaleNotifier.value.theme, settings.theme);
+      expect(
+        StorageService.themeLocaleNotifier.value.appLanguage,
+        updatedLanguage,
+      );
+    });
+
+    test(
       'savePrayerTimesForNative writes next and today prayer keys',
       () async {
         await StorageService.savePrayerTimesForNative(

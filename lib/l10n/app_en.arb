@@ -69,6 +69,15 @@
   "adhanMuteHint": "Show prayer time notification without playing adhan audio",
   "adhanVibrateLabel": "Vibrate for adhan",
   "adhanVibrateHint": "Vibrate when adhan notification is shown",
+  "prayerTrackingLabel": "Track prayer times",
+  "prayerTrackingHint": "Calculate prayer times based on your location",
+  "prayerTrackingLocationNotSet": "⚠ Location not set — tap to set up",
+  "prayerTrackingLocationRequiredTitle": "📍 Location Required",
+  "prayerTrackingLocationRequiredBody": "To calculate accurate prayer times, Hisn needs your location. Prayer tracking will stay off until location is set.",
+  "prayerTrackingEnableLocation": "Enable Location",
+  "prayerTrackingNotNow": "Not Now",
+  "prayerTrackingPermissionDenied": "Location permission denied. Prayer tracking remains off.",
+  "prayerTrackingLocationFetchFailed": "Couldn't determine your location. Prayer tracking remains off.",
   "showOverlayDuringUsageLabel": "Show overlay during app usage",
   "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)",
   "settingsTitle": "Settings",
@@ -207,5 +216,8 @@
   "reviewPromptTitle": "Enjoying Hisn?",
   "reviewPromptMessage": "If Hisn helps you remember Allah, a quick rating would mean a lot to us.",
   "reviewPromptRate": "Rate on Store",
-  "reviewPromptLater": "Maybe Later"
+  "reviewPromptLater": "Maybe Later",
+
+  "appSelectionSelectAll": "Select all",
+  "appSelectionDeselectAll": "Deselect all"
 }

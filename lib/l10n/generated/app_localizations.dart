@@ -464,6 +464,60 @@ abstract class AppLocalizations {
   /// **'Vibrate when adhan notification is shown'**
   String get adhanVibrateHint;
 
+  /// No description provided for @prayerTrackingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Track prayer times'**
+  String get prayerTrackingLabel;
+
+  /// No description provided for @prayerTrackingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculate prayer times based on your location'**
+  String get prayerTrackingHint;
+
+  /// No description provided for @prayerTrackingLocationNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'⚠ Location not set — tap to set up'**
+  String get prayerTrackingLocationNotSet;
+
+  /// No description provided for @prayerTrackingLocationRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'📍 Location Required'**
+  String get prayerTrackingLocationRequiredTitle;
+
+  /// No description provided for @prayerTrackingLocationRequiredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'To calculate accurate prayer times, Hisn needs your location. Prayer tracking will stay off until location is set.'**
+  String get prayerTrackingLocationRequiredBody;
+
+  /// No description provided for @prayerTrackingEnableLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Location'**
+  String get prayerTrackingEnableLocation;
+
+  /// No description provided for @prayerTrackingNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Now'**
+  String get prayerTrackingNotNow;
+
+  /// No description provided for @prayerTrackingPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission denied. Prayer tracking remains off.'**
+  String get prayerTrackingPermissionDenied;
+
+  /// No description provided for @prayerTrackingLocationFetchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t determine your location. Prayer tracking remains off.'**
+  String get prayerTrackingLocationFetchFailed;
+
   /// No description provided for @showOverlayDuringUsageLabel.
   ///
   /// In en, this message translates to:
@@ -1075,6 +1129,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Maybe Later'**
   String get reviewPromptLater;
+
+  /// No description provided for @appSelectionSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get appSelectionSelectAll;
+
+  /// No description provided for @appSelectionDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get appSelectionDeselectAll;
 }
 
 class _AppLocalizationsDelegate

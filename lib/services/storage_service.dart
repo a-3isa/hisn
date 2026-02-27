@@ -88,6 +88,8 @@ class StorageService {
   static const String _keySmartAdhkarIndex = 'hesn_smart_adhkar_index';
   static const String _keyFavoriteAdhkarIndex = 'hesn_favorite_adhkar_index';
   static const String _keyGeneralAdhkarIndex = 'hesn_general_adhkar_index';
+  static const String _keyAdhkarCategoryLastIndexPrefix =
+      'hesn_adhkar_category_last_index_';
   static const String _keyAdhkarCounters = 'hesn_adhkar_counters';
   static const String _keyAdhkarLastReset = 'hesn_adhkar_last_reset';
   static const String _keyBookmarks = 'hesn_bookmarks';
@@ -122,6 +124,10 @@ class StorageService {
     AppSettings.defaults(),
   );
 
+  /// Derived notifier that only changes when theme or app language changes.
+  static final ValueNotifier<({String theme, String? appLanguage})>
+  themeLocaleNotifier = ValueNotifier((theme: 'dark', appLanguage: 'ar'));
+
   /// Initialize storage services (SharedPreferences only - single persistence)
   ///
   /// Must be called before any other storage operations.
@@ -135,7 +141,9 @@ class StorageService {
     }
 
     try {
-      _nativePrefs = await SharedPreferences.getInstance();
+      _nativePrefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 3),
+      );
       if (kDebugMode) {
         ErrorHandler.logInfo(
           'StorageService: SharedPreferences initialized (single persistence)',
@@ -146,6 +154,10 @@ class StorageService {
       try {
         final settings = loadSettings();
         settingsNotifier.value = settings;
+        themeLocaleNotifier.value = (
+          theme: settings.theme,
+          appLanguage: settings.appLanguage,
+        );
 
         // CRITICAL: Sync interval to native SharedPreferences on init
         // This ensures native AccessibilityService has correct interval from startup
@@ -278,6 +290,14 @@ class StorageService {
 
       // Update notifier
       settingsNotifier.value = settings;
+      final currentThemeLocale = themeLocaleNotifier.value;
+      if (currentThemeLocale.theme != settings.theme ||
+          currentThemeLocale.appLanguage != settings.appLanguage) {
+        themeLocaleNotifier.value = (
+          theme: settings.theme,
+          appLanguage: settings.appLanguage,
+        );
+      }
 
       // Sync to native preferences for Android accessibility service
       if (_nativePrefs != null) {
@@ -917,6 +937,27 @@ class StorageService {
     }
   }
 
+  /// Get last opened item index for a specific adhkar category.
+  static int getAdhkarCategoryLastIndex(int categoryId) {
+    _ensureInitialized();
+    return _getInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId') ?? 0;
+  }
+
+  /// Save last opened item index for a specific adhkar category.
+  static Future<void> saveAdhkarCategoryLastIndex(
+    int categoryId,
+    int index,
+  ) async {
+    _ensureInitialized();
+    try {
+      await _setInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId', index);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[StorageService] Error saving category last index: $e');
+      }
+    }
+  }
+
   // ================== Pre-Cached Content (Stay & Still) ==================
 
   /// Save pre-selected content for the next overlay display.
@@ -1159,6 +1200,7 @@ class StorageService {
     try {
       final jsonString = settings.toJsonString();
       await _setString('hesn_prayer_settings', jsonString);
+      await _nativePrefs?.setBool('prayer_enabled', settings.enabled);
       if (kDebugMode) {
         print('[StorageService] Prayer settings saved');
       }

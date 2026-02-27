@@ -2,6 +2,7 @@
 // Hesn - Your Spiritual Fortress
 // Main entry point for the application
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -24,10 +25,10 @@ import 'injection.dart';
 import 'services/services.dart';
 import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
-import 'models/app_settings.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/intervention_overlay_screen.dart';
+import 'providers/app_state_providers.dart';
 import 'services/overlay_navigation_handler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -64,13 +65,24 @@ void main() async {
   // Handle background messages (Top-level handler remains in main.dart)
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
+  if (kDebugMode) debugPrint('[Main] Startup: checking overlay launch');
   // Check if this is an overlay launch before heavy Quran initialization.
   bool isOverlay = await _checkIfOverlay();
   if (kDebugMode) debugPrint('[Main] Is overlay launch: $isOverlay');
 
   if (!isOverlay) {
     // QuranLibrary.init() registers InternetConnectionService internally
-    await QuranLibrary.init();
+    try {
+      if (kDebugMode) debugPrint('[Main] Startup: QuranLibrary.init begin');
+      await QuranLibrary.init().timeout(const Duration(seconds: 12));
+      if (kDebugMode) debugPrint('[Main] Startup: QuranLibrary.init done');
+    } catch (e, stackTrace) {
+      ErrorHandler.logError(
+        'QuranLibrary init failed/timed out; continuing app startup',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   // Set preferred orientations
@@ -93,20 +105,15 @@ void main() async {
   );
 
   // T056: New architecture enabled by default (feature flags removed)
+  if (kDebugMode) debugPrint('[Main] Startup: configureDependencies begin');
   await configureDependencies();
+  if (kDebugMode) debugPrint('[Main] Startup: configureDependencies done');
 
   if (isOverlay) {
+    if (kDebugMode) debugPrint('[Main] Startup: run OverlayApp');
     runApp(const ProviderScope(child: OverlayApp()));
   } else {
-    // CRITICAL: Initialize StorageService before app runs
-    try {
-      await StorageService.init();
-      // 008-app-review-popup: count main-app cold start (overlay path does not run here)
-      await StorageService.incrementReviewMainAppOpenCount();
-    } catch (e) {
-      ErrorHandler.logError('StorageService init failed', error: e);
-      // HesnAppLoader will show error UI and retry if init failed
-    }
+    if (kDebugMode) debugPrint('[Main] Startup: run HesnAppLoader');
     runApp(const ProviderScope(child: HesnAppLoader()));
   }
 }
@@ -119,7 +126,7 @@ Future<bool> _checkIfOverlay() async {
   try {
     final blockedPackage = await channel
         .invokeMethod('getBlockedPackage')
-        .timeout(const Duration(milliseconds: 50), onTimeout: () => null);
+        .timeout(const Duration(milliseconds: 200), onTimeout: () => null);
 
     if (kDebugMode) {
       debugPrint('[Main] Blocked package: $blockedPackage');
@@ -168,40 +175,18 @@ class HesnAppLoader extends StatefulWidget {
   State<HesnAppLoader> createState() => _HesnAppLoaderState();
 }
 
-class _HesnAppLoaderState extends State<HesnAppLoader>
-    with WidgetsBindingObserver {
+class _HesnAppLoaderState extends State<HesnAppLoader> {
   bool _showOnboarding = true;
   String? _initError;
   bool _isRetrying = false;
   bool _isClearingData = false;
-  AppLifecycleState? _lastLifecycleState;
+  bool _didRecordMainAppOpen = false;
+  bool _didRecordAppLaunch = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _showOnboarding = !StorageService.isOnboardingComplete();
     _initializeBackgroundServices();
-    StorageService.incrementAppLaunchCount();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
-    // 008-app-review-popup: count only when returning from background (not on first resumed after cold start)
-    final prev = _lastLifecycleState;
-    _lastLifecycleState = state;
-    if (state == AppLifecycleState.resumed &&
-        (prev == AppLifecycleState.paused ||
-            prev == AppLifecycleState.inactive)) {
-      StorageService.incrementReviewMainAppOpenCount();
-    }
   }
 
   Future<void> _initializeBackgroundServices() async {
@@ -222,6 +207,25 @@ class _HesnAppLoaderState extends State<HesnAppLoader>
     // }
 
     try {
+      // Keep first frame non-blocking by initializing storage here with timeout.
+      if (!StorageService.isInitialized) {
+        await StorageService.init().timeout(const Duration(seconds: 4));
+      }
+      final showOnboarding = !StorageService.isOnboardingComplete();
+      if (mounted && _showOnboarding != showOnboarding) {
+        setState(() => _showOnboarding = showOnboarding);
+      } else {
+        _showOnboarding = showOnboarding;
+      }
+      if (!_didRecordAppLaunch) {
+        await StorageService.incrementAppLaunchCount();
+        _didRecordAppLaunch = true;
+      }
+      if (!_didRecordMainAppOpen) {
+        await StorageService.incrementReviewMainAppOpenCount();
+        _didRecordMainAppOpen = true;
+      }
+
       // Load settings and blocked apps immediately
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
@@ -278,6 +282,13 @@ class _HesnAppLoaderState extends State<HesnAppLoader>
 
       if (mounted) setState(() => _initError = null);
       ErrorHandler.logInfo('Background services initialized successfully');
+    } on TimeoutException catch (e, st) {
+      ErrorHandler.logError(
+        'Background init timed out',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) setState(() => _initError = 'startup_timeout');
     } catch (e, st) {
       ErrorHandler.logError('Background init failed', error: e, stackTrace: st);
       if (mounted) setState(() => _initError = e.toString());
@@ -458,21 +469,22 @@ class _HesnAppLoaderState extends State<HesnAppLoader>
 final RouteObserver<ModalRoute<void>> appRouteObserver =
     RouteObserver<ModalRoute<void>>();
 
-class HesnApp extends StatefulWidget {
+class HesnApp extends ConsumerStatefulWidget {
   final bool showOnboarding;
 
   const HesnApp({super.key, this.showOnboarding = false});
 
   @override
-  State<HesnApp> createState() => _HesnAppState();
+  ConsumerState<HesnApp> createState() => _HesnAppState();
 }
 
-class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
+class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   static const platform = MethodChannel('com.ahmed.app/monitor');
   static const _contentNotificationChannel = MethodChannel(
     'com.ahmed.app/content_notification',
   );
+  AppLifecycleState? _lastLifecycleState;
 
   @override
   void initState() {
@@ -490,6 +502,16 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // 008-app-review-popup: count only when returning from background (not on first resumed after cold start)
+    final prev = _lastLifecycleState;
+    _lastLifecycleState = state;
+    if (state == AppLifecycleState.resumed &&
+        (prev == AppLifecycleState.paused ||
+            prev == AppLifecycleState.inactive)) {
+      StorageService.incrementReviewMainAppOpenCount();
+    }
+
     if (state == AppLifecycleState.resumed) {
       // Ensure FCM health_check topic is subscribed (retry if initial sub failed)
       FirebaseService().ensureHealthCheckTopicSubscribed().catchError((_) {});
@@ -530,63 +552,74 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     required bool navigateToContent,
     dynamic callArguments,
   }) async {
-    // Android progression is native-owned (single consumer).
-    if (Platform.isAndroid) {
-      await StorageService.reloadNativePrefsForLastRead();
-      await Future.delayed(const Duration(milliseconds: 50));
-    } else {
-      // iOS flow keeps Flutter-managed refill behavior.
-      await StorageService.clearScheduledContent();
-      await ContentScheduler().scheduleNextContent(
-        force: true,
-        refillOnly: true,
-        refillOnlyAfterQuran: false,
+    try {
+      // Android progression is native-owned (single consumer).
+      if (Platform.isAndroid) {
+        await StorageService.reloadNativePrefsForLastRead();
+        await Future.delayed(const Duration(milliseconds: 50));
+      } else {
+        // iOS flow keeps Flutter-managed refill behavior.
+        await StorageService.clearScheduledContent();
+        await ContentScheduler().scheduleNextContent(
+          force: true,
+          refillOnly: true,
+          refillOnlyAfterQuran: false,
+        );
+        if (Platform.isIOS && AppConstants.useFamilyControls) {
+          final refreshed = StorageService.getNextScheduledContent();
+          if (refreshed != null) {
+            await AppMonitorService().syncAyahDataToAppGroup(refreshed);
+          }
+        }
+      }
+
+      await StorageService.setLastContentNotificationDismissTime(
+        DateTime.now().millisecondsSinceEpoch,
       );
-      if (Platform.isIOS && AppConstants.useFamilyControls) {
-        final refreshed = StorageService.getNextScheduledContent();
-        if (refreshed != null) {
-          await AppMonitorService().syncAyahDataToAppGroup(refreshed);
-        }
-      }
-    }
-    await StorageService.setLastContentNotificationDismissTime(
-      DateTime.now().millisecondsSinceEpoch,
-    );
-    await StorageService.setContentNotificationShowing(false);
+      await StorageService.setContentNotificationShowing(false);
 
-    if (!navigateToContent) {
-      await StorageService.clearContentNotificationNavigationArgs();
+      if (!navigateToContent) {
+        await StorageService.clearContentNotificationNavigationArgs();
+        if (kDebugMode) {
+          debugPrint('[Main] Content notification cleared (no navigation)');
+        }
+        return;
+      }
+
+      // T040: Navigate to the content that was shown (use userInfo from notification tap, else stored)
+      final passedArgs = callArguments as Map?;
+      Map<String, dynamic>? navArgs;
+      if (passedArgs != null && passedArgs.isNotEmpty) {
+        navArgs = Map<String, dynamic>.from(passedArgs);
+      } else {
+        navArgs = StorageService.getContentNotificationNavigationArgs();
+      }
+      if (navArgs != null) {
+        await StorageService.clearContentNotificationNavigationArgs();
+        final normalized = _normalizeContentNotificationNavArgs(navArgs);
+        if (Platform.isIOS &&
+            (normalized['contentType'] as String?) == 'quran') {
+          final surahId = normalized['surahId'] as int?;
+          final ayahNum = normalized['ayahNum'] as int?;
+          if (surahId != null &&
+              ayahNum != null &&
+              surahId > 0 &&
+              ayahNum > 0) {
+            await StorageService.setLastReadFromVerse(
+              surah: surahId,
+              ayah: ayahNum,
+            );
+          }
+        }
+        await _handleNavigation(normalized);
+      }
       if (kDebugMode) {
-        debugPrint('[Main] Content notification cleared (no navigation)');
+        debugPrint(
+          '[Main] Content notification dismissed; navigated to content',
+        );
       }
-      return;
-    }
-
-    // T040: Navigate to the content that was shown (use userInfo from notification tap, else stored)
-    final passedArgs = callArguments as Map?;
-    Map<String, dynamic>? navArgs;
-    if (passedArgs != null && passedArgs.isNotEmpty) {
-      navArgs = Map<String, dynamic>.from(passedArgs);
-    } else {
-      navArgs = StorageService.getContentNotificationNavigationArgs();
-    }
-    if (navArgs != null) {
-      await StorageService.clearContentNotificationNavigationArgs();
-      final normalized = _normalizeContentNotificationNavArgs(navArgs);
-      if (Platform.isIOS && (normalized['contentType'] as String?) == 'quran') {
-        final surahId = normalized['surahId'] as int?;
-        final ayahNum = normalized['ayahNum'] as int?;
-        if (surahId != null && ayahNum != null && surahId > 0 && ayahNum > 0) {
-          await StorageService.setLastReadFromVerse(
-            surah: surahId,
-            ayah: ayahNum,
-          );
-        }
-      }
-      await _handleNavigation(normalized);
-    }
-    if (kDebugMode) {
-      debugPrint('[Main] Content notification dismissed; navigated to content');
+    } finally {
+      ref.invalidate(lastReadCardProvider);
     }
   }
 
@@ -755,8 +788,8 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
     _checkPendingInterrupt();
   }
 
-  static const int _kPendingNavMaxRetries = 5;
-  static const Duration _kPendingNavRetryDelay = Duration(milliseconds: 50);
+  static const int _kPendingNavMaxRetries = 10;
+  static const Duration _kPendingNavRetryDelay = Duration(milliseconds: 100);
 
   Future<void> _checkPendingNavigation() async {
     try {
@@ -897,9 +930,9 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AppSettings>(
-      valueListenable: StorageService.settingsNotifier,
-      builder: (context, settings, _) {
+    return ValueListenableBuilder<({String theme, String? appLanguage})>(
+      valueListenable: StorageService.themeLocaleNotifier,
+      builder: (context, themeLocale, _) {
         return MaterialApp(
           navigatorKey: _navigatorKey,
           navigatorObservers: [appRouteObserver],
@@ -910,14 +943,14 @@ class _HesnAppState extends State<HesnApp> with WidgetsBindingObserver {
           // Theme configuration
           theme: AppThemes.lightTheme,
           darkTheme: AppThemes.darkTheme,
-          themeMode: settings.theme == 'dark'
+          themeMode: themeLocale.theme == 'dark'
               ? ThemeMode.dark
-              : settings.theme == 'light'
+              : themeLocale.theme == 'light'
               ? ThemeMode.light
               : ThemeMode.system,
           // Localization - follow settings
-          locale: settings.appLanguage != null
-              ? Locale(settings.appLanguage!)
+          locale: themeLocale.appLanguage != null
+              ? Locale(themeLocale.appLanguage!)
               : null,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,

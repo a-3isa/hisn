@@ -2,6 +2,8 @@
 // Content scheduling service for "Stay & Still" instant content display
 // Enhanced to sync with user's last-read Quran position
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 
@@ -81,8 +83,20 @@ class ContentScheduler {
     }
   }
 
-  /// Recently shown content IDs to avoid repetition (loaded lazily)
+  /// Recently shown content IDs to avoid repetition.
   List<String>? _recentlyShown;
+  Random _random = Random();
+
+  @visibleForTesting
+  void setRandomForTesting(Random random) {
+    _random = random;
+  }
+
+  @visibleForTesting
+  void resetForTesting() {
+    _recentlyShown = null;
+    _random = Random();
+  }
 
   /// Schedule the next content to be displayed.
   /// Should be called after each overlay display or during app initialization.
@@ -107,12 +121,13 @@ class ContentScheduler {
 
     ErrorHandler.logInfo('ContentScheduler: 📅 Scheduling next content...');
 
-    // Lazy load recently shown IDs
-    _recentlyShown ??= _loadRecentlyShown();
+    // Always reload recently shown IDs because native can update storage
+    // after overlay/notification display.
+    _recentlyShown = _loadRecentlyShown();
 
     try {
       // 50/50 Coin Flip: True = prefer Adhkar first, False = prefer Quran first
-      final bool preferAdhkar = DateTime.now().millisecond % 2 == 0;
+      final bool preferAdhkar = _random.nextBool();
 
       // T048: Read content_enabled_quran / content_enabled_adhkar when selecting next content
       final settings = StorageService.loadSettings();
@@ -148,7 +163,25 @@ class ContentScheduler {
       }
 
       // Final Fallback: Use cached content from ContentManager (populated from DB)
-      final allContent = ContentManager().allContent;
+      // Filter by content type preference so only enabled types are considered.
+      var allContent = ContentManager().allContent;
+
+      if (allContent.isNotEmpty) {
+        final filtered = allContent.where((item) {
+          if (quranEnabled && adhkarEnabled) return true;
+          if (quranEnabled) return item.isQuran;
+          if (adhkarEnabled) return !item.isQuran;
+          return true;
+        }).toList();
+
+        if (filtered.isNotEmpty) {
+          allContent = filtered;
+        } else if (kDebugMode) {
+          ErrorHandler.logWarning(
+            'ContentScheduler: No content of enabled type in fallback pool; using full pool as last resort',
+          );
+        }
+      }
 
       if (allContent.isEmpty) {
         if (kDebugMode) {
@@ -224,43 +257,37 @@ class ContentScheduler {
     // 1. Check for Smart Adhkar (Morning/Evening) FIRST
     // This ensures that during specific time windows, we prioritize contextual adhkar.
     final smartContent = await _getSmartAdhkarContent();
-    if (smartContent != null) {
-      await StorageService.saveNextScheduledContent(smartContent);
-      if (kDebugMode) {
-        ErrorHandler.logInfo(
-          'ContentScheduler: ✅ Scheduled Smart Adhkar: ${smartContent.id}',
-        );
-      }
+    if (smartContent != null &&
+        await _saveIfNotRecentlyShown(
+          smartContent,
+          sourceLabel: 'Smart Adhkar',
+        )) {
       return true;
     }
 
     // 2. Fallback to Favorite Adhkar
     final favoriteContent = await _getFavoriteAdhkarContent();
-    if (favoriteContent != null) {
-      await StorageService.saveNextScheduledContent(favoriteContent);
-      if (kDebugMode) {
-        ErrorHandler.logInfo(
-          'ContentScheduler: ✅ Scheduled Favorite Adhkar: ${favoriteContent.id}',
-        );
-      }
+    if (favoriteContent != null &&
+        await _saveIfNotRecentlyShown(
+          favoriteContent,
+          sourceLabel: 'Favorite Adhkar',
+        )) {
       return true;
     }
 
     // 3. Fallback to General Adhkar (sequential)
     final generalContent = await _getGeneralAdhkarContent();
-    if (generalContent != null) {
-      await StorageService.saveNextScheduledContent(generalContent);
-      if (kDebugMode) {
-        ErrorHandler.logInfo(
-          'ContentScheduler: ✅ Scheduled General Adhkar: ${generalContent.id}',
-        );
-      }
+    if (generalContent != null &&
+        await _saveIfNotRecentlyShown(
+          generalContent,
+          sourceLabel: 'General Adhkar',
+        )) {
       return true;
     }
 
     if (kDebugMode) {
       ErrorHandler.logWarning(
-        'ContentScheduler: ❌ Failed to schedule Adhkar content (all sources empty)',
+        'ContentScheduler: Failed to schedule Adhkar content (all sources empty)',
       );
     }
     return false;
@@ -310,7 +337,7 @@ class ContentScheduler {
   Future<bool> _scheduleQuranContent() async {
     ContentItem? content = await _getLastReadQuranContent();
     if (content == null) {
-      // No last-read position (e.g. user never opened Quran) – use default so Quran still shows
+      // No last-read position (e.g. user never opened Quran) so use default.
       if (kDebugMode) {
         ErrorHandler.logInfo(
           'ContentScheduler: No last-read position, using default Quran (1:1)',
@@ -318,18 +345,20 @@ class ContentScheduler {
       }
       content = await _getDefaultQuranContent();
     }
-    if (content != null) {
-      await StorageService.saveNextScheduledContent(content);
+
+    if (content != null &&
+        await _saveIfNotRecentlyShown(content, sourceLabel: 'Quran')) {
       if (kDebugMode) {
         ErrorHandler.logInfo(
-          'ContentScheduler: ✅ Scheduled Quran: ${content.id} (surah: ${content.surahId}, ayah: ${content.ayahNum})',
+          'ContentScheduler: Scheduled Quran: ${content.id} (surah: ${content.surahId}, ayah: ${content.ayahNum})',
         );
       }
       return true;
     }
+
     if (kDebugMode) {
       ErrorHandler.logWarning(
-        'ContentScheduler: ❌ Failed to schedule Quran content',
+        'ContentScheduler: Failed to schedule Quran content',
       );
     }
     return false;
@@ -383,13 +412,11 @@ class ContentScheduler {
   Future<bool> _scheduleQuranContentAtCurrent() async {
     ContentItem? content = await _getLastReadQuranContent();
     content ??= await _getDefaultQuranContent();
-    if (content != null) {
-      await StorageService.saveNextScheduledContent(content);
-      if (kDebugMode) {
-        ErrorHandler.logInfo(
-          'ContentScheduler: Scheduled at current: ${content.id}',
-        );
-      }
+    if (content != null &&
+        await _saveIfNotRecentlyShown(
+          content,
+          sourceLabel: 'Quran at current',
+        )) {
       return true;
     }
     return false;
@@ -558,7 +585,7 @@ class ContentScheduler {
     }
   }
 
-  /// Load recently shown IDs from storage (called once)
+  /// Load recently shown IDs from storage.
   List<String> _loadRecentlyShown() {
     try {
       final ids = StorageService.getRecentlyShownIds();
@@ -579,6 +606,32 @@ class ContentScheduler {
     }
   }
 
+  bool _isRecentlyShown(String id) {
+    return _recentlyShown?.contains(id) ?? false;
+  }
+
+  Future<bool> _saveIfNotRecentlyShown(
+    ContentItem content, {
+    required String sourceLabel,
+  }) async {
+    if (_isRecentlyShown(content.id)) {
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Skipping recently shown $sourceLabel: ${content.id}',
+        );
+      }
+      return false;
+    }
+
+    await StorageService.saveNextScheduledContent(content);
+    if (kDebugMode) {
+      ErrorHandler.logInfo(
+        'ContentScheduler: Scheduled $sourceLabel: ${content.id}',
+      );
+    }
+    return true;
+  }
+
   /// Select content sequentially based on stored index.
   /// Content is selected in order from the list, wrapping around when complete.
   /// This is the fallback when no last-read position is available.
@@ -591,43 +644,62 @@ class ContentScheduler {
       currentIndex = 0; // Wrap around to start
     }
 
-    // Attempt to find a VALID item starting from currentIndex
-    // We loop through the list at most once to find something valid
+    ContentItem? firstRecentlyShownValidCandidate;
+    int? firstRecentlyShownValidIndex;
+
+    // Attempt to find a VALID item starting from currentIndex.
+    // We loop through the list at most once to find something valid.
     for (int i = 0; i < allContent.length; i++) {
-      // Calculate effective index with wrap-around
+      // Calculate effective index with wrap-around.
       final effectiveIndex = (currentIndex + i) % allContent.length;
       final candidate = allContent[effectiveIndex];
 
-      // Check if valid for NOW
+      // Check if valid for now.
       final isValid = await isContentValidForNow(candidate);
-
-      if (isValid) {
-        // Found a valid one!
-
-        // Save the NEXT index for next time (index + 1)
-        final nextIndex = (effectiveIndex + 1) % allContent.length;
-        await StorageService.saveContentIndex(nextIndex);
-
-        if (kDebugMode) {
-          ErrorHandler.logInfo(
-            'ContentScheduler: Sequential selection: index $effectiveIndex -> ${candidate.id} (${candidate.type})',
-          );
-        }
-        return candidate;
-      } else {
+      if (!isValid) {
         if (kDebugMode) {
           ErrorHandler.logWarning(
-            'ContentScheduler: ⏳ Skipping invalid content for now: ${candidate.id} (Cat: ${candidate.categoryId})',
+            'ContentScheduler: Skipping invalid content for now: ${candidate.id} (Cat: ${candidate.categoryId})',
           );
         }
+        continue;
       }
+
+      if (_isRecentlyShown(candidate.id)) {
+        firstRecentlyShownValidCandidate ??= candidate;
+        firstRecentlyShownValidIndex ??= effectiveIndex;
+        if (kDebugMode) {
+          ErrorHandler.logInfo(
+            'ContentScheduler: Skipping recently shown candidate: ${candidate.id}',
+          );
+        }
+        continue;
+      }
+
+      // Found a valid non-recent item. Save next index and return it.
+      final nextIndex = (effectiveIndex + 1) % allContent.length;
+      await StorageService.saveContentIndex(nextIndex);
+
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'ContentScheduler: Sequential selection: index $effectiveIndex -> ${candidate.id} (${candidate.type})',
+        );
+      }
+      return candidate;
     }
 
-    // If NO content is valid (rare, but possible if DB only has Morning Adhkar and it's night),
-    // Fallback to the original logic (just take the current one) to avoid crashing
+    // If all valid candidates are recently shown, reuse the oldest candidate.
+    if (firstRecentlyShownValidCandidate != null &&
+        firstRecentlyShownValidIndex != null) {
+      final nextIndex = (firstRecentlyShownValidIndex + 1) % allContent.length;
+      await StorageService.saveContentIndex(nextIndex);
+      return firstRecentlyShownValidCandidate;
+    }
+
+    // If no content is valid at all (rare), fallback to the original index.
     if (kDebugMode) {
       ErrorHandler.logWarning(
-        'ContentScheduler: ⚠️ No valid content found in entire list! Using fallback at index $currentIndex',
+        'ContentScheduler: No valid content found in entire list. Using fallback at index $currentIndex',
       );
     }
 

@@ -27,8 +27,8 @@ class MainActivity: AudioServiceActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Edge-to-edge for Android 15+ compatibility and consistent display on all devices
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Use recommended edge-to-edge API (replaces deprecated setDecorFitsSystemWindows)
+        WindowCompat.enableEdgeToEdge(window)
         super.onCreate(savedInstanceState)
         // Register last read update receiver so home screen can refresh when overlay updates last displayed index
         val lastReadFilter = IntentFilter("com.ahmed.app.LAST_READ_UPDATED")
@@ -142,6 +142,17 @@ class MainActivity: AudioServiceActivity() {
         }, 200)
     }
 
+    private fun clearPotentialStaleOverlay(reason: String) {
+        try {
+            if (!isServiceRunning(OverlayService::class.java)) return
+            android.util.Log.w("MainActivity", "OverlayService is active during $reason - requesting dismissal")
+            OverlayService.dismiss(this)
+            sendBroadcast(Intent(OverlayService.ACTION_OVERLAY_DISMISSED).setPackage(packageName))
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Failed to clear potential stale overlay ($reason)", e)
+        }
+    }
+
     private fun extractNavigationArgs(i: Intent): Map<String, Any?> {
         val args = mutableMapOf<String, Any?>()
         val explicitType = i.getStringExtra("contentType")
@@ -184,6 +195,7 @@ class MainActivity: AudioServiceActivity() {
 
         // ── LAUNCHER / NULL / EMPTY ─────────────────────────────────
         if (i == null || action == Intent.ACTION_MAIN || action.isNullOrEmpty()) {
+            clearPotentialStaleOverlay("launcher_open")
             pendingNavigationArgs = null
             openHomeFromLauncher()
             setIntent(launcherIntent())
@@ -203,6 +215,7 @@ class MainActivity: AudioServiceActivity() {
 
         // ── OVERLAY "KEEP READING" / CONTENT TAP ────────────────────
         if (action == "navigateToContent") {
+            clearPotentialStaleOverlay("navigate_to_content")
             val args = extractNavigationArgs(i)
             android.util.Log.d("MainActivity", "navigateToContent: $args dartRunning=$dartRunning isNewIntent=$isNewIntent")
             if (dartRunning && methodChannel != null) {
@@ -228,6 +241,7 @@ class MainActivity: AudioServiceActivity() {
 
         // ── CONTENT NOTIFICATION TAPPED ─────────────────────────────
         if (action == HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED) {
+            clearPotentialStaleOverlay("content_notification_tap")
             android.util.Log.d("MainActivity", "Content notification tapped (dartRunning=$dartRunning)")
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(HesnMonitorService.CONTENT_NOTIFICATION_ID)
@@ -477,6 +491,13 @@ class MainActivity: AudioServiceActivity() {
                 }
                 "testAdhan" -> {
                     com.ahmed.hisn.AdhanService.start(this, "Test Prayer")
+                    result.success(true)
+                }
+                "refreshPrayerWidget" -> {
+                    PrayerTimesWidgetProvider.updateAllWidgets(this)
+                    result.success(true)
+                }
+                "syncWidgetData" -> {
                     result.success(true)
                 }
                 else -> result.notImplemented()

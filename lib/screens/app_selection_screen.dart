@@ -12,6 +12,7 @@ import 'home_screen.dart';
 import '../utils/constants.dart';
 import '../models/blocked_app.dart';
 import '../utils/locale_helper.dart';
+import '../l10n/generated/app_localizations.dart';
 
 /// AppSelectionScreen allows users to select apps to protect.
 class AppSelectionScreen extends StatefulWidget {
@@ -315,6 +316,28 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   //   );
   // }
 
+  bool get _allInScopeSelected {
+    final inScope = _searchController.text.isNotEmpty ? _filteredApps : _allApps;
+    if (inScope.isEmpty) return false;
+    return inScope.every((app) => _selectedPackages.contains(app.packageName));
+  }
+
+  void _toggleSelectAll() {
+    final inScope = _searchController.text.isNotEmpty ? _filteredApps : _allApps;
+    setState(() {
+      if (_allInScopeSelected) {
+        for (final app in inScope) {
+          _selectedPackages.remove(app.packageName);
+        }
+      } else {
+        for (final app in inScope) {
+          _selectedPackages.add(app.packageName);
+        }
+      }
+      _hasChanges = true;
+    });
+  }
+
   Future<void> _saveAndPop() async {
     // Convert selected packages to BlockedApp objects
     final blockedApps = _selectedPackages.map((pkg) {
@@ -458,6 +481,25 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ),
         ),
         actions: [
+          Builder(builder: (context) {
+            final l10n = AppLocalizations.of(context);
+            final canToggle = !_isLoading && _filteredApps.isNotEmpty;
+            return TextButton(
+              onPressed: canToggle ? _toggleSelectAll : null,
+              child: Text(
+                _allInScopeSelected
+                    ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
+                    : (l10n?.appSelectionSelectAll ?? 'Select all'),
+                style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  color: canToggle
+                      ? AppConstants.primaryGreen
+                      : AppConstants.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            );
+          }),
           if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,

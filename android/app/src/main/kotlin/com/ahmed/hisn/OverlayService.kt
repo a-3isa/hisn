@@ -68,6 +68,11 @@ class OverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: android.view.View? = null
     private var dismissInProgress = false
+    @Volatile private var isDestroyed = false
+    private var overlayRenderCompleted = false
+    private var overlayRenderTimeoutRunnable: Runnable? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val OVERLAY_RENDER_TIMEOUT_MS = 10_000L
 
     private inline fun debugLog(message: () -> String) {
         if (Log.isLoggable(TAG, Log.DEBUG)) {
@@ -80,8 +85,26 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "OverlayService onCreate")
+        isDestroyed = false
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    private fun scheduleOverlayRenderTimeout() {
+        cancelOverlayRenderTimeout()
+        overlayRenderTimeoutRunnable = Runnable {
+            if (isDestroyed || overlayRenderCompleted || overlayView == null || dismissInProgress) {
+                return@Runnable
+            }
+            Log.e(TAG, "Overlay render watchdog timeout reached - dismissing stale overlay")
+            dismiss()
+        }
+        mainHandler.postDelayed(overlayRenderTimeoutRunnable!!, OVERLAY_RENDER_TIMEOUT_MS)
+    }
+
+    private fun cancelOverlayRenderTimeout() {
+        overlayRenderTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        overlayRenderTimeoutRunnable = null
     }
     
     /**
@@ -265,12 +288,13 @@ class OverlayService : Service() {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val currentX = ev.rawX
                         val currentY = ev.rawY
-                        val deltaX = startX - currentX // Positive if swiping Left
+                        val deltaX = startX - currentX
+                        val absDeltaX = kotlin.math.abs(deltaX)
                         val deltaY = kotlin.math.abs(startY - currentY)
                         
                         if (!isTracking) {
-                            // Check if we should start tracking (more horizontal than vertical, and moved past slop)
-                            if (deltaX > touchSlop && deltaX > deltaY) {
+                            // Check horizontal movement in both directions.
+                            if (absDeltaX > touchSlop && absDeltaX > deltaY) {
                                 isTracking = true
                                 // Don't let children see this event anymore
                                 ev.action = android.view.MotionEvent.ACTION_CANCEL
@@ -289,8 +313,9 @@ class OverlayService : Service() {
                     android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                         if (isTracking) {
                             val deltaX = startX - ev.rawX
+                            val absDeltaX = kotlin.math.abs(deltaX)
                             
-                            if (ev.action == android.view.MotionEvent.ACTION_UP && deltaX > swipeThreshold) {
+                            if (ev.action == android.view.MotionEvent.ACTION_UP && absDeltaX > swipeThreshold) {
                                 // Successful swipe - hide immediately in this frame to avoid flash
                                 alpha = 0f
                                 visibility = android.view.View.GONE
@@ -338,15 +363,25 @@ class OverlayService : Service() {
         )
         
         // Show container immediately but invisible first
-        overlayView = container
-        container.alpha = 0f
-        windowManager?.addView(container, params)
-        
-        // Animate fade in
-        container.animate()
-            .alpha(1f)
-            .setDuration(500)
-            .start()
+        try {
+            overlayView = container
+            overlayRenderCompleted = false
+            scheduleOverlayRenderTimeout()
+            container.alpha = 0f
+            windowManager?.addView(container, params)
+
+            // Animate fade in
+            container.animate()
+                .alpha(1f)
+                .setDuration(500)
+                .start()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to attach overlay view", e)
+            overlayView = null
+            cancelOverlayRenderTimeout()
+            stopSelf()
+            return
+        }
         
         Log.d(TAG, "Loading content through progression coordinator")
 
@@ -359,10 +394,12 @@ class OverlayService : Service() {
                 val contentData = ContentManager.getContentWithMetadata(applicationContext)
                  
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (overlayView == null) return@post // Service might have been stopped
+                    if (isDestroyed || overlayView == null) return@post // Service might have been stopped
 
                     try {
                         renderOverlayContent(container, contentData)
+                        overlayRenderCompleted = true
+                        cancelOverlayRenderTimeout()
                         ContentProgressCoordinator.consumeProvidedContent(
                             context = applicationContext,
                             channel = ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED,
@@ -445,6 +482,7 @@ class OverlayService : Service() {
             return
         }
         dismissInProgress = true
+        cancelOverlayRenderTimeout()
         
         val view = overlayView
         overlayView = null
@@ -488,6 +526,7 @@ class OverlayService : Service() {
             return
         }
         dismissInProgress = true
+        cancelOverlayRenderTimeout()
         
         val view = overlayView
         overlayView = null
@@ -1296,6 +1335,8 @@ class OverlayService : Service() {
 
 
     override fun onDestroy() {
+        isDestroyed = true
+        cancelOverlayRenderTimeout()
         super.onDestroy()
         try {
             if (overlayView != null) {
@@ -1304,5 +1345,7 @@ class OverlayService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Error in cleanup", e)
         }
+        overlayView = null
+        windowManager = null
     }
 }

@@ -61,6 +61,23 @@ object ContentManager {
         return if (mod < 0) mod + total else mod
     }
 
+    private data class ContentTypePreference(val quranEnabled: Boolean, val adhkarEnabled: Boolean)
+
+    /**
+     * Read the user's content type preference from SharedPreferences.
+     * Flutter writes flutter.content_enabled_quran and flutter.content_enabled_adhkar
+     * as booleans. Default is Quran only (quran=true, adhkar=false).
+     */
+    private fun getContentTypePreference(prefs: SharedPreferences): ContentTypePreference {
+        val quranEnabled = try {
+            prefs.getBoolean(Constants.PrefKeys.CONTENT_ENABLED_QURAN, true)
+        } catch (_: Exception) { true }
+        val adhkarEnabled = try {
+            prefs.getBoolean(Constants.PrefKeys.CONTENT_ENABLED_ADHKAR, false)
+        } catch (_: Exception) { false }
+        return ContentTypePreference(quranEnabled, adhkarEnabled)
+    }
+
     /**
      * Loads a contiguous Quran chunk around [index] where chunk value stays equal.
      * Chunk values are not globally unique in this DB, so querying by chunk value
@@ -257,23 +274,48 @@ object ContentManager {
     fun getContentSnapshotForNotification(context: Context): ContentWithMetadata {
         return try {
             val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val useQuran = java.util.Random().nextBoolean()
-            Log.d(TAG, "🔍 getContentSnapshotForNotification: useQuran=$useQuran")
-            if (useQuran) {
-                val quran = getQuranContentReadOnly(context, prefs)
-                if (quran != null) {
-                    Log.d(TAG, "   -> Result: quran (surah=${quran.surahId} ayah=${quran.ayahNum})")
-                    quran
-                } else {
-                    val hisn = getHisnContentReadOnly(context, prefs)
-                    Log.d(TAG, "   -> Result: hisn (fallback from Quran) (category=${hisn.categoryName})")
-                    hisn
+            val pref = getContentTypePreference(prefs)
+            Log.d(TAG, "🔍 getContentSnapshotForNotification: quranEnabled=${pref.quranEnabled} adhkarEnabled=${pref.adhkarEnabled}")
+
+            if (pref.quranEnabled && pref.adhkarEnabled) {
+                val useQuran = java.util.Random().nextBoolean()
+                if (useQuran) {
+                    val quran = getQuranContentReadOnly(context, prefs)
+                    if (quran != null) {
+                        Log.d(TAG, "   -> Result: quran (surah=${quran.surahId} ayah=${quran.ayahNum})")
+                        return quran
+                    }
                 }
-            } else {
                 val hisn = getHisnContentReadOnly(context, prefs)
                 Log.d(TAG, "   -> Result: hisn (category=${hisn.categoryName})")
-                hisn
+                return hisn
             }
+
+            if (pref.quranEnabled) {
+                val quran = getQuranContentReadOnly(context, prefs)
+                if (quran != null) {
+                    Log.d(TAG, "   -> Result: quran (preference) (surah=${quran.surahId} ayah=${quran.ayahNum})")
+                    return quran
+                }
+                Log.d(TAG, "   -> Quran only but unavailable; falling back to hisn")
+                val hisn = getHisnContentReadOnly(context, prefs)
+                Log.d(TAG, "   -> Result: hisn (fallback) (category=${hisn.categoryName})")
+                return hisn
+            }
+
+            if (pref.adhkarEnabled) {
+                val hisn = getHisnContentReadOnly(context, prefs)
+                Log.d(TAG, "   -> Result: hisn (preference) (category=${hisn.categoryName})")
+                return hisn
+            }
+
+            // Neither enabled (shouldn't happen); fall back to coin flip
+            val useQuran = java.util.Random().nextBoolean()
+            if (useQuran) {
+                val quran = getQuranContentReadOnly(context, prefs)
+                if (quran != null) return quran
+            }
+            getHisnContentReadOnly(context, prefs)
         } catch (e: Exception) {
             Log.e(TAG, "Error getting content snapshot", e)
             ContentWithMetadata(
@@ -567,15 +609,47 @@ object ContentManager {
 
     private fun getContentFromDatabaseWithMetadata(context: Context): ContentWithMetadata {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val pref = getContentTypePreference(prefs)
         val random = Random()
+
+        if (pref.quranEnabled && pref.adhkarEnabled) {
+            val useQuran = random.nextBoolean()
+            if (useQuran) {
+                val quranContent = fetchQuranContent(context, prefs)
+                if (quranContent != null) return quranContent
+                return fetchHisnContent(context, prefs)
+            }
+            val hisnContent = fetchHisnContent(context, prefs)
+            return hisnContent
+        }
+
+        if (pref.quranEnabled) {
+            val quranContent = fetchQuranContent(context, prefs)
+            if (quranContent != null) return quranContent
+            Log.d(TAG, "Quran only but no Quran available; falling back to Hisn")
+            return fetchHisnContent(context, prefs)
+        }
+
+        if (pref.adhkarEnabled) {
+            return try {
+                fetchHisnContent(context, prefs)
+            } catch (e: Exception) {
+                Log.d(TAG, "Adhkar only but Hisn failed; falling back to Quran")
+                fetchQuranContent(context, prefs)
+                    ?: ContentWithMetadata(
+                        arabicText = "\u0628\u0650\u0633\u0652\u0645\u0650 \u0627\u0644\u0644\u0651\u064E\u0647\u0650 \u0627\u0644\u0631\u0651\u064E\u062D\u0652\u0645\u064E\u0670\u0646\u0650 \u0627\u0644\u0631\u0651\u064E\u062D\u0650\u064A\u0645\u0650",
+                        reference = "In the name of Allah",
+                        contentType = "hisn"
+                    )
+            }
+        }
+
+        // Neither enabled (shouldn't happen); fall back to coin flip
         val useQuran = random.nextBoolean()
-        
         if (useQuran) {
             val quranContent = fetchQuranContent(context, prefs)
             if (quranContent != null) return quranContent
-        } 
-        
-        // If not using Quran or Quran fetch failed, try Hisn
+        }
         return fetchHisnContent(context, prefs)
     }
 

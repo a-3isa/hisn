@@ -201,6 +201,37 @@ class AppLocalizationsAr extends AppLocalizations {
   String get adhanVibrateHint => 'اهتزاز الجهاز عند ظهور إشعار الأذان';
 
   @override
+  String get prayerTrackingLabel => 'تتبع أوقات الصلاة';
+
+  @override
+  String get prayerTrackingHint => 'احسب أوقات الصلاة بناءً على موقعك';
+
+  @override
+  String get prayerTrackingLocationNotSet =>
+      '⚠ الموقع غير مُعيَّن — اضغط للإعداد';
+
+  @override
+  String get prayerTrackingLocationRequiredTitle => '📍 الموقع مطلوب';
+
+  @override
+  String get prayerTrackingLocationRequiredBody =>
+      'لحساب أوقات الصلاة بدقة، يحتاج تطبيق حصن إلى موقعك الجغرافي. سيبقى تتبع الصلاة متوقفًا حتى يتم تحديد الموقع.';
+
+  @override
+  String get prayerTrackingEnableLocation => 'تفعيل الموقع';
+
+  @override
+  String get prayerTrackingNotNow => 'ليس الآن';
+
+  @override
+  String get prayerTrackingPermissionDenied =>
+      'تم رفض إذن الموقع. يبقى تتبع الصلاة متوقفًا.';
+
+  @override
+  String get prayerTrackingLocationFetchFailed =>
+      'تعذر تحديد موقعك. يبقى تتبع الصلاة متوقفًا.';
+
+  @override
   String get showOverlayDuringUsageLabel =>
       'إظهار الشاشة أثناء استخدام التطبيق';
 
@@ -539,4 +570,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get reviewPromptLater => 'لاحقاً';
+
+  @override
+  String get appSelectionSelectAll => 'تحديد الكل';
+
+  @override
+  String get appSelectionDeselectAll => 'إلغاء تحديد الكل';
 }
