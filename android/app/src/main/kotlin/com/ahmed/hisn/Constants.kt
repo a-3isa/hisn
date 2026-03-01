@@ -32,6 +32,7 @@ object Constants {
         const val ADHAN_VIBRATE = "flutter.adhan_vibrate"
         const val SHOW_OVERLAY_DURING_USAGE = "flutter.show_overlay_during_usage"
         const val PRAYER_ENABLED = "flutter.prayer_enabled"
+        const val WIDGET_PRAYER_THEME = "flutter.widget_prayer_theme"
     }
 
     object PrayerKeys {

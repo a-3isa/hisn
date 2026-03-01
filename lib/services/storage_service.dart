@@ -937,20 +937,30 @@ class StorageService {
     }
   }
 
+  static const String _keyAdhkarCategoryLastIndexDatePrefix =
+      'hesn_adhkar_category_last_index_date_';
+
   /// Get last opened item index for a specific adhkar category.
+  /// Returns 0 if the saved index is from a previous day (resets daily).
   static int getAdhkarCategoryLastIndex(int categoryId) {
     _ensureInitialized();
+    final today = DateTime.now().toIso8601String().split('T')[0];
+    final savedDate = _getString('$_keyAdhkarCategoryLastIndexDatePrefix$categoryId');
+    if (savedDate != today) return 0;
     return _getInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId') ?? 0;
   }
 
   /// Save last opened item index for a specific adhkar category.
+  /// Stores the current date so the index resets daily.
   static Future<void> saveAdhkarCategoryLastIndex(
     int categoryId,
     int index,
   ) async {
     _ensureInitialized();
     try {
+      final today = DateTime.now().toIso8601String().split('T')[0];
       await _setInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId', index);
+      await _setString('$_keyAdhkarCategoryLastIndexDatePrefix$categoryId', today);
     } catch (e) {
       if (kDebugMode) {
         print('[StorageService] Error saving category last index: $e');

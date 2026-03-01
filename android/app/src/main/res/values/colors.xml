@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget theme colors: light -->
+    <color name="widget_bg_light">#FFF5F5F5</color>
+    <color name="widget_text_primary_light">#DE000000</color>
+    <color name="widget_text_secondary_light">#99000000</color>
+    <!-- Widget theme colors: dark -->
+    <color name="widget_bg_dark">#FF1E1E1E</color>
+    <color name="widget_text_primary_dark">#DEEEEEEE</color>
+    <color name="widget_text_secondary_dark">#99EEEEEE</color>
+</resources>

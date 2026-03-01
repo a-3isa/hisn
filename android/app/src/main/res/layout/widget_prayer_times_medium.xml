@@ -8,16 +8,32 @@
     android:background="@drawable/widget_bg"
     android:clipToOutline="true">
 
-    <!-- Hijri date header -->
-    <TextView
-        android:id="@+id/hijri_date"
+    <!-- Header: Hijri date + theme toggle -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text=""
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="11sp"
-        android:paddingBottom="2dp" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingBottom="2dp">
+        <TextView
+            android:id="@+id/hijri_date"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text=""
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="11sp" />
+        <ImageButton
+            android:id="@+id/theme_toggle"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Toggle light/dark theme"
+            android:src="@drawable/ic_widget_theme_toggle"
+            android:scaleType="centerInside"
+            android:padding="2dp" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_fajr"

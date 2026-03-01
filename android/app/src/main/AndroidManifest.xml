@@ -157,6 +157,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.ahmed.hisn.PRAYER_WIDGET_TICK" />
+                <action android:name="com.ahmed.hisn.PRAYER_WIDGET_TOGGLE_THEME" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -169,6 +170,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.ahmed.hisn.PRAYER_WIDGET_TICK" />
+                <action android:name="com.ahmed.hisn.PRAYER_WIDGET_TOGGLE_THEME" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

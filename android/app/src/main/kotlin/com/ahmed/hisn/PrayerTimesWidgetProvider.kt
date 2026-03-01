@@ -7,14 +7,18 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 
 private const val TAG = "PrayerWidget"
 private const val ACTION_WIDGET_TICK = "com.ahmed.hisn.PRAYER_WIDGET_TICK"
+private const val ACTION_TOGGLE_THEME = "com.ahmed.hisn.PRAYER_WIDGET_TOGGLE_THEME"
 private const val ALARM_REQUEST_CODE = 7001
+private const val THEME_TOGGLE_REQUEST_CODE = 7002
 
 open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
@@ -26,29 +30,37 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        try {
-            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val enabled = PrayerTimesWidgetUtils.isPrayerEnabled(prefs)
-            val times = PrayerTimesWidgetUtils.readPrayerTimesFromPrefs(prefs)
-            val language = PrayerTimesWidgetUtils.getLanguage(prefs)
-
-            for (widgetId in appWidgetIds) {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        for (widgetId in appWidgetIds) {
+            try {
                 val views = RemoteViews(context.packageName, layoutId)
+                val enabled = PrayerTimesWidgetUtils.isPrayerEnabled(prefs)
+                val result = PrayerTimesWidgetUtils.readPrayerTimesFromPrefs(prefs)
+                val language = PrayerTimesWidgetUtils.getLanguage(prefs)
 
-                if (!enabled || times == null) {
+                if (!enabled || result == null) {
                     showUnconfigured(context, views)
                 } else {
-                    showPrayerTimes(context, views, times, language)
+                    showPrayerTimes(context, views, result.times, language, result.isNextDay)
                 }
 
                 appWidgetManager.updateAppWidget(widgetId, views)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error updating widget $widgetId", e)
+                try {
+                    val fallback = RemoteViews(context.packageName, layoutId)
+                    showUnconfigured(context, fallback)
+                    appWidgetManager.updateAppWidget(widgetId, fallback)
+                } catch (e2: Exception) {
+                    Log.e(TAG, "Fallback update failed", e2)
+                }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating widget", e)
         }
     }
 
     private fun showUnconfigured(context: Context, views: RemoteViews) {
+        val (bgRes, textPrimary, textSecondary) = getThemeColors(context)
+        views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
         views.setViewVisibility(R.id.unconfigured_message, View.VISIBLE)
         for (rowId in prayerRowIds) {
             views.setViewVisibility(rowId, View.GONE)
@@ -57,6 +69,8 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
         if (isMedium) {
             views.setViewVisibility(R.id.countdown, View.GONE)
         }
+        views.setTextColor(R.id.unconfigured_message, textSecondary)
+        setThemeToggleIntent(context, views)
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
@@ -73,12 +87,16 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
         context: Context,
         views: RemoteViews,
         times: PrayerTimesWidgetUtils.PrayerTimes,
-        language: String
+        language: String,
+        isNextDay: Boolean = false
     ) {
+        val (bgRes, textPrimary, textSecondary) = getThemeColors(context)
+        views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
         views.setViewVisibility(R.id.unconfigured_message, View.GONE)
         for (rowId in prayerRowIds) {
             views.setViewVisibility(rowId, View.VISIBLE)
         }
+        setThemeToggleIntent(context, views)
 
         val isRtl = language == "ar"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
@@ -99,17 +117,22 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(labelId, accentColor)
                 views.setTextColor(timeId, accentColor)
                 views.setInt(rowId, "setBackgroundResource", R.drawable.widget_row_highlight)
+            } else {
+                views.setTextColor(labelId, textPrimary)
+                views.setTextColor(timeId, textSecondary)
+                views.setInt(rowId, "setBackgroundColor", Color.TRANSPARENT)
             }
         }
 
+        views.setTextColor(R.id.hijri_date, textSecondary)
         views.setViewVisibility(R.id.hijri_date, View.VISIBLE)
-        views.setTextViewText(R.id.hijri_date, PrayerTimesWidgetUtils.getHijriDateString(language))
+        views.setTextViewText(R.id.hijri_date, PrayerTimesWidgetUtils.getHijriDateString(language, if (isNextDay) 1 else 0))
 
         if (isMedium) {
             views.setViewVisibility(R.id.countdown, View.VISIBLE)
             if (nextPrayer != null) {
                 val prayerName = PrayerTimesWidgetUtils.getPrayerName(nextPrayer, language)
-                val countdownTime = PrayerTimesWidgetUtils.getCountdown(times.getTime(nextPrayer), nowMs)
+                val countdownTime = PrayerTimesWidgetUtils.getCountdown(times.getTime(nextPrayer), nowMs, language)
                 views.setTextViewText(R.id.countdown, "$prayerName · $countdownTime")
             } else {
                 views.setTextViewText(R.id.countdown, "")
@@ -127,6 +150,42 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
     }
 
+    private fun getThemeColors(context: Context): Triple<Int, Int, Int> {
+        return try {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val isDark = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "light") == "dark"
+            if (isDark) {
+                Triple(
+                    R.drawable.widget_bg_dark,
+                    ContextCompat.getColor(context, R.color.widget_text_primary_dark),
+                    ContextCompat.getColor(context, R.color.widget_text_secondary_dark)
+                )
+            } else {
+                Triple(
+                    R.drawable.widget_bg_light,
+                    ContextCompat.getColor(context, R.color.widget_text_primary_light),
+                    ContextCompat.getColor(context, R.color.widget_text_secondary_light)
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "getThemeColors failed, using light", e)
+            Triple(
+                R.drawable.widget_bg_light,
+                ContextCompat.getColor(context, R.color.widget_text_primary_light),
+                ContextCompat.getColor(context, R.color.widget_text_secondary_light)
+            )
+        }
+    }
+
+    private fun setThemeToggleIntent(context: Context, views: RemoteViews) {
+        val toggleIntent = Intent(ACTION_TOGGLE_THEME).setPackage(context.packageName)
+        val pi = PendingIntent.getBroadcast(
+            context, THEME_TOGGLE_REQUEST_CODE, toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.theme_toggle, pi)
+    }
+
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         scheduleMinuteAlarm(context)
@@ -134,14 +193,20 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelMinuteAlarm(context)
+        if (!hasAnyWidgets(context)) cancelMinuteAlarm(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_WIDGET_TICK) {
-            updateAllWidgets(context)
-            scheduleMinuteAlarm(context)
+        when (intent.action) {
+            ACTION_WIDGET_TICK -> {
+                updateAllWidgets(context)
+                scheduleMinuteAlarm(context)
+            }
+            ACTION_TOGGLE_THEME -> {
+                toggleWidgetTheme(context)
+                updateAllWidgets(context)
+            }
         }
     }
 
@@ -166,27 +231,45 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
         fun scheduleMinuteAlarm(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, PrayerTimesWidgetSmall::class.java).apply {
-                action = ACTION_WIDGET_TICK
-            }
+            val intent = Intent(ACTION_WIDGET_TICK).setPackage(context.packageName)
             val pi = PendingIntent.getBroadcast(
                 context, ALARM_REQUEST_CODE, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val triggerAt = System.currentTimeMillis() + 60_000L
-            am.set(AlarmManager.RTC, triggerAt, pi)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
+            } else {
+                am.set(AlarmManager.RTC, triggerAt, pi)
+            }
         }
 
         fun cancelMinuteAlarm(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, PrayerTimesWidgetSmall::class.java).apply {
-                action = ACTION_WIDGET_TICK
-            }
+            val intent = Intent(ACTION_WIDGET_TICK).setPackage(context.packageName)
             val pi = PendingIntent.getBroadcast(
                 context, ALARM_REQUEST_CODE, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             am.cancel(pi)
+        }
+
+        fun hasAnyWidgets(context: Context): Boolean {
+            val mgr = AppWidgetManager.getInstance(context)
+            val smallIds = mgr.getAppWidgetIds(ComponentName(context, PrayerTimesWidgetSmall::class.java))
+            val mediumIds = mgr.getAppWidgetIds(ComponentName(context, PrayerTimesWidgetMedium::class.java))
+            return smallIds.isNotEmpty() || mediumIds.isNotEmpty()
+        }
+
+        fun scheduleMinuteAlarmIfWidgetsExist(context: Context) {
+            if (hasAnyWidgets(context)) scheduleMinuteAlarm(context)
+        }
+
+        private fun toggleWidgetTheme(context: Context) {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val current = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "light") ?: "light"
+            val next = if (current == "dark") "light" else "dark"
+            prefs.edit().putString(Constants.PrefKeys.WIDGET_PRAYER_THEME, next).apply()
         }
 
         private fun getPrayerViewIds(prayer: PrayerTimesWidgetUtils.Prayer): Triple<Int, Int, Int> {

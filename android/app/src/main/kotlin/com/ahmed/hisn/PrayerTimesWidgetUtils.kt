@@ -5,12 +5,22 @@ import android.content.SharedPreferences
 import java.text.SimpleDateFormat
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 
 object PrayerTimesWidgetUtils {
 
     enum class Prayer { FAJR, DHUHR, ASR, MAGHRIB, ISHA }
+
+    /** Converts Western digits to Arabic-Indic (٠١٢٣٤٥٦٧٨٩) when language is ar */
+    fun localizeDigits(text: String, language: String): String {
+        if (language != "ar") return text
+        val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+        return text.map { c ->
+            if (c in '0'..'9') arabicDigits[c - '0'] else c
+        }.joinToString("")
+    }
 
     data class PrayerTimes(
         val fajr: Long,
@@ -28,15 +38,40 @@ object PrayerTimesWidgetUtils {
         }
     }
 
-    fun readPrayerTimesFromPrefs(prefs: SharedPreferences): PrayerTimes? {
-        val fajr = readLong(prefs, Constants.PrayerKeys.TODAY_FAJR)
-        val dhuhr = readLong(prefs, Constants.PrayerKeys.TODAY_DHUHR)
-        val asr = readLong(prefs, Constants.PrayerKeys.TODAY_ASR)
-        val maghrib = readLong(prefs, Constants.PrayerKeys.TODAY_MAGHRIB)
-        val isha = readLong(prefs, Constants.PrayerKeys.TODAY_ISHA)
-        if (fajr <= 0 && dhuhr <= 0 && asr <= 0 && maghrib <= 0 && isha <= 0) return null
-        return PrayerTimes(fajr, dhuhr, asr, maghrib, isha)
+    /**
+     * Returns prayer times to display. When all of today's prayers have passed,
+     * returns tomorrow's times (from next-occurrence keys) so the widget shows
+     * the next day even before midnight.
+     */
+    fun readPrayerTimesFromPrefs(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): PrayerTimesResult? {
+        val todayFajr = readLong(prefs, Constants.PrayerKeys.TODAY_FAJR)
+        val todayDhuhr = readLong(prefs, Constants.PrayerKeys.TODAY_DHUHR)
+        val todayAsr = readLong(prefs, Constants.PrayerKeys.TODAY_ASR)
+        val todayMaghrib = readLong(prefs, Constants.PrayerKeys.TODAY_MAGHRIB)
+        val todayIsha = readLong(prefs, Constants.PrayerKeys.TODAY_ISHA)
+        val todayTimes = PrayerTimes(todayFajr, todayDhuhr, todayAsr, todayMaghrib, todayIsha)
+
+        val hasValidToday = todayFajr > 0 || todayDhuhr > 0 || todayAsr > 0 || todayMaghrib > 0 || todayIsha > 0
+        if (hasValidToday && getNextPrayer(todayTimes, nowMs) != null) {
+            return PrayerTimesResult(todayTimes, isNextDay = false)
+        }
+
+        val nextFajr = readLong(prefs, Constants.PrayerKeys.FAJR)
+        val nextDhuhr = readLong(prefs, Constants.PrayerKeys.DHUHR)
+        val nextAsr = readLong(prefs, Constants.PrayerKeys.ASR)
+        val nextMaghrib = readLong(prefs, Constants.PrayerKeys.MAGHRIB)
+        val nextIsha = readLong(prefs, Constants.PrayerKeys.ISHA)
+        val nextTimes = PrayerTimes(nextFajr, nextDhuhr, nextAsr, nextMaghrib, nextIsha)
+        val hasValidNext = nextFajr > 0 || nextDhuhr > 0 || nextAsr > 0 || nextMaghrib > 0 || nextIsha > 0
+
+        return when {
+            hasValidNext -> PrayerTimesResult(nextTimes, isNextDay = true)
+            hasValidToday -> PrayerTimesResult(todayTimes, isNextDay = false)
+            else -> null
+        }
     }
+
+    data class PrayerTimesResult(val times: PrayerTimes, val isNextDay: Boolean)
 
     fun isPrayerEnabled(prefs: SharedPreferences): Boolean {
         return prefs.getBoolean(Constants.PrefKeys.PRAYER_ENABLED, false)
@@ -53,27 +88,30 @@ object PrayerTimesWidgetUtils {
         if (ms <= 0) return "--:--"
         val locale = if (language == "ar") Locale("ar") else Locale.ENGLISH
         val sdf = SimpleDateFormat("h:mm a", locale)
-        return sdf.format(Date(ms))
+        val formatted = sdf.format(Date(ms))
+        return localizeDigits(formatted, language)
     }
 
-    fun getHijriDateString(language: String): String {
+    fun getHijriDateString(language: String, offsetDays: Int = 0): String {
         return try {
-            val hijriDate = HijrahDate.now()
+            val hijriDate = if (offsetDays == 0) HijrahDate.now() else HijrahDate.now().plus(offsetDays.toLong(), ChronoUnit.DAYS)
             val locale = if (language == "ar") Locale("ar") else Locale.ENGLISH
             val formatter = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
-            hijriDate.format(formatter)
+            val formatted = hijriDate.format(formatter)
+            localizeDigits(formatted, language)
         } catch (e: Exception) {
             ""
         }
     }
 
-    fun getCountdown(nextPrayerMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    fun getCountdown(nextPrayerMs: Long, nowMs: Long = System.currentTimeMillis(), language: String = "ar"): String {
         val diff = nextPrayerMs - nowMs
         if (diff <= 0) return ""
         val totalMinutes = diff / 60_000
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
-        return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+        val raw = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+        return localizeDigits(raw, language)
     }
 
     fun getPrayerName(prayer: Prayer, language: String): String {

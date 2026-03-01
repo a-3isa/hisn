@@ -341,6 +341,11 @@ class PrayerService {
       );
 
       final settings = StorageService.loadPrayerSettings();
+      final nextFajr = getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr);
+      final nextDhuhr = getNextTime(todayPrayerTimes.dhuhr, tomorrowPrayerTimes?.dhuhr);
+      final nextAsr = getNextTime(todayPrayerTimes.asr, tomorrowPrayerTimes?.asr);
+      final nextMaghrib = getNextTime(todayPrayerTimes.maghrib, tomorrowPrayerTimes?.maghrib);
+      final nextIsha = getNextTime(todayPrayerTimes.isha, tomorrowPrayerTimes?.isha);
       try {
         await _channel.invokeMethod('syncWidgetData', {
           'fajr': todayPrayerTimes.fajr.millisecondsSinceEpoch,
@@ -348,6 +353,11 @@ class PrayerService {
           'asr': todayPrayerTimes.asr.millisecondsSinceEpoch,
           'maghrib': todayPrayerTimes.maghrib.millisecondsSinceEpoch,
           'isha': todayPrayerTimes.isha.millisecondsSinceEpoch,
+          'next_fajr': nextFajr,
+          'next_dhuhr': nextDhuhr,
+          'next_asr': nextAsr,
+          'next_maghrib': nextMaghrib,
+          'next_isha': nextIsha,
           'language': StorageService.loadSettings().language,
           'enabled': settings.enabled,
         });

@@ -681,10 +681,16 @@ import WidgetKit
         let asr = (args["asr"] as? NSNumber)?.int64Value ?? 0
         let maghrib = (args["maghrib"] as? NSNumber)?.int64Value ?? 0
         let isha = (args["isha"] as? NSNumber)?.int64Value ?? 0
+        let nextFajr = (args["next_fajr"] as? NSNumber)?.int64Value ?? fajr
+        let nextDhuhr = (args["next_dhuhr"] as? NSNumber)?.int64Value ?? dhuhr
+        let nextAsr = (args["next_asr"] as? NSNumber)?.int64Value ?? asr
+        let nextMaghrib = (args["next_maghrib"] as? NSNumber)?.int64Value ?? maghrib
+        let nextIsha = (args["next_isha"] as? NSNumber)?.int64Value ?? isha
         let language = args["language"] as? String ?? "ar"
         let enabled = args["enabled"] as? Bool ?? false
         AppGroupManager.writePrayerWidgetData(
           fajr: fajr, dhuhr: dhuhr, asr: asr, maghrib: maghrib, isha: isha,
+          nextFajr: nextFajr, nextDhuhr: nextDhuhr, nextAsr: nextAsr, nextMaghrib: nextMaghrib, nextIsha: nextIsha,
           language: language, enabled: enabled
         )
       }
