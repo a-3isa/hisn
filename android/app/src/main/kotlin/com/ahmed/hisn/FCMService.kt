@@ -22,7 +22,7 @@ class FCMService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "FCMService"
-        private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 8_000L
         private const val TYPE_HEALTH_CHECK = "health_check"
         private const val HEALTH_NOTIFICATION_COOLDOWN_MS = 6 * 60 * 60 * 1000L
         private const val FCM_DIAGNOSTIC_CHANNEL_ID = "fcm_diagnostic"
@@ -41,37 +41,38 @@ class FCMService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        val type = remoteMessage.data["type"]
+        val route = remoteMessage.data["revive_route"] ?: "unknown"
+        val source = remoteMessage.data["revive_source"] ?: "unknown"
+        sendFcmReceivedNotification(type, route, source, remoteMessage.messageId)
+        Log.i(
+            TAG,
+            "FCM payload diagnostics: type=$type route=$route source=$source messageId=${remoteMessage.messageId}"
+        )
+
+        if (remoteMessage.data.isEmpty()) {
+            Log.w(TAG, "FCM message has no data payload; skipping revive logic")
+            return
+        }
+
+        if (type != TYPE_HEALTH_CHECK) {
+            Log.w(TAG, "Ignoring unsupported message type: $type")
+            return
+        }
+
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         val wakeLock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
             "Hisn:FCMWakeLock"
         )
+        wakeLock.setReferenceCounted(false)
 
         try {
             wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
-
-            val type = remoteMessage.data["type"]
-            val route = remoteMessage.data["revive_route"] ?: "unknown"
-            val source = remoteMessage.data["revive_source"] ?: "unknown"
-            sendFcmReceivedNotification(type, route, source, remoteMessage.messageId)
-            Log.i(
-                TAG,
-                "FCM payload diagnostics: type=$type route=$route source=$source messageId=${remoteMessage.messageId}"
-            )
-
-            if (remoteMessage.data.isEmpty()) {
-                Log.w(TAG, "FCM message has no data payload; skipping revive logic")
-                return
-            }
-
-            if (type == TYPE_HEALTH_CHECK) {
-                Log.i(TAG, "Received health_check ping via FCM")
-                handleHealthCheck()
-            } else {
-                Log.w(TAG, "Ignoring unsupported message type: $type")
-            }
+            Log.i(TAG, "Received health_check ping via FCM")
+            handleHealthCheck()
         } catch (e: Exception) {
-            Log.e(TAG, "Error processing FCM message", e)
+            Log.e(TAG, "Error processing FCM health_check", e)
         } finally {
             if (wakeLock.isHeld) {
                 wakeLock.release()
@@ -100,6 +101,17 @@ class FCMService : FirebaseMessagingService() {
             val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager
             ensureDiagnosticChannel(notificationManager)
+            val openHomeIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openHomePendingIntent = PendingIntent.getActivity(
+                applicationContext,
+                0,
+                openHomeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
             val receivedAt = diagnosticTimeFormatter.get()?.format(Date()) ?: ""
             val resolvedType = if (type.isNullOrBlank()) "unknown" else type
@@ -115,6 +127,7 @@ class FCMService : FirebaseMessagingService() {
                 // .setContentText(contentText)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
+                .setContentIntent(openHomePendingIntent)
                 .build()
 
             notificationManager.notify(FCM_DIAGNOSTIC_NOTIFICATION_ID, notification)

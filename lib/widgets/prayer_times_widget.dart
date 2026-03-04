@@ -2,9 +2,13 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/prayer_service.dart';
+import '../services/prayer_service_helper.dart';
+import '../services/storage_service.dart';
+import '../services/location_service.dart';
 import '../models/prayer_record.dart';
 import '../utils/constants.dart';
-import '../utils/locale_helper.dart'; // Assuming this exists or similar
+import '../utils/locale_helper.dart';
+import '../l10n/generated/app_localizations.dart';
 
 class PrayerTimesWidget extends StatefulWidget {
   final Object? forceRefresh; // Trigger to reload data
@@ -20,6 +24,7 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
   PrayerTimes? _prayerTimes;
   Map<PrayerName, bool> _prayerStatus = {};
   bool _isLoading = true;
+  bool _isRefreshing = false;
   String? _lastSyncedPrayerTimesSignature;
 
   @override
@@ -83,6 +88,51 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     }
   }
 
+  Future<void> _onRefresh() async {
+    if (_isRefreshing) return;
+    if (!mounted) return;
+    setState(() => _isRefreshing = true);
+    try {
+      Map<String, double>? loc = await PrayerServiceHelper.getCurrentLocation();
+      if (loc == null) {
+        final pos = await LocationService().determinePosition();
+        if (pos != null) {
+          loc = {'latitude': pos.latitude, 'longitude': pos.longitude};
+        }
+      }
+      if (loc != null) {
+        final settings = StorageService.loadPrayerSettings();
+        await StorageService.savePrayerSettings(
+          settings.copyWith(
+            latitude: loc['latitude']!,
+            longitude: loc['longitude']!,
+          ),
+        );
+      }
+      await _loadData();
+      if (mounted && _prayerTimes == null) {
+        _showRefreshFailureSnackBar(context);
+      }
+    } catch (_) {
+      if (mounted) _showRefreshFailureSnackBar(context);
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
+
+  void _showRefreshFailureSnackBar(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l10n.prayerWidgetRefreshFailed),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -122,10 +172,42 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
                   letterSpacing: LocaleHelper.isArabic ? 0 : 1.2,
                 ),
               ),
-              Icon(
-                Icons.access_time_rounded,
-                size: 16,
-                color: AppConstants.textSecondary.withValues(alpha: 0.7),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isRefreshing)
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppConstants.textSecondary.withValues(alpha: 0.7),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        size: 20,
+                        color: AppConstants.textSecondary.withValues(alpha: 0.7),
+                      ),
+                      onPressed: _onRefresh,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.access_time_rounded,
+                    size: 16,
+                    color: AppConstants.textSecondary.withValues(alpha: 0.7),
+                  ),
+                ],
               ),
             ],
           ),

@@ -191,16 +191,45 @@ class QuranLibrary {
 
   /// [jumpToJoz] let's you navigate to any quran jozz with jozz number
   /// Note it receives jozz number not jozz index
-  void jumpToJoz(int jozz) =>
-      jumpToPage(jozz == 1 ? 0 : (quranCtrl.quranStops[(jozz - 1) * 8 - 1]));
+  void jumpToJoz(int jozz) {
+    if (jozz == 1) {
+      jumpToPage(1);
+      return;
+    }
+    final stops = quranCtrl.quranStops;
+    final index = (jozz - 1) * 8 - 1;
+    if (index < stops.length) {
+      jumpToPage(stops[index]);
+      return;
+    }
+    // Fallback when quranStops is not populated: find first ayah of this juz
+    final firstAyah =
+        quranCtrl.state.allAyahs.firstWhereOrNull((a) => a.juz == jozz);
+    if (firstAyah != null) jumpToPage(firstAyah.page);
+  }
 
   /// [jumpToHizb] يتيح لك التنقل إلى أي جزء في القرآن باستخدام رقم الجزء.
   /// ملاحظة: تستقبل هذه الطريقة رقم الجزء وليس فهرس الجزء.
   ///
   /// [jumpToHizb] let's you navigate to any quran hizb with hizb number
   /// Note it receives hizb number not hizb index
-  void jumpToHizb(int hizb) =>
-      jumpToPage(hizb == 1 ? 0 : (quranCtrl.quranStops[(hizb - 1) * 4 - 1]));
+  void jumpToHizb(int hizb) {
+    if (hizb == 1) {
+      jumpToPage(1);
+      return;
+    }
+    final stops = quranCtrl.quranStops;
+    final index = (hizb - 1) * 4 - 1;
+    if (index < stops.length) {
+      jumpToPage(stops[index]);
+      return;
+    }
+    // Fallback when quranStops is not populated: find first ayah of this hizb
+    // Hizb number 1..60 corresponds to quarters: 1-4 -> hizb 1, 5-8 -> hizb 2, etc.
+    final firstAyah = quranCtrl.state.allAyahs.firstWhereOrNull((a) =>
+        a.hizb != null && ((a.hizb! - 1) ~/ 4) + 1 == hizb);
+    if (firstAyah != null) jumpToPage(firstAyah.page);
+  }
 
   /// [jumpToBookmark] يتيح لك التنقل إلى علامة مرجعية معينة.
   /// ملاحظة: يجب أن يكون رقم صفحة العلامة المرجعية بين 1 و604.

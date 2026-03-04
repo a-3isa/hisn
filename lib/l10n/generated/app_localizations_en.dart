@@ -233,6 +233,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t determine your location. Prayer tracking remains off.';
 
   @override
+  String get prayerWidgetRefreshFailed =>
+      'Could not update prayer times. Check location in settings.';
+
+  @override
+  String get prayerWidgetRefreshLocationUnavailable =>
+      'Location unavailable. Using stored location or set location in settings.';
+
+  @override
   String get showOverlayDuringUsageLabel => 'Show overlay during app usage';
 
   @override

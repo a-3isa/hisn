@@ -71,6 +71,8 @@
   "prayerTrackingNotNow": "ليس الآن",
   "prayerTrackingPermissionDenied": "تم رفض إذن الموقع. يبقى تتبع الصلاة متوقفًا.",
   "prayerTrackingLocationFetchFailed": "تعذر تحديد موقعك. يبقى تتبع الصلاة متوقفًا.",
+  "prayerWidgetRefreshFailed": "تعذّر تحديث أوقات الصلاة. تحقق من الموقع في الإعدادات.",
+  "prayerWidgetRefreshLocationUnavailable": "الموقع غير متوفر. جارٍ استخدام الموقع المحفوظ أو حدّث الموقع في الإعدادات.",
   "showOverlayDuringUsageLabel": "إظهار الشاشة أثناء استخدام التطبيق",
   "showOverlayDuringUsageHint": "إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)",
   "settingsTitle": "الإعدادات",

@@ -27,17 +27,20 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private val TAG = "HesnMonitorService"
     private val CHANNEL_ID = "hesn_monitor_channel"
     private val NOTIFICATION_ID = 1001
-    private val FAST_POLL_INTERVAL_MS = 1200L
-    private val NORMAL_POLL_INTERVAL_MS = 2500L
-    private val IDLE_POLL_INTERVAL_MS = 5000L
-    private val PASSIVE_POLL_INTERVAL_MS = 30_000L
-    private val FOREGROUND_QUERY_WINDOW_MS = 3000L
+    private val FAST_POLL_INTERVAL_MS = 2500L
+    private val NORMAL_POLL_INTERVAL_MS = 6000L
+    private val IDLE_POLL_INTERVAL_MS = 12_000L
+    private val PASSIVE_POLL_INTERVAL_MS = 60_000L
+    private val INITIAL_FOREGROUND_QUERY_WINDOW_MS = 8000L
+    private val MAX_USAGE_QUERY_WINDOW_MS = 20_000L
+    private val USAGE_QUERY_LOOKBACK_BUFFER_MS = 750L
+    private val PAUSE_SUPPRESSION_WINDOW_MS = 2000L
     private val PREFETCH_DELAY_MS = 600L
     private val BLOCKED_OPEN_WRITE_THROTTLE_MS = 15_000L
-    private val CONTENT_CHECK_INTERVAL_MS = 20 * 1000L
-    private val NON_BLOCKED_BACKOFF_STEP_1_MS = 3500L
-    private val NON_BLOCKED_BACKOFF_STEP_2_MS = 5000L
-    private val NON_BLOCKED_BACKOFF_STEP_3_MS = 7000L
+    private val CONTENT_CHECK_INTERVAL_MS = 60 * 1000L
+    private val NON_BLOCKED_BACKOFF_STEP_1_MS = 8000L
+    private val NON_BLOCKED_BACKOFF_STEP_2_MS = 12_000L
+    private val NON_BLOCKED_BACKOFF_STEP_3_MS = 20_000L
     
     @Volatile private var isRunning = false
     private var serviceThread: android.os.HandlerThread? = null
@@ -52,10 +55,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var lastBlockedOpenWriteAt = 0L
     private var lastBlockedOpenPackage: String? = null
     private var nonBlockedForegroundStreak = 0
+    private var lastUsageQueryAnchorMs = 0L
+    private var cachedForegroundPackage: String? = null
+    private var cachedLastEventType = -1
+    private var cachedLastEventTime = 0L
     @Volatile private var runtimeContentNotificationsEnabled = false
     @Volatile private var runtimeShowOverlayDuringUsage = true
     @Volatile private var runtimeInterruptionIntervalMinutes = 10
     @Volatile private var runtimeHasMonitoringWorkload = false
+
+    // Track previous foreground app to detect when a blocked app went to background (for "short absence" heuristic).
+    private var previousForegroundPackage: String? = null
+    private val lastTimeBlockedWentToBackground = mutableMapOf<String, Long>()
 
     
     // Prefetched content for instant overlay
@@ -69,6 +80,68 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     
     // If overlay was shown but dismiss broadcast never received (e.g. OverlayService killed), reset state after this delay so overlays can show again.
     private val OVERLAY_STATE_RECOVERY_MS = 25 * 1000L
+
+    // Skip overlay when blocked app was in background for less than this (e.g. user opened from notification / quick return).
+    private val SHORT_ABSENCE_THRESHOLD_MS = 15_000L
+
+    /** Known launcher package names. If previous foreground is not in this set, treat as "normal app" (likely notification). Treat unknown as launcher = when set empty, never skip by this. */
+    private val LAUNCHER_PACKAGES: Set<String> = setOf(
+        "com.android.launcher",
+        "com.android.launcher2",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.samsung.android.launcher",
+        "com.samsung.android.launcher2",
+        "com.samsung.android.app.launcher",
+        "com.samsung.android.launcher3",
+        "com.miui.home",
+        "com.mi.android.globallauncher",
+        "com.huawei.android.launcher",
+        "com.huawei.android.launcher3",
+        "com.hihonor.android.launcher",
+        "com.oppo.launcher",
+        "com.coloros.launcher",
+        "com.realme.launcher",
+        "com.oplus.launcher",
+        "com.bbk.launcher",
+        "com.bbk.launcher2",
+        "com.vivo.launcher",
+        "com.vivo.nex",
+        "com.iqoo.launcher",
+        "com.oneplus.launcher",
+        "com.sonyericsson.home",
+        "com.sonyericsson.organizer",
+        "com.sony.mobile.home",
+        "com.lge.launcher",
+        "com.lge.launcher2",
+        "com.lge.launcher3",
+        "com.motorola.launcher",
+        "com.motorola.launcher3",
+        "com.evenwell.launcher",
+        "com.nokia.launcher",
+        "com.asus.launcher",
+        "com.asus.launcher3",
+        "com.lenovo.launcher",
+        "com.lenovo.launcher3",
+        "com.teslacoilsw.launcher",
+        "com.launcher.launcher",
+        "com.microsoft.launcher",
+        "com.microsoft.launcher.enterprise",
+        "com.anddoes.launcher",
+        "org.adw.launcher",
+        "org.adw.launcher.icons",
+        "com.sec.android.app.twlauncher",
+        "com.gau.go.launcherex",
+        "com.qihoo360.launcher",
+        "com.tencent.qq.launcher",
+        "com.yandex.launcher",
+        "com.ft.launcher",
+        "ch.deletescape.lawnchair",
+        "ch.deletescape.lawnchair.plah",
+        "com.niagara.launcher"
+    )
+
     private val overlayRecoveryRunnable = Runnable {
         if (overlayShowing) {
             Log.w(TAG, "Overlay state recovery: resetting overlayShowing (no dismiss broadcast received in ${OVERLAY_STATE_RECOVERY_MS / 1000}s)")
@@ -160,7 +233,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val KEY_SHOW_OVERLAY_DURING_USAGE = Constants.PrefKeys.SHOW_OVERLAY_DURING_USAGE
         const val DISMISS_COOLDOWN_MS = 20 * 1000L  // 20 second cooldown after dismiss
         
-        const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel"
+        // Use a dedicated low-importance channel so reminders are easy to clear from the shade.
+        // New ID ensures existing installs don't keep old high-importance channel settings.
+        const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel_low"
         const val CONTENT_NOTIFICATION_ID = 1002
         const val ACTION_CONTENT_NOTIFICATION_TAPPED = "com.ahmed.hisn.CONTENT_NOTIFICATION_TAPPED"
         const val ACTION_CONTENT_NOTIFICATION_CONSUMED = "com.ahmed.hisn.CONTENT_NOTIFICATION_CONSUMED"
@@ -170,6 +245,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val HEARTBEAT_INTERVAL_MS = 30 * 60 * 1000L 
         private const val HEALTHY_FAST_PATH_MS = 20_000L
         private const val RUNNING_SERVICES_CACHE_MS = 5_000L
+        private const val MIN_RESTART_ATTEMPT_INTERVAL_MS = 2 * 60 * 1000L
+        private const val KEY_LAST_RESTART_ATTEMPT_AT = "service_health_last_restart_attempt_at"
         
         @Volatile var isCurrentlyRunning = false
         @Volatile private var manualStopRequested = false
@@ -202,15 +279,22 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 0
             }
 
-            val contentIntervalMinutes = try {
-                prefs.getInt(KEY_CONTENT_NOTIFICATION_INTERVAL, 0)
-            } catch (_: ClassCastException) {
-                prefs.getLong(KEY_CONTENT_NOTIFICATION_INTERVAL, 0L).toInt()
-            }
-            val onboardingComplete = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
-            val contentNotificationsEnabled = onboardingComplete && contentIntervalMinutes > 0
+            return blockedCount > 0
+        }
 
-            return blockedCount > 0 || contentNotificationsEnabled
+        private fun canAttemptRestart(
+            prefs: android.content.SharedPreferences,
+            now: Long
+        ): Boolean {
+            val lastAttemptAt = prefs.getLong(KEY_LAST_RESTART_ATTEMPT_AT, 0L)
+            return now - lastAttemptAt >= MIN_RESTART_ATTEMPT_INTERVAL_MS
+        }
+
+        private fun recordRestartAttempt(
+            prefs: android.content.SharedPreferences,
+            now: Long
+        ) {
+            prefs.edit().putLong(KEY_LAST_RESTART_ATTEMPT_AT, now).apply()
         }
         
         /**
@@ -224,6 +308,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     prefs.edit()
                         .putBoolean("service_needs_restart", false)
                         .putBoolean("health_notification_showing", false)
+                        .remove(KEY_LAST_RESTART_ATTEMPT_AT)
                         .apply()
                     clearHealthCache()
                     return true
@@ -267,6 +352,16 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 if (!systemCheckRunning) {
                     android.util.Log.w("HesnMonitorService", "Service not running - attempting restart")
                     val intent = Intent(context, HesnMonitorService::class.java)
+                    val prefs = context.getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+                    if (!canAttemptRestart(prefs, now)) {
+                        android.util.Log.w(
+                            "HesnMonitorService",
+                            "Restart attempt throttled; waiting before next background start"
+                        )
+                        prefs.edit().putBoolean("service_needs_restart", true).apply()
+                        return false
+                    }
+                    recordRestartAttempt(prefs, now)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         try {
                             context.startForegroundService(intent)
@@ -276,7 +371,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         } catch (e: Exception) {
                             android.util.Log.e("HesnMonitorService", "Failed to restart (background restriction?)", e)
                             // Set flag for MainActivity to restart when app comes to foreground
-                            val prefs = context.getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
                             prefs.edit().putBoolean("service_needs_restart", true).apply()
                             return false
                         }
@@ -378,6 +472,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .apply()
             ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
             ServiceHealthWorker.cancelPeriodic(applicationContext)
+            ContentReminderWorker.schedulePeriodic(applicationContext)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -462,9 +557,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean("service_needs_restart", true).apply()
 
-        // Schedule both an immediate attempt and the recurring heartbeat chain.
-        ServiceRestartReceiver.scheduleImmediateRestartAlarm(applicationContext)
+        // Keep one recovery path: recurring heartbeat + periodic health worker.
         ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+        ServiceHealthWorker.schedulePeriodic(applicationContext)
     }
     
     override fun onBind(intent: Intent?): IBinder? = null
@@ -499,17 +594,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putBoolean("service_needs_restart", true).apply()
 
-            ServiceRestartReceiver.scheduleImmediateRestartAlarm(applicationContext)
             ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
             ServiceHealthWorker.schedulePeriodic(applicationContext)
-
-            val restarted = checkAndRestartIfNeeded(applicationContext)
-            if (restarted) {
-                prefs.edit().putBoolean("service_needs_restart", false).apply()
-                Log.w(TAG, "Service destroyed unexpectedly - restart requested")
-            } else {
-                Log.w(TAG, "Service destroyed unexpectedly - restart deferred to next foreground")
-            }
+            Log.w(TAG, "Service destroyed unexpectedly - restart deferred to health chain")
         } else {
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
@@ -518,6 +605,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .apply()
             ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
             ServiceHealthWorker.cancelPeriodic(applicationContext)
+            ContentReminderWorker.schedulePeriodic(applicationContext)
             Log.d(TAG, "Service destroyed without restart request")
         }
     }
@@ -563,6 +651,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             loadBlockedApps()
             refreshRuntimeConfig(prefs)
             if (!runtimeHasMonitoringWorkload) {
+                ContentReminderWorker.schedulePeriodic(applicationContext)
                 markManualStopRequested()
                 stopSelf()
             } else if (!isRunning) {
@@ -632,7 +721,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         runtimeInterruptionIntervalMinutes = readIntPrefCompat(prefs, KEY_INTERRUPTION_INTERVAL, 10).coerceAtLeast(0)
         runtimeShowOverlayDuringUsage = prefs.getBoolean(KEY_SHOW_OVERLAY_DURING_USAGE, true)
         runtimeContentNotificationsEnabled = isContentNotificationEnabled(prefs)
-        runtimeHasMonitoringWorkload = blockedPackages.isNotEmpty() || runtimeContentNotificationsEnabled
+        runtimeHasMonitoringWorkload = blockedPackages.isNotEmpty()
     }
 
     private fun persistLastSessionPackage(packageName: String?) {
@@ -675,6 +764,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
     }
 
+    /**
+     * True if [packageName] is a known launcher. When [LAUNCHER_PACKAGES] is empty (unknown), returns true so we treat unknown as launcher and never skip overlay from "previous app" heuristic.
+     */
+    private fun isLauncherPackage(packageName: String): Boolean {
+        if (LAUNCHER_PACKAGES.isEmpty()) return true
+        return LAUNCHER_PACKAGES.contains(packageName)
+    }
+
     private fun markBlockedAppOpen(now: Long, packageName: String) {
         val shouldWrite = packageName != lastBlockedOpenPackage ||
             now - lastBlockedOpenWriteAt >= BLOCKED_OPEN_WRITE_THROTTLE_MS
@@ -703,12 +800,19 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.e(TAG, "Cannot start monitoring: serviceHandler is null!")
             return
         }
+        lastUsageQueryAnchorMs = 0L
+        cachedForegroundPackage = null
+        cachedLastEventType = -1
+        cachedLastEventTime = 0L
+        previousForegroundPackage = null
         debugLog { "Starting monitoring loop... (blockedPackages=${blockedPackages.size})" }
         isRunning = true
         
         serviceHandler?.post(object : Runnable {
             override fun run() {
                 var nextDelayMs = NORMAL_POLL_INTERVAL_MS
+                var foregroundApp: String? = null
+                var skippedForegroundQuery = false
                 try {
                     if (!isRunning) {
                          debugLog { "Monitoring loop stopped because isRunning is false" }
@@ -717,7 +821,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     
                     val now = System.currentTimeMillis()
                     val hasBlockedTargets = blockedPackages.isNotEmpty()
-                    val contentNotificationsEnabled = runtimeContentNotificationsEnabled
+                    val contentNotificationsEnabled = runtimeContentNotificationsEnabled && hasBlockedTargets
 
                     // Nothing to monitor, keep loop alive at very low frequency.
                     if (!hasBlockedTargets && !contentNotificationsEnabled) {
@@ -726,8 +830,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         return
                     }
 
-                    var foregroundApp: String? = null
-                    var skippedForegroundQuery = false
                     if (hasBlockedTargets || overlayShowing) {
                         if (!overlayShowing && shouldUsePassiveForegroundPolling()) {
                             nextDelayMs = PASSIVE_POLL_INTERVAL_MS
@@ -747,6 +849,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         nextDelayMs = nextNonBlockedDelay(nonBlockedForegroundStreak)
                     }
 
+                    // Record when a blocked app went to background (for "short absence" heuristic: skip overlay when user returns quickly, e.g. from notification).
+                    if (!skippedForegroundQuery && previousForegroundPackage != null && foregroundApp != previousForegroundPackage && blockedPackages.contains(previousForegroundPackage!!)) {
+                        lastTimeBlockedWentToBackground[previousForegroundPackage!!] = now
+                        debugLog { "Blocked app $previousForegroundPackage went to background at $now" }
+                    }
+
                     // Case 1: User is in a blocked app
                     if (hasBlockedTargets && foregroundApp != null && blockedPackages.contains(foregroundApp)) {
                         nonBlockedForegroundStreak = 0
@@ -758,10 +866,28 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
                         // Show overlay on app enter: not already showing AND not already shown for this session
                         if (!overlayShowing && !sameSession) {
-                            debugLog { "Triggering overlay for: $foregroundApp" }
-                            showOverlay(isNewAppTransition = true)
-                            lastBlockedPackageName = foregroundApp
-                            persistLastSessionPackage(foregroundApp)
+                            val wentToBackgroundAt = lastTimeBlockedWentToBackground[foregroundApp]
+                            val isShortAbsence = wentToBackgroundAt != null && (now - wentToBackgroundAt) < SHORT_ABSENCE_THRESHOLD_MS
+                            // Skip when previous foreground was a normal (non-launcher) app → likely opened from notification. Treat unknown as launcher (isLauncherPackage returns true when list empty).
+                            val previousWasNormalApp = previousForegroundPackage != null &&
+                                !blockedPackages.contains(previousForegroundPackage) &&
+                                !isLauncherPackage(previousForegroundPackage)
+                            val shouldSkipAsLikelyNotification = isShortAbsence || previousWasNormalApp
+                            if (shouldSkipAsLikelyNotification) {
+                                val reason = when {
+                                    isShortAbsence && previousWasNormalApp -> "short absence and previous was normal app"
+                                    isShortAbsence -> "short absence ${now - (wentToBackgroundAt ?: 0)}ms"
+                                    else -> "previous app was normal (not launcher), likely notification"
+                                }
+                                debugLog { "Skipping overlay for $foregroundApp ($reason)" }
+                                lastBlockedPackageName = foregroundApp
+                                persistLastSessionPackage(foregroundApp)
+                            } else {
+                                debugLog { "Triggering overlay for: $foregroundApp" }
+                                showOverlay(isNewAppTransition = true)
+                                lastBlockedPackageName = foregroundApp
+                                persistLastSessionPackage(foregroundApp)
+                            }
                         } else if (!overlayShowing && sameSession) {
                             if (runtimeShowOverlayDuringUsage && shouldShowOverlay(isNewAppTransition = false)) {
                                 debugLog { "Triggering overlay during usage for: $foregroundApp" }
@@ -794,7 +920,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     }
                     
                     // Content notification: show verse/dhikr when user hasn't opened blocked app for X time (or use interval when no blocked apps)
-                    if (now - lastContentCheckTime > CONTENT_CHECK_INTERVAL_MS) {
+                    if (contentNotificationsEnabled && now - lastContentCheckTime > CONTENT_CHECK_INTERVAL_MS) {
                         lastContentCheckTime = now
                         if (shouldShowContentNotification()) {
                             showContentNotification()
@@ -834,6 +960,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in monitoring loop", e)
                 } finally {
+                    // Update previous foreground for next iteration (for short-absence heuristic).
+                    if (!skippedForegroundQuery) {
+                        previousForegroundPackage = foregroundApp
+                    }
                     // Continue monitoring even if there is an error.
                     if (isRunning) {
                         serviceHandler?.postDelayed(this, nextDelayMs)
@@ -847,41 +977,49 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         try {
             val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val endTime = System.currentTimeMillis()
-            val startTime = endTime - FOREGROUND_QUERY_WINDOW_MS
+            val startTime = if (lastUsageQueryAnchorMs > 0L) {
+                (lastUsageQueryAnchorMs - USAGE_QUERY_LOOKBACK_BUFFER_MS)
+                    .coerceAtLeast(endTime - MAX_USAGE_QUERY_WINDOW_MS)
+            } else {
+                endTime - INITIAL_FOREGROUND_QUERY_WINDOW_MS
+            }
             
             val usageEvents = usageStatsManager.queryEvents(startTime, endTime)
             val event = android.app.usage.UsageEvents.Event()
-            
-            var lastResumedPackage: String? = null
-            var lastEventTime: Long = 0
-            var lastEventType: Int = -1
-            
-            // We want the ABSOLUTE last event to know if we are still "IN" the app
+
+            var sawEvent = false
             while (usageEvents.hasNextEvent()) {
                 usageEvents.getNextEvent(event)
-                if (event.timeStamp > lastEventTime) {
-                    lastEventTime = event.timeStamp
-                    lastEventType = event.eventType
-                    
-                    if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
-                        event.eventType == 1) { // 1 is MOVE_TO_FOREGROUND
-                        lastResumedPackage = event.packageName
-                    }
+                if (event.timeStamp < cachedLastEventTime) {
+                    continue
                 }
+
+                if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
+                    event.eventType == 1) { // 1 is MOVE_TO_FOREGROUND
+                    cachedForegroundPackage = event.packageName
+                }
+                cachedLastEventType = event.eventType
+                cachedLastEventTime = event.timeStamp
+                sawEvent = true
+            }
+            lastUsageQueryAnchorMs = endTime
+
+            if (!sawEvent && cachedLastEventTime == 0L) {
+                return null
             }
             
             // If the very last event was a "PAUSE" or "MOVE_TO_BACKGROUND", 
             // and it happened recently, we consider ourselves NOT in the app anymore.
             // This helps distinguish between "I pulled the shade" (PAUSE) and "I am in the app".
-            if (lastEventType == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED || 
-                lastEventType == 2) { // 2 is MOVE_TO_BACKGROUND
-                if (endTime - lastEventTime < 2000) { // If it paused in the last 2 seconds
-                     Log.v(TAG, "Detected recent PAUSE/BACKGROUND event for $lastResumedPackage - suppressing show")
+            if (cachedLastEventType == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED || 
+                cachedLastEventType == 2) { // 2 is MOVE_TO_BACKGROUND
+                if (endTime - cachedLastEventTime < PAUSE_SUPPRESSION_WINDOW_MS) {
+                     Log.v(TAG, "Detected recent PAUSE/BACKGROUND event for $cachedForegroundPackage - suppressing show")
                      return null 
                 }
             }
             
-            return lastResumedPackage
+            return cachedForegroundPackage
         } catch (e: Exception) {
             Log.e(TAG, "Error getting foreground app", e)
             return null
@@ -1239,12 +1377,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val channel = NotificationChannel(
                 CONTENT_NOTIFICATION_CHANNEL_ID,
                 "Content reminder",
-                NotificationManager.IMPORTANCE_HIGH // High priority for better visibility and reliability
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Verse or dhikr when you haven't opened a blocked app for a while"
-                enableLights(true)
-                enableVibration(true)
-                // High priority ensures notification is shown even in Do Not Disturb mode (if app has permission)
+                enableLights(false)
+                enableVibration(false)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -1422,7 +1559,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .setContentIntent(contentPending)
                 .setDeleteIntent(deletePending)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             val persisted = prefs.edit()
@@ -1477,7 +1614,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private fun createNotification(): Notification {
         // Update notification periodically to keep service alive (Android may kill stale notifications)
         // This is called every heartbeat, so the notification stays fresh
-        val notificationIntent = Intent(this, MainActivity::class.java)
+        val notificationIntent = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,

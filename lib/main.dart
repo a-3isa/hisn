@@ -70,20 +70,8 @@ void main() async {
   bool isOverlay = await _checkIfOverlay();
   if (kDebugMode) debugPrint('[Main] Is overlay launch: $isOverlay');
 
-  if (!isOverlay) {
-    // QuranLibrary.init() registers InternetConnectionService internally
-    try {
-      if (kDebugMode) debugPrint('[Main] Startup: QuranLibrary.init begin');
-      await QuranLibrary.init().timeout(const Duration(seconds: 12));
-      if (kDebugMode) debugPrint('[Main] Startup: QuranLibrary.init done');
-    } catch (e, stackTrace) {
-      ErrorHandler.logError(
-        'QuranLibrary init failed/timed out; continuing app startup',
-        error: e,
-        stackTrace: stackTrace,
-      );
-    }
-  }
+  // Deferred: QuranLibrary.init() runs in HesnAppLoader after first frame so
+  // the app never gets stuck on the native splash when cold-starting.
 
   // Set preferred orientations
   await SystemChrome.setPreferredOrientations([
@@ -207,9 +195,22 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     // }
 
     try {
-      // Keep first frame non-blocking by initializing storage here with timeout.
+      // Storage first so HomeScreen / UI can use settings and storage as soon as they load.
       if (!StorageService.isInitialized) {
         await StorageService.init().timeout(const Duration(seconds: 4));
+      }
+
+      // Deferred Quran init (moved from main): avoids blocking first frame / splash.
+      try {
+        if (kDebugMode) debugPrint('[Main] HesnAppLoader: QuranLibrary.init begin');
+        await QuranLibrary.init().timeout(const Duration(seconds: 12));
+        if (kDebugMode) debugPrint('[Main] HesnAppLoader: QuranLibrary.init done');
+      } catch (e, stackTrace) {
+        ErrorHandler.logError(
+          'QuranLibrary init failed/timed out; continuing',
+          error: e,
+          stackTrace: stackTrace,
+        );
       }
       final showOnboarding = !StorageService.isOnboardingComplete();
       if (mounted && _showOnboarding != showOnboarding) {
@@ -509,7 +510,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed &&
         (prev == AppLifecycleState.paused ||
             prev == AppLifecycleState.inactive)) {
-      StorageService.incrementReviewMainAppOpenCount();
+      unawaited(StorageService.incrementReviewMainAppOpenCount());
     }
 
     if (state == AppLifecycleState.resumed) {

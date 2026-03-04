@@ -26,8 +26,8 @@ class AdhanService : Service() {
 
     companion object {
         private const val TAG = "AdhanService"
-        private const val CHANNEL_ID = "adhan_channel"
-        private const val NOTIFICATION_ID = 4001
+        const val CHANNEL_ID = "adhan_channel"
+        const val NOTIFICATION_ID = 4001
         
         const val ACTION_STOP = "com.ahmed.hisn.ACTION_STOP_ADHAN"
         const val ACTION_DISMISS = "com.ahmed.hisn.ACTION_DISMISS_NOTIFICATION"
@@ -127,7 +127,8 @@ class AdhanService : Service() {
             android.os.PowerManager.PARTIAL_WAKE_LOCK,
             "Hisn:AdhanServiceWakeLock"
         )
-        wakeLock?.acquire(20 * 1000L) // 20s timeout safety
+        wakeLock?.setReferenceCounted(false)
+        wakeLock?.acquire(8 * 1000L)
         
         createNotificationChannel()
     }
@@ -521,13 +522,6 @@ class AdhanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Open App Intent
-        val appIntent = packageManager.getLaunchIntentForPackage(packageName)
-        val appPendingIntent = PendingIntent.getActivity(
-            this, 0, appIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val localizedContext = ContentManager.getLocalizedContext(this)
         
         val prayerNameResId = when (prayerName.lowercase()) {
@@ -550,10 +544,8 @@ class AdhanService : Service() {
             
         if (isPlaying) {
             builder.setOngoing(true)
-            builder.addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_stop), stopPendingIntent)
         } else {
             builder.setOngoing(false)
-            builder.addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_dismiss), stopPendingIntent)
         }
 
         return builder.build()

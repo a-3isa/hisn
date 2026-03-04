@@ -23,6 +23,8 @@ Auto-generated from all feature plans. Last updated: 2026-02-14
 - SharedPreferences (Flutter + native bridge); existing keys `hesn_blocked_apps`, `blocked_apps_list` (native), settings keys for content preferences (009-select-all-content-type)
 - Dart 3.10.4 (Flutter), Kotlin (Android native widget), Swift (iOS WidgetKit extension) + `adhan` ^2.0.0+1 (prayer calc), `hijri` ^3.0.0 (Hijri date — Flutter only), Android AppWidget API, iOS WidgetKit (010-prayer-times-widget)
 - SharedPreferences (`FlutterSharedPreferences`) on Android, UserDefaults (standard + App Group `group.com.ahmed.hisn`) on iOS (010-prayer-times-widget)
+- Dart 3.10.4 (Flutter), Kotlin (Android) + Flutter (Material), adhan, geolocator (LocationService), method channel `com.ahmed.app/prayer` (PrayerServiceHelper) (011-prayer-widget-refresh)
+- SharedPreferences (Flutter) / StorageService (prayer settings); no new storage (011-prayer-widget-refresh)
 
 - Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS) + Flutter, Hive, SharedPreferences, sqflite, quran_library, device_apps, Firebase Messaging, GetX (001-core-flow)
 
@@ -42,9 +44,9 @@ tests/
 Dart 3.10.4 (Flutter), Kotlin 1.x (Android), Swift 5.x (iOS): Follow standard conventions
 
 ## Recent Changes
+- 011-prayer-widget-refresh: Added Dart 3.10.4 (Flutter), Kotlin (Android) + Flutter (Material), adhan, geolocator (LocationService), method channel `com.ahmed.app/prayer` (PrayerServiceHelper)
 - 010-prayer-times-widget: Added Dart 3.10.4 (Flutter), Kotlin (Android native widget), Swift (iOS WidgetKit extension) + `adhan` ^2.0.0+1 (prayer calc), `hijri` ^3.0.0 (Hijri date — Flutter only), Android AppWidget API, iOS WidgetKit
 - 009-select-all-content-type: Added Dart 3.10.4 (Flutter SDK ^3.10.4) + Flutter, flutter_riverpod, shared_preferences, device_apps, existing StorageService, ContentScheduler, AppMonitorService
-- 008-app-review-popup: Added Dart 3.x / Flutter (SDK ^3.10.4) + flutter_riverpod, get_it/injectable, shared_preferences (existing); add store_redirect or in_app_review for store link
 
 
 <!-- MANUAL ADDITIONS START -->

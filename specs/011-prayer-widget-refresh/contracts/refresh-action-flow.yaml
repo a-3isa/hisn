@@ -1,0 +1,62 @@
+# Prayer Widget Refresh Action — In-App Flow Contract
+# Branch: 011-prayer-widget-refresh
+# Date: 2026-03-04
+#
+# This describes the flow when the user taps the refresh icon on the prayer widget.
+# No new REST or method-channel API; this is an internal UI → services flow.
+
+---
+name: prayer_widget_refresh_action
+description: "User taps refresh icon in prayer widget header; app fetches location, updates stored settings when applicable, recalculates prayer times, and updates UI."
+
+trigger:
+  source: PrayerTimesWidget (home screen)
+  event: user taps refresh icon in widget header/title area
+
+inputs: {}   # No parameters; uses current context (BuildContext for SnackBar, etc.)
+
+steps:
+  - id: guard
+    description: "If already refreshing, ignore tap (debounce)."
+    condition: "isRefreshing == false"
+    on_skip: "No-op"
+
+  - id: set_loading
+    description: "Set isRefreshing = true; show loading state on icon."
+
+  - id: get_location
+    description: "Attempt to get device current location (PrayerServiceHelper.getCurrentLocation or LocationService().determinePosition)."
+    outputs:
+      success: "position (lat, lng)"
+      failure: "null (permission denied, timeout, or error)"
+
+  - id: update_stored_if_new
+    description: "If get_location returned position, build PrayerTimeSettings with new lat/lng (copy rest from loadPrayerSettings), call StorageService.savePrayerSettings(settings). If get_location failed, skip this step."
+    condition: "position != null"
+
+  - id: recalculate
+    description: "PrayerService().getTodayPrayerTimes() (uses stored settings; already updated if step update_stored_if_new ran)."
+    outputs:
+      success: "PrayerTimes"
+      failure: "null (e.g. prayer disabled, calculation error)"
+
+  - id: sync_native
+    description: "If recalculate succeeded, PrayerService().syncPrayerTimesToNative(), then startPrayerScheduler(), then method channel refreshPrayerWidget (if any)."
+    condition: "recalculate.success"
+
+  - id: update_ui
+    description: "setState with new prayer times (or unchanged on failure); set isRefreshing = false."
+
+  - id: on_failure
+    description: "If no stored location and get_location failed, or recalculate failed, show SnackBar with localized message (new l10n keys)."
+    condition: "failure at get_location (and no stored location) or recalculate failed"
+
+outputs:
+  success:
+    description: "Widget shows updated prayer times; native widget/scheduler updated when applicable."
+  failure:
+    description: "Widget state unchanged; user sees SnackBar with localized error; isRefreshing = false."
+
+constraints:
+  - "At most one refresh in flight (guard step)."
+  - "All user-facing messages must use AppLocalizations (ar/en)."

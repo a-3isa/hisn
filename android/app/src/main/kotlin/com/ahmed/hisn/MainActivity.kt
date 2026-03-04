@@ -236,6 +236,8 @@ class MainActivity: AudioServiceActivity() {
             prefs.edit().putBoolean("health_notification_showing", false).apply()
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(9999)
+            openHomeFromLauncher()
+            setIntent(launcherIntent())
             return
         }
 
@@ -559,11 +561,11 @@ class MainActivity: AudioServiceActivity() {
             val channel = NotificationChannel(
                 HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
                 "Content reminder",
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Verse or dhikr when you haven't opened a blocked app for a while"
-                enableLights(true)
-                enableVibration(true)
+                enableLights(false)
+                enableVibration(false)
             }
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         }
@@ -642,7 +644,7 @@ class MainActivity: AudioServiceActivity() {
             .setContentIntent(contentPending)
             .setDeleteIntent(deletePending)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)
@@ -703,6 +705,8 @@ class MainActivity: AudioServiceActivity() {
         super.onResume()
 
         val prefs = getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        // Content reminders now run via lightweight periodic worker when no blocked apps are monitored.
+        ContentReminderWorker.schedulePeriodic(applicationContext)
         if (shouldRunMonitorService(prefs)) {
             // Keep fallback health mechanisms alive when monitoring is actually needed.
             val now = System.currentTimeMillis()
@@ -712,12 +716,14 @@ class MainActivity: AudioServiceActivity() {
                 lastHealthChainScheduleAt = now
             }
 
+            var startAttempted = false
             // Always check service health when app comes to foreground
             val isServiceRunning = isServiceRunning(HesnMonitorService::class.java)
             if (!isServiceRunning) {
                 android.util.Log.w("MainActivity", "HesnMonitorService not running on resume - restarting")
                 try {
                     startMonitorService()
+                    startAttempted = true
                     android.util.Log.d("MainActivity", "Restarted HesnMonitorService on resume")
                 } catch (e: Exception) {
                     android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService on resume", e)
@@ -728,22 +734,26 @@ class MainActivity: AudioServiceActivity() {
             val needsRestart = prefs.getBoolean("service_needs_restart", false)
             if (needsRestart) {
                 android.util.Log.d("MainActivity", "Service needs restart - attempting to restart HesnMonitorService")
-                // Clear the flag first
+                if (!startAttempted) {
+                    // Try to restart the service (app is now in foreground, so it should work)
+                    try {
+                        startMonitorService()
+                        startAttempted = true
+                        android.util.Log.d("MainActivity", "Successfully restarted HesnMonitorService")
+                    } catch (e: Exception) {
+                        android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
+                    }
+                }
+                // Clear restart-notification flags after foreground recovery attempt.
                 prefs.edit()
                     .putBoolean("service_needs_restart", false)
-                    .putBoolean("health_notification_showing", false) // Clear notification flag
+                    .putBoolean("health_notification_showing", false)
                     .apply()
-
-                // Try to restart the service (app is now in foreground, so it should work)
-                try {
-                    startMonitorService()
-                    android.util.Log.d("MainActivity", "Successfully restarted HesnMonitorService")
-                } catch (e: Exception) {
-                    android.util.Log.e("MainActivity", "Failed to restart HesnMonitorService", e)
-                }
             }
         } else {
             prefs.edit().putBoolean("service_needs_restart", false).apply()
+            ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
+            ServiceHealthWorker.cancelPeriodic(applicationContext)
             if (isServiceRunning(HesnMonitorService::class.java)) {
                 android.util.Log.d("MainActivity", "Monitoring not needed right now; stopping HesnMonitorService")
                 stopMonitorService()
@@ -914,16 +924,7 @@ class MainActivity: AudioServiceActivity() {
         } catch (_: Exception) {
             0
         }
-
-        val contentIntervalMinutes = try {
-            prefs.getInt(Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES, 0)
-        } catch (_: ClassCastException) {
-            prefs.getLong(Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES, 0L).toInt()
-        }
-        val onboardingComplete = prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)
-        val contentNotificationsEnabled = onboardingComplete && contentIntervalMinutes > 0
-
-        return blockedAppsCount > 0 || contentNotificationsEnabled
+        return blockedAppsCount > 0
     }
     
     private fun checkLocationPermission(): Boolean {
@@ -970,4 +971,3 @@ class MainActivity: AudioServiceActivity() {
         return false
     }
 }
-

@@ -518,6 +518,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t determine your location. Prayer tracking remains off.'**
   String get prayerTrackingLocationFetchFailed;
 
+  /// No description provided for @prayerWidgetRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update prayer times. Check location in settings.'**
+  String get prayerWidgetRefreshFailed;
+
+  /// No description provided for @prayerWidgetRefreshLocationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Location unavailable. Using stored location or set location in settings.'**
+  String get prayerWidgetRefreshLocationUnavailable;
+
   /// No description provided for @showOverlayDuringUsageLabel.
   ///
   /// In en, this message translates to:

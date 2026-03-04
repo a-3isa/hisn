@@ -153,7 +153,11 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
     private fun getThemeColors(context: Context): Triple<Int, Int, Int> {
         return try {
             val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val isDark = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "light") == "dark"
+            val storedTheme = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, null)
+            if (storedTheme == null) {
+                prefs.edit().putString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "dark").apply()
+            }
+            val isDark = (storedTheme ?: "dark") == "dark"
             if (isDark) {
                 Triple(
                     R.drawable.widget_bg_dark,
@@ -178,9 +182,12 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
     }
 
     private fun setThemeToggleIntent(context: Context, views: RemoteViews) {
-        val toggleIntent = Intent(ACTION_TOGGLE_THEME).setPackage(context.packageName)
+        val toggleIntent = Intent(context, javaClass).apply {
+            action = ACTION_TOGGLE_THEME
+        }
+        val requestCode = if (isMedium) THEME_TOGGLE_REQUEST_CODE + 1 else THEME_TOGGLE_REQUEST_CODE
         val pi = PendingIntent.getBroadcast(
-            context, THEME_TOGGLE_REQUEST_CODE, toggleIntent,
+            context, requestCode, toggleIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(R.id.theme_toggle, pi)
@@ -267,7 +274,7 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
         private fun toggleWidgetTheme(context: Context) {
             val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-            val current = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "light") ?: "light"
+            val current = prefs.getString(Constants.PrefKeys.WIDGET_PRAYER_THEME, "dark") ?: "dark"
             val next = if (current == "dark") "light" else "dark"
             prefs.edit().putString(Constants.PrefKeys.WIDGET_PRAYER_THEME, next).apply()
         }

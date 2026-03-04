@@ -1,6 +1,7 @@
 // lib/screens/home_screen.dart
 // Main dashboard screen showing stats, protected apps, and quick actions
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -83,12 +84,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
     // 008-app-review-popup: show review dialog after main screen visible with delay
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(seconds: 2), () {
+      unawaited(Future.delayed(const Duration(seconds: 2), () {
         if (!mounted) return;
         if (StorageService.shouldShowReviewPrompt()) {
           showReviewRequestDialog(context);
         }
-      });
+      }));
     });
   }
 
@@ -193,10 +194,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   /// Called when this route becomes the top route after another was popped.
   /// Ensures the last-read card refreshes when returning from the Quran reader.
+  /// Also re-checks review prompt so it can show when user returns and count reached threshold.
   @override
   void didPopNext() {
     _setupStatsListener();
     ref.invalidate(lastReadCardProvider);
+    // 008-app-review-popup: when returning to home, show review dialog if eligible (e.g. count hit 4 while on another screen)
+    unawaited(Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
+      if (StorageService.shouldShowReviewPrompt()) {
+        showReviewRequestDialog(context);
+      }
+    }));
   }
 
   @override

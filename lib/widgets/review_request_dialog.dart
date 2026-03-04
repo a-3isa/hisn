@@ -22,7 +22,7 @@ Future<void> showReviewRequestDialog(BuildContext context) async {
 
   await showDialog<void>(
     context: context,
-    barrierDismissible: true,
+    barrierDismissible: false,
     builder: (context) => AlertDialog(
       backgroundColor: isDark ? AppConstants.backgroundDark : AppConstants.backgroundLight,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -75,6 +75,7 @@ Future<void> _onRate(BuildContext context) async {
     // requestReview not available or failed; fall back to store listing.
   }
   // Fallback: open store listing (e.g. when in-app review quota exceeded or unavailable).
+  // Android: appStoreId is ignored; opens Play Store for current app. iOS: uses ReviewConfig.iosAppStoreId.
   try {
     await inAppReview.openStoreListing(appStoreId: ReviewConfig.iosAppStoreId);
     await StorageService.setReviewPromptStatus(StorageService.reviewStatusAccepted);

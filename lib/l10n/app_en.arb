@@ -78,6 +78,8 @@
   "prayerTrackingNotNow": "Not Now",
   "prayerTrackingPermissionDenied": "Location permission denied. Prayer tracking remains off.",
   "prayerTrackingLocationFetchFailed": "Couldn't determine your location. Prayer tracking remains off.",
+  "prayerWidgetRefreshFailed": "Could not update prayer times. Check location in settings.",
+  "prayerWidgetRefreshLocationUnavailable": "Location unavailable. Using stored location or set location in settings.",
   "showOverlayDuringUsageLabel": "Show overlay during app usage",
   "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)",
   "settingsTitle": "Settings",

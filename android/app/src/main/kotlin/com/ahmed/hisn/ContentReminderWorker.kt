@@ -1,0 +1,330 @@
+package com.ahmed.hisn
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+/**
+ * Lightweight reminder pipeline used when monitor service is disabled
+ * (no blocked apps configured).
+ */
+class ContentReminderWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(appContext, workerParams) {
+
+    companion object {
+        private const val TAG = "ContentReminderWorker"
+        private const val UNIQUE_WORK_NAME = "content_reminder_periodic"
+        private const val SCHEDULE_DEBOUNCE_MS = 60_000L
+        private const val KEY_LAST_PERIODIC_ENQUEUE_MS = "content_reminder_last_enqueue_ms"
+        @Volatile private var lastScheduleAttemptAt = 0L
+
+        fun schedulePeriodic(context: Context, force: Boolean = false) {
+            if (!shouldRunStandalone(context)) {
+                cancelPeriodic(context)
+                return
+            }
+
+            val now = System.currentTimeMillis()
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val lastPersistedAttemptAt = prefs.getLong(KEY_LAST_PERIODIC_ENQUEUE_MS, 0L)
+            if (!force &&
+                (now - lastScheduleAttemptAt < SCHEDULE_DEBOUNCE_MS ||
+                    now - lastPersistedAttemptAt < SCHEDULE_DEBOUNCE_MS)
+            ) {
+                return
+            }
+
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
+                .build()
+
+            val request = PeriodicWorkRequestBuilder<ContentReminderWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+            lastScheduleAttemptAt = now
+            prefs.edit().putLong(KEY_LAST_PERIODIC_ENQUEUE_MS, now).apply()
+            Log.d(TAG, "Scheduled standalone content reminder worker")
+        }
+
+        fun cancelPeriodic(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            lastScheduleAttemptAt = 0L
+            context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_LAST_PERIODIC_ENQUEUE_MS)
+                .apply()
+        }
+
+        private fun shouldRunStandalone(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val intervalMinutes = readIntPrefCompat(
+                prefs,
+                Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES,
+                0
+            )
+            val onboardingComplete = prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)
+            val remindersEnabled = onboardingComplete && intervalMinutes > 0
+            return remindersEnabled && !HesnMonitorService.shouldKeepRunning(context)
+        }
+
+        private fun readIntPrefCompat(
+            prefs: android.content.SharedPreferences,
+            key: String,
+            defaultValue: Int
+        ): Int {
+            return try {
+                prefs.getInt(key, defaultValue)
+            } catch (_: ClassCastException) {
+                prefs.getLong(key, defaultValue.toLong()).toInt()
+            }
+        }
+
+        private fun ensureContentNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
+                    "Content reminder",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                    enableLights(false)
+                    enableVibration(false)
+                }
+                context.getSystemService(NotificationManager::class.java)
+                    .createNotificationChannel(channel)
+            }
+        }
+
+        private fun shouldShowContentNotification(
+            context: Context,
+            prefs: android.content.SharedPreferences,
+            now: Long
+        ): Boolean {
+            val intervalMinutes = readIntPrefCompat(
+                prefs,
+                Constants.PrefKeys.CONTENT_NOTIFICATION_INTERVAL_MINUTES,
+                0
+            )
+            if (intervalMinutes <= 0) {
+                return false
+            }
+            if (!prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)) {
+                return false
+            }
+
+            val intervalMs = intervalMinutes * 60 * 1000L
+
+            val lastDismiss = prefs.getLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, 0L)
+            if (lastDismiss == 0L) {
+                // First run waits one full interval before showing a reminder.
+                prefs.edit()
+                    .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, now)
+                    .apply()
+                return false
+            }
+
+            val showing = prefs.getBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
+            if (showing) {
+                var isStale = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        val nm = context.getSystemService(NotificationManager::class.java)
+                        val isActive = nm.activeNotifications.any {
+                            it.id == HesnMonitorService.CONTENT_NOTIFICATION_ID
+                        }
+                        if (!isActive) {
+                            val shownAt = prefs.getLong(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWN_AT, 0L)
+                            if (shownAt > 0L && now - shownAt > 60_000L) {
+                                isStale = true
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed checking active content notification", e)
+                    }
+                }
+                if (isStale) {
+                    prefs.edit()
+                        .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false)
+                        .apply()
+                } else {
+                    return false
+                }
+            }
+
+            val lastShown = prefs.getLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_SHOW_TIME, 0L)
+            if (now - lastShown < intervalMs) {
+                return false
+            }
+
+            if (now - lastDismiss < intervalMs) {
+                return false
+            }
+
+            return true
+        }
+
+        private fun maybeShowContentNotification(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (!shouldShowContentNotification(context, prefs, now)) {
+                return false
+            }
+
+            return try {
+                ensureContentNotificationChannel(context)
+
+                val eventId = ContentProgressCoordinator.newEventId(
+                    ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED
+                )
+                val content = ContentManager.getContentWithMetadata(context)
+                val sessionId = StatsRecorder.newNotificationSessionId()
+
+                val deleteIntent = Intent(context, ContentNotificationDismissReceiver::class.java).apply {
+                    putExtra("sessionId", sessionId)
+                    putExtra("contentType", content.contentType)
+                    if (content.contentType == "quran") {
+                        putExtra("surahId", content.surahId)
+                        putExtra("ayahNum", content.lastAyahNum.takeIf { it > 0 } ?: content.ayahNum)
+                    } else {
+                        putExtra("adhkarId", content.adhkarId)
+                        putExtra("categoryName", content.categoryName)
+                    }
+                }
+                val deletePending = PendingIntent.getBroadcast(
+                    context,
+                    HesnMonitorService.CONTENT_NOTIFICATION_ID,
+                    deleteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    action = HesnMonitorService.ACTION_CONTENT_NOTIFICATION_TAPPED
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("sessionId", sessionId)
+                    putExtra("contentType", content.contentType)
+                    if (content.contentType == "quran") {
+                        putExtra("surahId", content.surahId)
+                        putExtra("ayahNum", content.lastAyahNum.takeIf { it > 0 } ?: content.ayahNum)
+                    } else {
+                        putExtra("adhkarId", content.adhkarId)
+                        putExtra("categoryName", content.categoryName)
+                    }
+                }
+                val contentPending = PendingIntent.getActivity(
+                    context,
+                    HesnMonitorService.CONTENT_NOTIFICATION_ID,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val localizedContext = ContentManager.getLocalizedContext(context)
+                val title = if (content.contentType == "quran") {
+                    localizedContext.getString(R.string.quran_kareem)
+                } else {
+                    localizedContext.getString(R.string.hisn_ul_muslim)
+                }
+                val sanitizedText = if (content.contentType == "quran") {
+                    content.arabicText
+                } else {
+                    content.arabicText.replace("(", "").replace(")", "")
+                }
+
+                val notification = NotificationCompat.Builder(
+                    context,
+                    HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID
+                )
+                    .setSmallIcon(R.drawable.ic_notification_shield)
+                    .setContentTitle(title)
+                    .setContentText(sanitizedText)
+                    .setStyle(
+                        NotificationCompat.BigTextStyle()
+                            .bigText(sanitizedText)
+                            .setSummaryText(content.reference)
+                    )
+                    .setContentIntent(contentPending)
+                    .setDeleteIntent(deletePending)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .build()
+
+                val persisted = prefs.edit()
+                    .putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, true)
+                    .putLong(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWN_AT, now)
+                    .putLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_SHOW_TIME, now)
+                    .putString(Constants.PrefKeys.CONTENT_NOTIFICATION_SESSION_ID, sessionId)
+                    .commit()
+                if (!persisted) {
+                    Log.e(TAG, "Failed to persist reminder notification state before notify()")
+                    return false
+                }
+
+                try {
+                    context.getSystemService(NotificationManager::class.java)
+                        .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)
+                } catch (notifyError: Exception) {
+                    prefs.edit().putBoolean(Constants.PrefKeys.CONTENT_NOTIFICATION_SHOWING, false).apply()
+                    throw notifyError
+                }
+
+                ContentProgressCoordinator.consumeProvidedContent(
+                    context = context,
+                    channel = ContentProgressCoordinator.CHANNEL_NOTIFICATION_POSTED,
+                    eventId = eventId,
+                    content = content
+                )
+                StatsRecorder.recordNotificationShown(
+                    context = context,
+                    sessionId = sessionId,
+                    contentType = content.contentType,
+                    surahId = content.surahId.takeIf { it > 0 },
+                    ayahNum = content.ayahNum.takeIf { it > 0 },
+                    endSurahId = content.lastSurahId.takeIf { it > 0 } ?: content.surahId.takeIf { it > 0 },
+                    endAyahNum = (content.lastAyahNum.takeIf { it > 0 } ?: content.ayahNum).takeIf { it > 0 },
+                    categoryName = content.categoryName,
+                    adhkarId = content.adhkarId.takeIf { it > 0 }
+                )
+                Log.d(TAG, "Standalone content reminder shown (${content.contentType})")
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Error showing standalone content reminder", e)
+                false
+            }
+        }
+    }
+
+    override suspend fun doWork(): Result {
+        return try {
+            if (!shouldRunStandalone(applicationContext)) {
+                cancelPeriodic(applicationContext)
+                return Result.success()
+            }
+
+            maybeShowContentNotification(applicationContext)
+            Result.success()
+        } catch (e: Exception) {
+            Log.e(TAG, "Content reminder worker failed", e)
+            Result.retry()
+        }
+    }
+}

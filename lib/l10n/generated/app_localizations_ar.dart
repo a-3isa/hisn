@@ -232,6 +232,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذر تحديد موقعك. يبقى تتبع الصلاة متوقفًا.';
 
   @override
+  String get prayerWidgetRefreshFailed =>
+      'تعذّر تحديث أوقات الصلاة. تحقق من الموقع في الإعدادات.';
+
+  @override
+  String get prayerWidgetRefreshLocationUnavailable =>
+      'الموقع غير متوفر. جارٍ استخدام الموقع المحفوظ أو حدّث الموقع في الإعدادات.';
+
+  @override
   String get showOverlayDuringUsageLabel =>
       'إظهار الشاشة أثناء استخدام التطبيق';
 

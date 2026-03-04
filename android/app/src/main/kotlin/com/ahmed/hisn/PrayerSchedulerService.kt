@@ -206,6 +206,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "PrayerAlarmReceiver"
         private const val EARLY_TRIGGER_GUARD_MS = 30_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 6_000L
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -248,7 +249,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             android.os.PowerManager.PARTIAL_WAKE_LOCK,
             "Hisn:PrayerAlarmWakeLock"
         )
-        wakeLock.acquire(10 * 1000L) // 10 seconds timeout
+        wakeLock.setReferenceCounted(false)
+        wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
 
         try {
             // Check if prayer already completed ...
@@ -361,24 +363,20 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
     private fun showFallbackNotification(context: Context, prayerName: String) {
         // ... (Existing fallback logic) ...
-        val channelId = "adhan_fallback_channel"
+        val channelId = AdhanService.CHANNEL_ID
         // ...
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Adhan Alerts",
+                "Adhan Notifications",
                 NotificationManager.IMPORTANCE_HIGH
-            )
+            ).apply {
+                description = "Plays Adhan sound at prayer times"
+                setSound(null, null)
+                enableVibration(true)
+            }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-
-        // Open App on click
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val pendingIntent = PendingIntent.getActivity(
-            context, 0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
         
         val dismissIntent = Intent(context, AdhanService::class.java).apply {
             action = AdhanService.ACTION_DISMISS 
@@ -406,14 +404,13 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(dismissPendingIntent)
             .setOngoing(false) 
             .setAutoCancel(true)
-            .addAction(R.drawable.ic_notification_shield, localizedContext.getString(R.string.notification_action_dismiss), dismissPendingIntent)
             .build()
         
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(prayerName.hashCode(), notification)
+        notificationManager.notify(AdhanService.NOTIFICATION_ID, notification)
     }
 }
 

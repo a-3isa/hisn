@@ -20,6 +20,7 @@ class BootWorker(context: Context, workerParams: WorkerParameters) : Worker(cont
 
             PrayerSchedulerService.scheduleAlarms(applicationContext)
             PrayerTimesWidgetProvider.scheduleMinuteAlarmIfWidgetsExist(applicationContext)
+            ContentReminderWorker.schedulePeriodic(applicationContext)
             if (HesnMonitorService.shouldKeepRunning(applicationContext)) {
                 ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
                 ServiceHealthWorker.schedulePeriodic(applicationContext)

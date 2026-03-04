@@ -29,6 +29,7 @@ class ServiceRestartReceiver : BroadcastReceiver() {
         private const val KEY_NEXT_IMMEDIATE_ALARM_AT = "service_health_next_immediate_alarm_at"
         private const val HEARTBEAT_DEDUPE_WINDOW_MS = 90_000L
         private const val IMMEDIATE_DEDUPE_WINDOW_MS = 4_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 4_000L
 
         fun scheduleHeartbeatAlarm(context: Context, force: Boolean = false) {
             try {
@@ -218,7 +219,8 @@ class ServiceRestartReceiver : BroadcastReceiver() {
             "Hisn:HeartbeatWakeLock"
         )
 
-        wakeLock.acquire(10_000L)
+        wakeLock.setReferenceCounted(false)
+        wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
         try {
             scheduleHeartbeatAlarm(context)
             ServiceHealthWorker.schedulePeriodic(context)
