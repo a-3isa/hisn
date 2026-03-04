@@ -2,7 +2,7 @@ name: hisn
 description: "Hisn (حصن) - Your Spiritual Fortress. An Islamic productivity app."
 publish_to: "none"
 
-version: 1.1.0+21
+version: 1.2.0+22
 
 environment:
   sdk: ^3.10.4

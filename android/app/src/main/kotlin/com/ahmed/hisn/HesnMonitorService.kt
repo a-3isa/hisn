@@ -850,9 +850,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     }
 
                     // Record when a blocked app went to background (for "short absence" heuristic: skip overlay when user returns quickly, e.g. from notification).
-                    if (!skippedForegroundQuery && previousForegroundPackage != null && foregroundApp != previousForegroundPackage && blockedPackages.contains(previousForegroundPackage!!)) {
-                        lastTimeBlockedWentToBackground[previousForegroundPackage!!] = now
-                        debugLog { "Blocked app $previousForegroundPackage went to background at $now" }
+                    val prevFg = previousForegroundPackage  // capture mutable var for safe smart-cast
+                    if (!skippedForegroundQuery && prevFg != null && foregroundApp != prevFg && blockedPackages.contains(prevFg)) {
+                        lastTimeBlockedWentToBackground[prevFg] = now
+                        debugLog { "Blocked app $prevFg went to background at $now" }
                     }
 
                     // Case 1: User is in a blocked app
@@ -869,9 +870,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                             val wentToBackgroundAt = lastTimeBlockedWentToBackground[foregroundApp]
                             val isShortAbsence = wentToBackgroundAt != null && (now - wentToBackgroundAt) < SHORT_ABSENCE_THRESHOLD_MS
                             // Skip when previous foreground was a normal (non-launcher) app → likely opened from notification. Treat unknown as launcher (isLauncherPackage returns true when list empty).
-                            val previousWasNormalApp = previousForegroundPackage != null &&
-                                !blockedPackages.contains(previousForegroundPackage) &&
-                                !isLauncherPackage(previousForegroundPackage)
+                            val previousWasNormalApp = prevFg != null &&
+                                !blockedPackages.contains(prevFg) &&
+                                !isLauncherPackage(prevFg)
                             val shouldSkipAsLikelyNotification = isShortAbsence || previousWasNormalApp
                             if (shouldSkipAsLikelyNotification) {
                                 val reason = when {
