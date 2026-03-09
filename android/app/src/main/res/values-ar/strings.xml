@@ -21,6 +21,9 @@
     <string name="quran_ref_surah_range">سورة %1$s : %2$s - %3$s</string>
     <string name="quran_ref_surah_to_surah">سورة %1$s : %2$s - سورة %3$s : %4$s</string>
 
+    <!-- Service health: prompt user to open app to restore background protection -->
+    <string name="notification_restore_background_protection">افتح حصن لاستعادة الحماية في الخلفية</string>
+
     <!-- Notification channels -->
     <string name="notification_channel_monitor">المراقبة</string>
     <string name="notification_channel_monitor_description">حالة الخدمة في الخلفية</string>

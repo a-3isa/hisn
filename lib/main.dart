@@ -97,12 +97,26 @@ void main() async {
   await configureDependencies();
   if (kDebugMode) debugPrint('[Main] Startup: configureDependencies done');
 
+  // Initialize storage early so we know onboarding status before first frame.
+  // This prevents "stuck on splash" when opening from launcher (shows correct screen immediately).
+  bool initialShowOnboarding = true;
+  try {
+    if (!StorageService.isInitialized) {
+      await StorageService.init().timeout(const Duration(seconds: 3));
+    }
+    initialShowOnboarding = !StorageService.isOnboardingComplete();
+  } catch (e) {
+    if (kDebugMode) debugPrint('[Main] Storage init for launcher: $e');
+  }
+
   if (isOverlay) {
     if (kDebugMode) debugPrint('[Main] Startup: run OverlayApp');
     runApp(const ProviderScope(child: OverlayApp()));
   } else {
     if (kDebugMode) debugPrint('[Main] Startup: run HesnAppLoader');
-    runApp(const ProviderScope(child: HesnAppLoader()));
+    runApp(ProviderScope(
+      child: HesnAppLoader(initialShowOnboarding: initialShowOnboarding),
+    ));
   }
 }
 
@@ -157,14 +171,16 @@ class OverlayApp extends StatelessWidget {
 /// Initial loader widget that handles background service initialization
 /// Renders the main app IMMEDIATELY without waiting
 class HesnAppLoader extends StatefulWidget {
-  const HesnAppLoader({super.key});
+  const HesnAppLoader({super.key, this.initialShowOnboarding = true});
+
+  final bool initialShowOnboarding;
 
   @override
   State<HesnAppLoader> createState() => _HesnAppLoaderState();
 }
 
 class _HesnAppLoaderState extends State<HesnAppLoader> {
-  bool _showOnboarding = true;
+  late bool _showOnboarding;
   String? _initError;
   bool _isRetrying = false;
   bool _isClearingData = false;
@@ -174,6 +190,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
   @override
   void initState() {
     super.initState();
+    _showOnboarding = widget.initialShowOnboarding;
     _initializeBackgroundServices();
   }
 
@@ -485,11 +502,21 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   static const _contentNotificationChannel = MethodChannel(
     'com.ahmed.app/content_notification',
   );
+  final String _startupTraceToken =
+      DateTime.now().microsecondsSinceEpoch.toString();
+  String? _latestNativeStartupTraceToken;
+  late bool _lastKnownOnboardingComplete;
+  bool _isCheckingPendingNavigation = false;
+  final Set<String> _handledNavigationTraceTokens = <String>{};
   AppLifecycleState? _lastLifecycleState;
 
   @override
   void initState() {
     super.initState();
+    _lastKnownOnboardingComplete = !widget.showOnboarding;
+    if (kDebugMode) {
+      debugPrint('[Main][StartupTrace:$_startupTraceToken] HesnApp initState');
+    }
     WidgetsBinding.instance.addObserver(this);
     _setupMethodChannel();
     _setupContentNotificationChannel();
@@ -516,6 +543,8 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       // Ensure FCM health_check topic is subscribed (retry if initial sub failed)
       FirebaseService().ensureHealthCheckTopicSubscribed().catchError((_) {});
+      // Warm intent fallback: drain any native-queued startup navigation.
+      unawaited(_checkPendingNavigation(source: 'lifecycle_resumed'));
       // T013: Refresh App Group with latest content/interval so next cold start has current data (US2)
       if (Platform.isIOS) {
         _writeContentNotificationToAppGroupOnResume().catchError((_) {});
@@ -774,6 +803,11 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   }
 
   void _setupMethodChannel() {
+    if (kDebugMode) {
+      debugPrint(
+        '[Main][StartupTrace:${_activeStartupTraceToken()}] _setupMethodChannel begin',
+      );
+    }
     // Register callback with AppMonitorService which manages the MethodChannel
     AppMonitorService().onNavigationRequested = (args) {
       _handleNavigation(args);
@@ -784,34 +818,110 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     // Setting another one would overwrite it (or be overwritten).
 
     // Check for pending navigation (cold start from overlay "Keep Reading")
-    _checkPendingNavigation();
+    _checkPendingNavigation(source: 'startup', withStartupDelay: true);
     // Check for pending INTERRUPT (cold start) and show overlay if needed
     _checkPendingInterrupt();
   }
 
   static const int _kPendingNavMaxRetries = 10;
   static const Duration _kPendingNavRetryDelay = Duration(milliseconds: 100);
+  static const int _kLauncherResetMaxRetries = 10;
+  static const Duration _kLauncherResetRetryDelay = Duration(
+    milliseconds: 100,
+  );
+  static const int _kHandledTraceTokenCacheLimit = 64;
 
-  Future<void> _checkPendingNavigation() async {
+  String _activeStartupTraceToken([Map<String, dynamic>? args]) {
+    final nativeToken = args?['startupTraceToken']?.toString();
+    if (nativeToken != null && nativeToken.isNotEmpty) {
+      _latestNativeStartupTraceToken = nativeToken;
+    }
+    return _latestNativeStartupTraceToken ?? _startupTraceToken;
+  }
+
+  Future<bool> _safeReadOnboardingComplete(String traceToken) async {
     try {
-      // Short delay so first frame is scheduled and navigator key is attached (cold start).
-      await Future.delayed(const Duration(milliseconds: 50));
+      if (!StorageService.isInitialized) {
+        await StorageService.init().timeout(const Duration(seconds: 2));
+      }
+      final onboardingComplete = StorageService.isOnboardingComplete();
+      _lastKnownOnboardingComplete = onboardingComplete;
+      return onboardingComplete;
+    } catch (e) {
+      final fallbackOnboardingComplete = _lastKnownOnboardingComplete;
+      if (kDebugMode) {
+        debugPrint(
+          '[Main][StartupTrace:$traceToken] onboarding read failed; defaulting to ${fallbackOnboardingComplete ? 'home' : 'onboarding'}: $e',
+        );
+      }
+      return fallbackOnboardingComplete;
+    }
+  }
+
+  Future<void> _checkPendingNavigation({
+    required String source,
+    bool withStartupDelay = false,
+  }) async {
+    if (_isCheckingPendingNavigation) {
+      if (kDebugMode) {
+        debugPrint(
+          '[Main][StartupTrace:${_activeStartupTraceToken()}] checkPendingNavigation skipped ($source): already running',
+        );
+      }
+      return;
+    }
+    _isCheckingPendingNavigation = true;
+    try {
+      final traceToken = _activeStartupTraceToken();
+      // Delay only on startup so first frame is scheduled and navigator key is attached.
+      if (withStartupDelay) {
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
       if (!mounted) return;
       final args = await platform.invokeMethod('checkPendingNavigation');
       if (args == null || args is! Map) {
-        // Launcher open (no pending content): always rebuild a fresh root route
-        // to prevent stale page state from previous sessions.
-        await _resetToLauncherRoot(reason: 'pending_navigation_launcher_open');
+        if (kDebugMode) {
+          debugPrint(
+            '[Main][StartupTrace:$traceToken] checkPendingNavigation($source): no pending payload',
+          );
+        }
         return;
       }
-      if (kDebugMode) debugPrint('[Main] Found pending navigation args: $args');
       final navArgs = Map<String, dynamic>.from(args);
+      final navTraceToken = _activeStartupTraceToken(navArgs);
+      if (kDebugMode) {
+        debugPrint(
+          '[Main][StartupTrace:$navTraceToken] checkPendingNavigation($source) payload: $navArgs',
+        );
+      }
       _schedulePendingNavigation(navArgs, attempt: 0);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[Main] Error checking pending navigation: $e');
+        debugPrint(
+          '[Main][StartupTrace:${_activeStartupTraceToken()}] Error checking pending navigation ($source): $e',
+        );
       }
+    } finally {
+      _isCheckingPendingNavigation = false;
     }
+  }
+
+  bool _isDuplicateNavigation(Map<String, dynamic> args, String traceToken) {
+    final token = args['startupTraceToken']?.toString();
+    if (token == null || token.isEmpty) return false;
+    if (_handledNavigationTraceTokens.contains(token)) {
+      if (kDebugMode) {
+        debugPrint(
+          '[Main][StartupTrace:$traceToken] Duplicate navigation ignored for token=$token',
+        );
+      }
+      return true;
+    }
+    _handledNavigationTraceTokens.add(token);
+    if (_handledNavigationTraceTokens.length > _kHandledTraceTokenCacheLimit) {
+      _handledNavigationTraceTokens.remove(_handledNavigationTraceTokens.first);
+    }
+    return false;
   }
 
   void _schedulePendingNavigation(
@@ -874,10 +984,20 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   }
 
   Future<void> _handleNavigation(Map<String, dynamic> args) async {
-    if (kDebugMode) debugPrint('[Main] Handling navigation: $args');
+    final traceToken = _activeStartupTraceToken(args);
+    if (_isDuplicateNavigation(args, traceToken)) {
+      return;
+    }
+    if (kDebugMode) {
+      debugPrint('[Main][StartupTrace:$traceToken] Handling navigation: $args');
+    }
 
     if ((args['contentType'] as String?) == 'home') {
-      await _resetToLauncherRoot(reason: 'launcher_home_event');
+      await _resetToLauncherRoot(
+        reason: 'launcher_home_event',
+        traceToken: traceToken,
+        forceHome: false,
+      );
       return;
     }
 
@@ -903,18 +1023,44 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _resetToLauncherRoot({required String reason}) async {
+  Future<void> _resetToLauncherRoot({
+    required String reason,
+    required String traceToken,
+    bool forceHome = false,
+    int attempt = 0,
+  }) async {
     if (!mounted) return;
     final navigator = _navigatorKey.currentState;
     if (navigator == null) {
-      if (kDebugMode) {
-        debugPrint('[Main] Launcher reset skipped ($reason): navigator null');
+      if (attempt < _kLauncherResetMaxRetries) {
+        if (kDebugMode) {
+          debugPrint(
+            '[Main][StartupTrace:$traceToken] Launcher reset deferred ($reason): navigator null (attempt ${attempt + 1}/$_kLauncherResetMaxRetries)',
+          );
+        }
+        Future.delayed(_kLauncherResetRetryDelay, () {
+          if (mounted) {
+            _resetToLauncherRoot(
+              reason: reason,
+              traceToken: traceToken,
+              forceHome: forceHome,
+              attempt: attempt + 1,
+            );
+          }
+        });
+      } else if (kDebugMode) {
+        debugPrint(
+          '[Main][StartupTrace:$traceToken] Launcher reset dropped ($reason): navigator null after $_kLauncherResetMaxRetries retries',
+        );
       }
       return;
     }
 
-    final onboardingComplete = StorageService.isOnboardingComplete();
-    final Widget root = onboardingComplete
+    final onboardingComplete = forceHome
+        ? true
+        : await _safeReadOnboardingComplete(traceToken);
+    final useHome = forceHome || onboardingComplete;
+    final Widget root = useHome
         ? const HomeScreen()
         : OnboardingScreen(
             key: ValueKey<int>(DateTime.now().microsecondsSinceEpoch),
@@ -924,7 +1070,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
 
     if (kDebugMode) {
       debugPrint(
-        '[Main] Launcher reset ($reason) -> ${onboardingComplete ? 'home' : 'onboarding'}',
+        '[Main][StartupTrace:$traceToken] Launcher reset ($reason) -> ${useHome ? 'home' : 'onboarding'} (forceHome=$forceHome, onboardingComplete=$onboardingComplete, onboardingCheckSkipped=$forceHome)',
       );
     }
   }

@@ -29,6 +29,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
   bool _isFetching = false;
   String? _error;
   int _currentIndex = 0;
+  bool _isAutoAdvancing = false;
 
   Future<void> _saveCurrentCategoryPosition(int index) async {
     await StorageService.saveAdhkarCategoryLastIndex(widget.category.id, index);
@@ -409,19 +410,22 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       children: [
         // Progress indicator
         _buildProgressIndicator(),
-        // Page view for adhkar
+        // Page view for adhkar (ignore taps during auto-advance so extra tap doesn't stop scroll)
         Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: _adhkarList.length,
-            onPageChanged: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-            itemBuilder: (context, index) {
-              return _buildAdhkarCard(_adhkarList[index]);
-            },
+          child: AbsorbPointer(
+            absorbing: _isAutoAdvancing,
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: _adhkarList.length,
+              onPageChanged: (index) {
+                setState(() {
+                  _currentIndex = index;
+                });
+              },
+              itemBuilder: (context, index) {
+                return _buildAdhkarCard(_adhkarList[index]);
+              },
+            ),
           ),
         ),
         // Navigation dots
@@ -752,10 +756,24 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       if (_currentIndex < _adhkarList.length - 1) {
         final nextIndex = _currentIndex + 1;
         await _saveCurrentCategoryPosition(nextIndex);
-        await _pageController.nextPage(
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeInOut,
-        );
+        // Vibrate when advancing to next zekr for tactile feedback
+        try {
+          await HapticFeedback.vibrate();
+        } catch (_) {
+          // Ignore unsupported-device haptics errors.
+        }
+        if (!mounted) return;
+        setState(() => _isAutoAdvancing = true);
+        try {
+          await _pageController.nextPage(
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeInOut,
+          );
+        } finally {
+          if (mounted) {
+            setState(() => _isAutoAdvancing = false);
+          }
+        }
       } else {
         await _saveCurrentCategoryPosition(_currentIndex);
       }

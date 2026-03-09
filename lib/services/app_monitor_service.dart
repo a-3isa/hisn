@@ -578,14 +578,16 @@ class AppMonitorService extends ChangeNotifier {
         }
         break;
       case 'openHomeFromLauncher':
+        final args = call.arguments is Map
+            ? Map<String, dynamic>.from(call.arguments)
+            : <String, dynamic>{};
+        args['contentType'] ??= 'home';
         if (kDebugMode) {
           print(
-            '[AppMonitorService] Launcher intent received - reset navigation to home (callback=${_onNavigationRequested != null})',
+            '[AppMonitorService] Launcher intent received via compatibility callback - reset navigation to home (callback=${_onNavigationRequested != null}, args=$args)',
           );
         }
-        _dispatchOrQueueNavigation(<String, dynamic>{
-          'contentType': 'home',
-        }, source: 'openHomeFromLauncher');
+        _dispatchOrQueueNavigation(args, source: 'openHomeFromLauncher');
         break;
       case 'scheduleNextOverlayContent':
         // Native overlay was dismissed; schedule next content so next overlay can show Quran or Adhkar (50/50)

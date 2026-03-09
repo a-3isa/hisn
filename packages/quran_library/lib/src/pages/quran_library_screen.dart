@@ -439,7 +439,7 @@ class QuranLibraryScreen extends StatelessWidget {
                                       // Explanation: Choose physics type based on optimization setting
                                       physics: quranCtrl.state.isScaling.value
                                           ? const NeverScrollableScrollPhysics()
-                                          : const ClampingScrollPhysics(),
+                                          : const BouncingScrollPhysics(),
                                       // شرح: تحسين معالجة تغيير الصفحة لتقليل التقطيع
                                       // Explanation: Optimized page change handling to reduce stuttering
                                       onPageChanged: (pageIndex) =>

@@ -358,7 +358,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                             "HesnMonitorService",
                             "Restart attempt throttled; waiting before next background start"
                         )
-                        prefs.edit().putBoolean("service_needs_restart", true).apply()
+                        // Do not set service_needs_restart when only throttled; notification
+                        // should only show when startForegroundService actually failed.
                         return false
                     }
                     recordRestartAttempt(prefs, now)

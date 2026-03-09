@@ -35,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   bool _isPrayerTrackingActionInProgress = false;
   final bool _showPermissionsSection = false;
   final Set<String> _expandedSections = {};
+  int _saveToken = 0;
 
   @override
   void initState() {
@@ -65,20 +66,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _saveSettings() async {
+    final token = ++_saveToken;
+    final settingsToSave = _settings;
     final oldPrefs = ref.read(settingsNotifierProvider).value.contentPreferences;
+
+    // Skip if a newer save was already requested (handles rapid check/uncheck)
+    if (token != _saveToken) return;
+
     // T047: Persist Content Preferences (Quran/Adhkar) to SharedPreferences
-    await StorageService.saveSettings(_settings);
+    await StorageService.saveSettings(settingsToSave);
+
+    if (token != _saveToken) return;
+
     // T049: Update frequency manager with interruption_interval_minutes
-    FrequencyManager().updateInterval(_settings.interruptionIntervalMinutes);
+    FrequencyManager().updateInterval(settingsToSave.interruptionIntervalMinutes);
 
     // Sync with native (iOS Shield / Android Service if applicable)
     await AppMonitorService().syncUnlockDuration(
-      _settings.interruptionIntervalMinutes,
+      settingsToSave.interruptionIntervalMinutes,
     );
 
+    if (token != _saveToken) return;
+
     // When content type preference changes, clear stale scheduled content
-    // so the next display picks content matching the new preference (FR-006).
-    if (!_listEquals(oldPrefs, _settings.contentPreferences)) {
+    // so the next overlay picks content matching the new preference (FR-006).
+    if (!_listEquals(oldPrefs, settingsToSave.contentPreferences)) {
       await StorageService.clearScheduledContent();
       await ContentScheduler().scheduleNextContent(force: true);
     }
@@ -92,11 +104,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return true;
   }
 
-  void _updateSettings(AppSettings Function(AppSettings) updater) {
+  Future<void> _updateSettings(AppSettings Function(AppSettings) updater) async {
     setState(() {
       _settings = updater(_settings);
     });
-    _saveSettings();
+    await _saveSettings();
   }
 
   @override

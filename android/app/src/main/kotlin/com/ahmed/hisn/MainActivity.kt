@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
 
 class MainActivity: AudioServiceActivity() {
     companion object {
@@ -62,6 +63,7 @@ class MainActivity: AudioServiceActivity() {
 
     private var pendingInterruptAction = false
     private var pendingNavigationArgs: Map<String, Any?>? = null
+    private var startupTraceToken: String = "unset"
     
     private var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient? = null
     
@@ -117,6 +119,51 @@ class MainActivity: AudioServiceActivity() {
     private fun launcherIntent(): Intent =
         Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
 
+    private fun startIntentTrace(action: String?, isNewIntent: Boolean): String {
+        val token = "${if (isNewIntent) "warm" else "cold"}_${UUID.randomUUID().toString().take(8)}"
+        startupTraceToken = token
+        android.util.Log.d(
+            "MainActivity",
+            "[StartupTrace:$token] handleIntent action=$action isNewIntent=$isNewIntent engineConfigured=$enginePreviouslyConfigured"
+        )
+        return token
+    }
+
+    private fun queuePendingNavigation(
+        args: Map<String, Any?>,
+        reason: String,
+        traceToken: String
+    ) {
+        val payload = args.toMutableMap()
+        if (!payload.containsKey("startupTraceToken")) {
+            payload["startupTraceToken"] = traceToken
+        }
+        pendingNavigationArgs = payload
+        android.util.Log.d(
+            "MainActivity",
+            "[StartupTrace:$traceToken] queued pending navigation ($reason): $pendingNavigationArgs"
+        )
+    }
+
+    private fun consumePendingNavigationForTrace(
+        traceToken: String,
+        reason: String
+    ) {
+        val currentToken = pendingNavigationArgs?.get("startupTraceToken")?.toString()
+        if (currentToken == traceToken) {
+            pendingNavigationArgs = null
+            android.util.Log.d(
+                "MainActivity",
+                "[StartupTrace:$traceToken] consumed pending navigation ($reason)"
+            )
+            return
+        }
+        android.util.Log.d(
+            "MainActivity",
+            "[StartupTrace:$traceToken] pending navigation not consumed ($reason): currentToken=$currentToken"
+        )
+    }
+
     /**
      * Tell Flutter to pop back to home. Safe for both cold and warm starts:
      * - Cold start: Flutter handler may not be ready yet → silently fails;
@@ -125,18 +172,35 @@ class MainActivity: AudioServiceActivity() {
      *   stale nav stack → pops to root.
      * - Onboarding: Flutter-side guard skips the pop.
      */
-    private fun openHomeFromLauncher() {
-        android.util.Log.d("MainActivity", "openHomeFromLauncher: dispatching")
+    private fun openHomeFromLauncher(traceToken: String = startupTraceToken) {
+        val payload = mapOf<String, Any?>(
+            "contentType" to "home",
+            "startupTraceToken" to traceToken
+        )
+        android.util.Log.d(
+            "MainActivity",
+            "[StartupTrace:$traceToken] openHomeFromLauncher: dispatching compatibility callback"
+        )
         mainHandler.postDelayed({
-            methodChannel?.invokeMethod("openHomeFromLauncher", null, object : MethodChannel.Result {
+            methodChannel?.invokeMethod("openHomeFromLauncher", payload, object : MethodChannel.Result {
                 override fun success(result: Any?) {
-                    android.util.Log.d("MainActivity", "openHomeFromLauncher completed")
+                    consumePendingNavigationForTrace(
+                        traceToken = traceToken,
+                        reason = "open_home_callback_success"
+                    )
+                    android.util.Log.d("MainActivity", "[StartupTrace:$traceToken] openHomeFromLauncher completed")
                 }
                 override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
-                    android.util.Log.d("MainActivity", "openHomeFromLauncher error: $errorMessage")
+                    android.util.Log.w(
+                        "MainActivity",
+                        "[StartupTrace:$traceToken] openHomeFromLauncher error (pending kept): $errorMessage"
+                    )
                 }
                 override fun notImplemented() {
-                    android.util.Log.d("MainActivity", "openHomeFromLauncher not implemented (Flutter not ready)")
+                    android.util.Log.w(
+                        "MainActivity",
+                        "[StartupTrace:$traceToken] openHomeFromLauncher not implemented (pending kept)"
+                    )
                 }
             })
         }, 200)
@@ -174,31 +238,67 @@ class MainActivity: AudioServiceActivity() {
      * @param delayMs Use longer delay (e.g. 400) when called from new Activity (isNewIntent=false)
      *               so a new Dart isolate has time to register the method channel handler.
      */
-    private fun dispatchNavigateToContentForWarmStart(args: Map<String, Any?>, delayMs: Long = 0L) {
+    private fun dispatchNavigateToContentForWarmStart(
+        args: Map<String, Any?>,
+        traceToken: String,
+        delayMs: Long = 0L
+    ) {
         if (methodChannel == null) return
         mainHandler.postDelayed({
-            methodChannel?.invokeMethod("navigateToContent", args)
-            pendingNavigationArgs = null
+            methodChannel?.invokeMethod("navigateToContent", args, object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    consumePendingNavigationForTrace(
+                        traceToken = traceToken,
+                        reason = "warm_navigate_callback_success"
+                    )
+                    android.util.Log.d(
+                        "MainActivity",
+                        "[StartupTrace:$traceToken] navigateToContent dispatched successfully"
+                    )
+                }
+
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                    android.util.Log.w(
+                        "MainActivity",
+                        "[StartupTrace:$traceToken] navigateToContent callback error (pending kept): $errorMessage"
+                    )
+                }
+
+                override fun notImplemented() {
+                    android.util.Log.w(
+                        "MainActivity",
+                        "[StartupTrace:$traceToken] navigateToContent callback not implemented (pending kept)"
+                    )
+                }
+            })
         }, delayMs)
     }
 
     private fun handleIntent(intent: Intent?, isNewIntent: Boolean) {
         val i = intent
         val action = i?.action
+        val traceToken = startIntentTrace(action, isNewIntent)
         // Reliable Dart-running detection:
         //   onNewIntent → activity (and engine) was already alive → true
         //   configureFlutterEngine → check companion flag set on previous config
         val dartRunning = isNewIntent || enginePreviouslyConfigured
 
         android.util.Log.d("MainActivity",
-            "handleIntent: action=$action isNewIntent=$isNewIntent dartRunning=$dartRunning")
+            "[StartupTrace:$traceToken] handleIntent computed dartRunning=$dartRunning")
 
         // ── LAUNCHER / NULL / EMPTY ─────────────────────────────────
         if (i == null || action == Intent.ACTION_MAIN || action.isNullOrEmpty()) {
             clearPotentialStaleOverlay("launcher_open")
-            pendingNavigationArgs = null
-            openHomeFromLauncher()
+            queuePendingNavigation(
+                args = mapOf("contentType" to "home"),
+                reason = "launcher_open",
+                traceToken = traceToken
+            )
+            if (dartRunning && methodChannel != null) {
+                openHomeFromLauncher(traceToken)
+            }
             setIntent(launcherIntent())
+            android.util.Log.d("MainActivity", "[StartupTrace:$traceToken] launcher intent normalized to ACTION_MAIN")
             return
         }
 
@@ -216,15 +316,25 @@ class MainActivity: AudioServiceActivity() {
         // ── OVERLAY "KEEP READING" / CONTENT TAP ────────────────────
         if (action == "navigateToContent") {
             clearPotentialStaleOverlay("navigate_to_content")
-            val args = extractNavigationArgs(i)
-            android.util.Log.d("MainActivity", "navigateToContent: $args dartRunning=$dartRunning isNewIntent=$isNewIntent")
+            val args = extractNavigationArgs(i).toMutableMap()
+            args["startupTraceToken"] = traceToken
+            android.util.Log.d("MainActivity", "[StartupTrace:$traceToken] navigateToContent: $args dartRunning=$dartRunning isNewIntent=$isNewIntent")
             if (dartRunning && methodChannel != null) {
+                queuePendingNavigation(
+                    args = args,
+                    reason = "navigate_to_content_warm_fallback",
+                    traceToken = traceToken
+                )
                 // New activity (isNewIntent=false) may have new engine: give isolate time to register handler
                 val delayMs = if (isNewIntent) 0L else 120L
-                dispatchNavigateToContentForWarmStart(args, delayMs)
+                dispatchNavigateToContentForWarmStart(args, traceToken, delayMs)
                 setIntent(launcherIntent())
             } else {
-                pendingNavigationArgs = args
+                queuePendingNavigation(
+                    args = args,
+                    reason = "navigate_to_content_cold",
+                    traceToken = traceToken
+                )
             }
             return
         }
@@ -236,7 +346,14 @@ class MainActivity: AudioServiceActivity() {
             prefs.edit().putBoolean("health_notification_showing", false).apply()
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             notificationManager.cancel(9999)
-            openHomeFromLauncher()
+            queuePendingNavigation(
+                args = mapOf("contentType" to "home"),
+                reason = "clear_health_notification",
+                traceToken = traceToken
+            )
+            if (dartRunning && methodChannel != null) {
+                openHomeFromLauncher(traceToken)
+            }
             setIntent(launcherIntent())
             return
         }
@@ -285,16 +402,26 @@ class MainActivity: AudioServiceActivity() {
                     }, delayMs)
                 }
             } else if (navArgs.isNotEmpty()) {
-                pendingNavigationArgs = navArgs
+                queuePendingNavigation(
+                    args = navArgs,
+                    reason = "content_notification_tap",
+                    traceToken = traceToken
+                )
             }
             android.util.Log.d("MainActivity", "Content notification handled")
             return
         }
 
         // ── UNKNOWN ACTION ──────────────────────────────────────────
-        android.util.Log.d("MainActivity", "Unknown action=$action, defaulting to home")
-        pendingNavigationArgs = null
-        openHomeFromLauncher()
+        android.util.Log.d("MainActivity", "[StartupTrace:$traceToken] Unknown action=$action, defaulting to home")
+        queuePendingNavigation(
+            args = mapOf("contentType" to "home"),
+            reason = "unknown_action",
+            traceToken = traceToken
+        )
+        if (dartRunning && methodChannel != null) {
+            openHomeFromLauncher(traceToken)
+        }
         setIntent(launcherIntent())
     }
 
@@ -306,16 +433,17 @@ class MainActivity: AudioServiceActivity() {
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "checkPendingNavigation" -> {
-                    // Only return pending nav when activity was explicitly launched for content (navigateToContent or notification tap).
-                    // If current intent is MAIN (launcher), never return content args so launcher always opens home.
                     val currentAction = intent?.action
-                    val isLauncherOpen = currentAction == Intent.ACTION_MAIN || currentAction.isNullOrEmpty()
-                    val args = if (isLauncherOpen) null else pendingNavigationArgs
+                    var args = pendingNavigationArgs?.toMutableMap()
+                    if (args != null && !args.containsKey("startupTraceToken")) {
+                        args["startupTraceToken"] = startupTraceToken
+                    }
                     pendingNavigationArgs = null
-                    if (isLauncherOpen) {
-                        android.util.Log.d("MainActivity", "checkPendingNavigation: launcher open, returning null")
-                    } else if (args != null) {
-                        // Consume intent so next launcher open doesn't see stale content action
+                    android.util.Log.d(
+                        "MainActivity",
+                        "[StartupTrace:$startupTraceToken] checkPendingNavigation action=$currentAction returning=$args"
+                    )
+                    if (args != null) {
                         mainHandler.post { setIntent(launcherIntent()) }
                     }
                     result.success(args)

@@ -368,7 +368,7 @@ class QuranPagesScreen extends StatelessWidget {
                       itemCount: count,
                       controller: controller,
                       padEnds: false,
-                      physics: const ClampingScrollPhysics(),
+                      physics: const BouncingScrollPhysics(),
                       allowImplicitScrolling: false,
                       clipBehavior: Clip.hardEdge,
                       onPageChanged: (localIndex) {

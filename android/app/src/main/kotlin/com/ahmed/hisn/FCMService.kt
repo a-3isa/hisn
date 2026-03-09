@@ -245,9 +245,11 @@ class FCMService : FirebaseMessagingService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val title = ContentManager.getLocalizedContext(applicationContext)
+                .getString(R.string.notification_restore_background_protection)
             val notification = NotificationCompat.Builder(applicationContext, "service_health")
                 .setSmallIcon(R.drawable.ic_notification_shield)
-                .setContentTitle("Open Hisn to restore background protection")
+                .setContentTitle(title)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
