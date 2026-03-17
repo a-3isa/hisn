@@ -29,7 +29,8 @@
       "Bash(cd D:/hisn && flutter analyze lib/screens/quran_screen.dart lib/data/quran_divisions_data.dart 2>&1 | tail -20)",
       "Bash(cd D:/hisn && flutter analyze lib/ 2>&1 | grep -E \"error|warning|hint|No issues\" | head -20)",
       "Bash(flutter analyze:*)",
-      "Bash(mkdir:*)"
+      "Bash(mkdir:*)",
+      "Bash(du:*)"
     ]
   }
 }
