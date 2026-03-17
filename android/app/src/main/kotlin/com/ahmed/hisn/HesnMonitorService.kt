@@ -241,6 +241,9 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val ACTION_CONTENT_NOTIFICATION_CONSUMED = "com.ahmed.hisn.CONTENT_NOTIFICATION_CONSUMED"
         const val ACTION_QURAN_POSITION_MANUALLY_SET = "com.ahmed.hisn.QURAN_POSITION_MANUALLY_SET"
         
+        /** Refill flag: set to true when native content is used so Flutter refills on next open. */
+        const val KEY_CONTENT_NEEDS_REFILL = "flutter.content_needs_refill"
+        
         // Reliability heartbeat with reduced wake frequency to lower battery impact.
         const val HEARTBEAT_INTERVAL_MS = 30 * 60 * 1000L 
         private const val HEALTHY_FAST_PATH_MS = 20_000L
@@ -933,6 +936,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     // This helps detect if the loop stopped unexpectedly
                     if (now - lastHealthCheckTime > 5 * 60 * 1000L) { // 5 minutes
                         lastHealthCheckTime = now
+                        markHealthy(now) // Update global companion health timestamp
                         if (!isRunning) {
                             Log.w(TAG, "Health check: isRunning is false but loop is executing - restarting monitoring")
                             isRunning = true // Restart flag
@@ -946,18 +950,6 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                                 serviceHandler = Handler(it)
                             }
                         }
-                        // Update foreground notification to keep it fresh (prevents Android from killing stale notifications)
-                        // UPDATE: Removed to prevent user annoyance (flashing/sound every 5 mins)
-                        // The service is valid as long as startForeground was called once.
-                        /*
-                        try {
-                            val notification = createNotification()
-                            val notificationManager = getSystemService(NotificationManager::class.java)
-                            notificationManager.notify(NOTIFICATION_ID, notification)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error updating notification in health check", e)
-                        }
-                        */
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in monitoring loop", e)
@@ -1606,7 +1598,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             } else {
                 "category=${content.categoryName}"
             }
-            Log.d(TAG, "âœ… Content notification shown: ${content.contentType} ($logDetails)")
+            Log.d(TAG, "✅ Content notification shown: ${content.contentType} ($logDetails)")
+            
+            // Refill Check: If scheduled content is now empty, set flag for Flutter
+            try {
+                val scheduled = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
+                if (scheduled.isNullOrEmpty()) {
+                    prefs.edit().putBoolean(KEY_CONTENT_NEEDS_REFILL, true).apply()
+                    Log.d(TAG, "Scheduled content empty - set KEY_CONTENT_NEEDS_REFILL=true")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error checking refill status", e)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error showing content notification", e)
         }

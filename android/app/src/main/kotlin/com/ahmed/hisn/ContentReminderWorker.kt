@@ -76,6 +76,12 @@ class ContentReminderWorker(
                 .apply()
         }
 
+        /**
+         * Returns true when this worker should show content notifications.
+         * Now also returns true as a safety-net when HesnMonitorService SHOULD
+         * be running (blocked apps configured) but ISN'T — so content
+         * notifications keep flowing even when the OS kills the service.
+         */
         private fun shouldRunStandalone(context: Context): Boolean {
             val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             val intervalMinutes = readIntPrefCompat(
@@ -85,7 +91,13 @@ class ContentReminderWorker(
             )
             val onboardingComplete = prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)
             val remindersEnabled = onboardingComplete && intervalMinutes > 0
-            return remindersEnabled && !HesnMonitorService.shouldKeepRunning(context)
+            if (!remindersEnabled) return false
+
+            // Always run as a safety net — even when blocked apps exist.
+            // If HesnMonitorService is alive its own loop handles notifications;
+            // this worker becomes a harmless no-op because
+            // shouldShowContentNotification will return false (cooldowns).
+            return true
         }
 
         private fun readIntPrefCompat(
@@ -304,6 +316,18 @@ class ContentReminderWorker(
                     categoryName = content.categoryName,
                     adhkarId = content.adhkarId.takeIf { it > 0 }
                 )
+
+                // Refill Check: if scheduled content is now empty, set flag so Flutter refills on next open.
+                try {
+                    val scheduled = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
+                    if (scheduled.isNullOrEmpty()) {
+                        prefs.edit().putBoolean(HesnMonitorService.KEY_CONTENT_NEEDS_REFILL, true).apply()
+                        Log.d(TAG, "Scheduled content empty after worker notification - set KEY_CONTENT_NEEDS_REFILL=true")
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error checking refill status after worker notification", e)
+                }
+
                 Log.d(TAG, "Standalone content reminder shown (${content.contentType})")
                 true
             } catch (e: Exception) {
@@ -318,6 +342,16 @@ class ContentReminderWorker(
             if (!shouldRunStandalone(applicationContext)) {
                 cancelPeriodic(applicationContext)
                 return Result.success()
+            }
+
+            // Safety-net: if monitor service should be running but isn't,
+            // try to restart it from this foreground (WorkManager) context.
+            if (HesnMonitorService.shouldKeepRunning(applicationContext)) {
+                try {
+                    HesnMonitorService.checkAndRestartIfNeeded(applicationContext)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to restart monitor service from worker", e)
+                }
             }
 
             maybeShowContentNotification(applicationContext)

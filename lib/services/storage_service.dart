@@ -99,6 +99,7 @@ class StorageService {
   static const String _keyLastInterruptionTime = 'hesn_last_interruption_time';
   static const String _keyAdhkarCountersJson =
       'adhkar_counters_json'; // shared with native
+  static const String _keyContentNeedsRefill = 'content_needs_refill'; // Native sets this to true when supply empty
   static const String _keyLastContentNotificationDismissTime =
       'hesn_last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
@@ -753,6 +754,15 @@ class StorageService {
   static bool isOnboardingComplete() {
     _ensureInitialized();
     return _getBool(_keyOnboardingComplete) ?? false;
+  }
+
+  /// Check if native content supply needs refilling
+  static bool get contentNeedsRefill =>
+      _nativePrefs?.getBool(_keyContentNeedsRefill) ?? false;
+
+  /// Clear the content refill flag
+  static Future<void> clearContentNeedsRefill() async {
+    await _nativePrefs?.setBool(_keyContentNeedsRefill, false);
   }
 
   /// Mark onboarding as complete

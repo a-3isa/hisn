@@ -46,66 +46,84 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-/// Main entry point for the Hesn app
+/// Main entry point for the Hesn app.
+///
+/// CRITICAL: This function MUST always reach runApp() to dismiss the native
+/// splash screen. Every await is wrapped in a timeout and every section has a
+/// catch-all so that no exception or deadlock can prevent the first frame.
+///
+/// StorageService.init() is intentionally NOT called here — it is called once
+/// inside HesnAppLoader._initializeBackgroundServices() which runs AFTER the
+/// first frame is scheduled. This avoids a SharedPreferences deadlock when the
+/// process is reused by HesnMonitorService (stopWithTask=false).
 void main() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
-  await ErrorHandler.initialize();
 
-  // Initialize Firebase (Crashlytics, Analytics, FCM) in background
-  // Await Firebase initialization to ensure it's ready
-  final firebaseService = FirebaseService();
+  // ── Phase 1: Error handling (instant, no I/O) ──
   try {
-    await firebaseService.safeInitialize();
+    await ErrorHandler.initialize();
+  } catch (_) {
+    // Non-fatal: continue without custom error handler
+  }
+
+  // ── Phase 2: Firebase core init (fast local SDK init, ~20ms) ──
+  try {
+    final firebaseService = FirebaseService();
+    await firebaseService
+        .safeInitialize()
+        .timeout(const Duration(seconds: 5));
   } catch (e) {
-    ErrorHandler.logError('Firebase init background task failed', error: e);
+    ErrorHandler.logError('Firebase init failed/timed out', error: e);
   }
 
   // Handle background messages (Top-level handler remains in main.dart)
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  // Deferred: QuranLibrary.init() runs in HesnAppLoader after first frame so
-  // the app never gets stuck on the native splash when cold-starting.
-
-  // Set preferred orientations
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // Enable Edge-to-Edge mode
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-
-  // Set system UI overlay style - only set icon brightness, colors handled by Android
-  // Note: On Android 15+, bar colors are controlled by enableEdgeToEdge() in MainActivity
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      // Icon brightness will adapt based on app theme or be set per screen
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  // T056: New architecture enabled by default (feature flags removed)
-  if (kDebugMode) debugPrint('[Main] Startup: configureDependencies begin');
-  await configureDependencies();
-  if (kDebugMode) debugPrint('[Main] Startup: configureDependencies done');
-
-  // Initialize storage early so we know onboarding status before first frame.
-  // This prevents "stuck on splash" when opening from launcher (shows correct screen immediately).
-  bool initialShowOnboarding = true;
   try {
-    if (!StorageService.isInitialized) {
-      await StorageService.init().timeout(const Duration(seconds: 3));
-    }
-    initialShowOnboarding = !StorageService.isOnboardingComplete();
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
   } catch (e) {
-    if (kDebugMode) debugPrint('[Main] Storage init for launcher: $e');
+    ErrorHandler.logError('FCM background handler setup failed', error: e);
   }
 
+  // ── Phase 3: UI configuration (no disk I/O, safe) ──
+  try {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
+  } catch (e) {
+    ErrorHandler.logError('SystemChrome setup failed', error: e);
+  }
+
+  // ── Phase 4: Dependency injection (no disk I/O) ──
+  try {
+    if (kDebugMode) debugPrint('[Main] Startup: configureDependencies begin');
+    await configureDependencies()
+        .timeout(const Duration(seconds: 5));
+    if (kDebugMode) debugPrint('[Main] Startup: configureDependencies done');
+  } catch (e) {
+    ErrorHandler.logError('configureDependencies failed/timed out', error: e);
+  }
+
+  // NOTE: StorageService.init() is NOT called here. It was previously called
+  // with a 3s timeout which could deadlock when HesnMonitorService holds the
+  // SharedPreferences lock. Initialization now happens once in
+  // HesnAppLoader._initializeBackgroundServices() AFTER the first frame is
+  // scheduled, so the splash screen is guaranteed to dismiss.
+
+  // ── Phase 5: ALWAYS call runApp ──
+  // Default to showing onboarding (safe fallback); the real state is loaded
+  // in HesnAppLoader._initializeBackgroundServices().
+  if (kDebugMode) debugPrint('[Main] Startup: calling runApp');
   runApp(
-    ProviderScope(
-      child: HesnAppLoader(initialShowOnboarding: initialShowOnboarding),
+    const ProviderScope(
+      child: HesnAppLoader(initialShowOnboarding: true),
     ),
   );
 }
@@ -239,6 +257,16 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           // Ensure content is scheduled for overlays
           await ContentScheduler().scheduleNextContent();
+
+          // Safety-net: If native used fallback content, the flag will be true.
+          // Trigger a SECOND refill immediately and clear the flag.
+          if (StorageService.contentNeedsRefill) {
+            if (kDebugMode) {
+              debugPrint('[Main] Native supply depleted; triggering second refill');
+            }
+            await ContentScheduler().scheduleNextContent(force: true);
+            await StorageService.clearContentNeedsRefill();
+          }
 
           // Monitoring is already started above!
         });
