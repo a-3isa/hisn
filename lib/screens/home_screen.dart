@@ -84,12 +84,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
     // 008-app-review-popup: show review dialog after main screen visible with delay
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(Future.delayed(const Duration(seconds: 2), () {
-        if (!mounted) return;
-        if (StorageService.shouldShowReviewPrompt()) {
-          showReviewRequestDialog(context);
-        }
-      }));
+      unawaited(
+        Future.delayed(const Duration(seconds: 2), () {
+          if (!mounted) return;
+          if (StorageService.shouldShowReviewPrompt()) {
+            showReviewRequestDialog(context);
+          }
+        }),
+      );
     });
   }
 
@@ -200,12 +202,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _setupStatsListener();
     ref.invalidate(lastReadCardProvider);
     // 008-app-review-popup: when returning to home, show review dialog if eligible (e.g. count hit 4 while on another screen)
-    unawaited(Future.delayed(const Duration(seconds: 1), () {
-      if (!mounted) return;
-      if (StorageService.shouldShowReviewPrompt()) {
-        showReviewRequestDialog(context);
-      }
-    }));
+    unawaited(
+      Future.delayed(const Duration(seconds: 1), () {
+        if (!mounted) return;
+        if (StorageService.shouldShowReviewPrompt()) {
+          showReviewRequestDialog(context);
+        }
+      }),
+    );
   }
 
   @override
@@ -1047,9 +1051,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _onPermissionGranted() async {
     // 1. Fetch location
-    final position = await LocationService().determinePosition();
+    try {
+      final position = await LocationService().determinePosition();
 
-    if (position != null) {
       // 2. Update settings
       var settings = StorageService.loadPrayerSettings();
       settings = settings.copyWith(
@@ -1060,6 +1064,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
       // 3. Save & Notify Helper
       await PrayerServiceHelper.updatePrayerSettings(settings);
+    } catch (_) {
+      // LocationService now throws on failure — fall through to reload UI
     }
 
     // 4. Reload UI

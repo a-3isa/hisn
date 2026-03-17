@@ -4,48 +4,40 @@ import 'package:flutter/material.dart';
 class CompassCustomPainter extends CustomPainter {
   final double angle;
 
-  const CompassCustomPainter({required this.angle});
+  // ── Cached Paint objects (allocated once, not per-frame) ──
+  late final Paint _outerShadowPaint;
+  late final Paint _bezelPaint;
+  late final Paint _innerBezelHighlight;
+  late final Paint _facePaint;
+  late final Paint _innerShadowPaint;
+  late final Paint _bezelEdgePaint;
+  late final Paint _innerBevelPaint;
 
-  // Calculate rotation angle in radians (Clockwise from North)
-  double get rotation => -angle * pi / 180;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // 1. Setup Center
-    canvas.translate(size.width / 2, size.height / 2);
-
-    // 2. Rotate the entire dial based on heading
-    canvas.rotate(rotation);
-
-    // --- ENHANCED PAINTS ---
-
-    // 1. OUTER SHADOW (Deeper, more realistic)
-    Paint outerShadowPaint = Paint()
+  CompassCustomPainter({required this.angle}) {
+    _outerShadowPaint = Paint()
       ..color = Colors.black.withValues(alpha: 0.4)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 15);
 
-    // 2. BEZEL (Enhanced 3D Gold Rim with better gradients)
-    Paint bezelPaint = Paint()
+    _bezelPaint = Paint()
       ..shader = const SweepGradient(
         colors: [
-          Color(0xFFB8860B), // Bronze
-          Color(0xFFD4AF37), // Dark Gold
-          Color(0xFFFFD700), // Bright Gold
-          Color(0xFFF7EF8A), // Light Gold highlight
-          Color(0xFFFFD700), // Bright Gold
-          Color(0xFFD4AF37), // Dark Gold
-          Color(0xFFB8860B), // Bronze
-          Color(0xFF8B7355), // Deep bronze shadow
-          Color(0xFFB8860B), // Back to bronze
+          Color(0xFFB8860B),
+          Color(0xFFD4AF37),
+          Color(0xFFFFD700),
+          Color(0xFFF7EF8A),
+          Color(0xFFFFD700),
+          Color(0xFFD4AF37),
+          Color(0xFFB8860B),
+          Color(0xFF8B7355),
+          Color(0xFFB8860B),
         ],
         stops: [0.0, 0.15, 0.3, 0.5, 0.7, 0.85, 0.92, 0.96, 1.0],
-        transform: GradientRotation(pi / 4), // Rotate for lighting effect
+        transform: GradientRotation(pi / 4),
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 130))
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14;
 
-    // 3. INNER BEZEL HIGHLIGHT (Adds depth)
-    Paint innerBezelHighlight = Paint()
+    _innerBezelHighlight = Paint()
       ..shader = SweepGradient(
         colors: [
           Colors.white.withValues(alpha: 0.3),
@@ -58,64 +50,53 @@ class CompassCustomPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
 
-    // 4. FACE (Enhanced cream with subtle texture)
-    Paint facePaint = Paint()
+    _facePaint = Paint()
       ..shader = const RadialGradient(
         colors: [
-          Color(0xFFFFFEF5), // Warm white center
-          Color(0xFFFFFDD0), // Cream
-          Color(0xFFF5EEC8), // Slightly darker
-          Color(0xFFE8E0C0), // Darker cream edges
+          Color(0xFFFFFEF5),
+          Color(0xFFFFFDD0),
+          Color(0xFFF5EEC8),
+          Color(0xFFE8E0C0),
         ],
         stops: [0.0, 0.3, 0.7, 1.0],
         radius: 0.95,
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 124))
       ..style = PaintingStyle.fill;
 
-    // 5. INNER SHADOW (Concave effect on face)
-    Paint innerShadowPaint = Paint()
+    _innerShadowPaint = Paint()
       ..shader = RadialGradient(
         colors: [Colors.transparent, Colors.black.withValues(alpha: 0.08)],
         stops: const [0.85, 1.0],
       ).createShader(Rect.fromCircle(center: Offset.zero, radius: 118))
       ..style = PaintingStyle.fill;
 
+    _bezelEdgePaint = Paint()
+      ..color = const Color(0xFF6B5B3D)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+
+    _innerBevelPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.15)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+  }
+
+  // Calculate rotation angle in radians (Clockwise from North)
+  double get rotation => -angle * pi / 180;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.rotate(rotation);
+
     // --- DRAWING LAYERS (Order matters for depth) ---
-
-    // 1. Outer shadow (furthest back)
-    canvas.drawCircle(const Offset(0, 3), 132, outerShadowPaint);
-
-    // 2. Bezel outer edge (dark ring for depth)
-    canvas.drawCircle(
-      Offset.zero,
-      131,
-      Paint()
-        ..color = const Color(0xFF6B5B3D)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-
-    // 3. Main bezel
-    canvas.drawCircle(Offset.zero, 124, bezelPaint);
-
-    // 4. Inner bezel highlight
-    canvas.drawCircle(Offset.zero, 124, innerBezelHighlight);
-
-    // 5. Face background
-    canvas.drawCircle(Offset.zero, 118, facePaint);
-
-    // 6. Inner shadow on face
-    canvas.drawCircle(Offset.zero, 118, innerShadowPaint);
-
-    // 7. Inner bevel (separates bezel and face)
-    canvas.drawCircle(
-      Offset.zero,
-      118,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.15)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
+    canvas.drawCircle(const Offset(0, 3), 132, _outerShadowPaint);
+    canvas.drawCircle(Offset.zero, 131, _bezelEdgePaint);
+    canvas.drawCircle(Offset.zero, 124, _bezelPaint);
+    canvas.drawCircle(Offset.zero, 124, _innerBezelHighlight);
+    canvas.drawCircle(Offset.zero, 118, _facePaint);
+    canvas.drawCircle(Offset.zero, 118, _innerShadowPaint);
+    canvas.drawCircle(Offset.zero, 118, _innerBevelPaint);
 
     // 8. Subtle inner highlight
     // canvas.drawCircle(

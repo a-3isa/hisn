@@ -8,7 +8,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:quran_library/quran.dart';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -27,7 +26,6 @@ import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/intervention_overlay_screen.dart';
 import 'providers/app_state_providers.dart';
 import 'services/overlay_navigation_handler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,20 +53,16 @@ void main() async {
   await ErrorHandler.initialize();
 
   // Initialize Firebase (Crashlytics, Analytics, FCM) in background
-  // We DO NOT await this to prevent offline hangs from blocking the app boot
+  // Await Firebase initialization to ensure it's ready
   final firebaseService = FirebaseService();
-  // ignore: unawaited_futures
-  firebaseService.safeInitialize().catchError((e) {
+  try {
+    await firebaseService.safeInitialize();
+  } catch (e) {
     ErrorHandler.logError('Firebase init background task failed', error: e);
-  });
+  }
 
   // Handle background messages (Top-level handler remains in main.dart)
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  if (kDebugMode) debugPrint('[Main] Startup: checking overlay launch');
-  // Check if this is an overlay launch before heavy Quran initialization.
-  bool isOverlay = await _checkIfOverlay();
-  if (kDebugMode) debugPrint('[Main] Is overlay launch: $isOverlay');
 
   // Deferred: QuranLibrary.init() runs in HesnAppLoader after first frame so
   // the app never gets stuck on the native splash when cold-starting.
@@ -109,63 +103,11 @@ void main() async {
     if (kDebugMode) debugPrint('[Main] Storage init for launcher: $e');
   }
 
-  if (isOverlay) {
-    if (kDebugMode) debugPrint('[Main] Startup: run OverlayApp');
-    runApp(const ProviderScope(child: OverlayApp()));
-  } else {
-    if (kDebugMode) debugPrint('[Main] Startup: run HesnAppLoader');
-    runApp(ProviderScope(
+  runApp(
+    ProviderScope(
       child: HesnAppLoader(initialShowOnboarding: initialShowOnboarding),
-    ));
-  }
-}
-
-/// Check if this is an overlay launch by trying to get blocked package.
-/// Single attempt only (method channel may not be ready on cold start).
-Future<bool> _checkIfOverlay() async {
-  const channel = MethodChannel('com.ahmed.hisn/overlay');
-
-  try {
-    final blockedPackage = await channel
-        .invokeMethod('getBlockedPackage')
-        .timeout(const Duration(milliseconds: 200), onTimeout: () => null);
-
-    if (kDebugMode) {
-      debugPrint('[Main] Blocked package: $blockedPackage');
-    }
-
-    if (blockedPackage != null && blockedPackage.toString().isNotEmpty) {
-      return true;
-    }
-  } catch (e) {
-    // Ignore errors for speed
-  }
-
-  if (kDebugMode) debugPrint('[Main] Not an overlay launch');
-  return false;
-}
-
-/// Lightweight overlay app for intervention screen
-class OverlayApp extends StatelessWidget {
-  const OverlayApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Hisn Overlay',
-      theme: AppThemes.lightTheme,
-      home: const InterventionOverlayScreen(),
-      debugShowCheckedModeBanner: false,
-      // Force Arabic locale for overlay
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-    );
-  }
+    ),
+  );
 }
 
 /// Initial loader widget that handles background service initialization
@@ -219,9 +161,13 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
 
       // Deferred Quran init (moved from main): avoids blocking first frame / splash.
       try {
-        if (kDebugMode) debugPrint('[Main] HesnAppLoader: QuranLibrary.init begin');
+        if (kDebugMode) {
+          debugPrint('[Main] HesnAppLoader: QuranLibrary.init begin');
+        }
         await QuranLibrary.init().timeout(const Duration(seconds: 12));
-        if (kDebugMode) debugPrint('[Main] HesnAppLoader: QuranLibrary.init done');
+        if (kDebugMode) {
+          debugPrint('[Main] HesnAppLoader: QuranLibrary.init done');
+        }
       } catch (e, stackTrace) {
         ErrorHandler.logError(
           'QuranLibrary init failed/timed out; continuing',
@@ -502,8 +448,8 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   static const _contentNotificationChannel = MethodChannel(
     'com.ahmed.app/content_notification',
   );
-  final String _startupTraceToken =
-      DateTime.now().microsecondsSinceEpoch.toString();
+  final String _startupTraceToken = DateTime.now().microsecondsSinceEpoch
+      .toString();
   String? _latestNativeStartupTraceToken;
   late bool _lastKnownOnboardingComplete;
   bool _isCheckingPendingNavigation = false;
@@ -826,9 +772,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   static const int _kPendingNavMaxRetries = 10;
   static const Duration _kPendingNavRetryDelay = Duration(milliseconds: 100);
   static const int _kLauncherResetMaxRetries = 10;
-  static const Duration _kLauncherResetRetryDelay = Duration(
-    milliseconds: 100,
-  );
+  static const Duration _kLauncherResetRetryDelay = Duration(milliseconds: 100);
   static const int _kHandledTraceTokenCacheLimit = 64;
 
   String _activeStartupTraceToken([Map<String, dynamic>? args]) {
