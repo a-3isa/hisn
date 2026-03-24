@@ -689,9 +689,10 @@ class MainActivity: AudioServiceActivity() {
             val channel = NotificationChannel(
                 HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
                 "Content reminder",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                description =
+                    "Verse or dhikr reminders; plays your default notification sound (adjust in system settings)"
                 enableLights(false)
                 enableVibration(false)
             }
@@ -772,7 +773,8 @@ class MainActivity: AudioServiceActivity() {
             .setContentIntent(contentPending)
             .setDeleteIntent(deletePending)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND)
             .build()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)

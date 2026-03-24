@@ -144,7 +144,7 @@ struct PrayerTimesProvider: TimelineProvider {
             }
         }
 
-        let hijriDate = Self.localizeDigits(Self.hijriDateString(language: language, offsetDays: isNextDay ? 1 : 0), language: language)
+        let hijriDate = Self.localizeDigits(Self.hijriDateString(language: language), language: language)
 
         return PrayerTimesEntry(
             date: date,
@@ -155,15 +155,14 @@ struct PrayerTimesProvider: TimelineProvider {
         )
     }
 
-    static func hijriDateString(language: String, offsetDays: Int = 0) -> String {
+    static func hijriDateString(language: String) -> String {
         let calendar = Calendar(identifier: .islamicUmmAlQura)
         let locale = language == "ar" ? Locale(identifier: "ar") : Locale(identifier: "en")
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = locale
         formatter.dateFormat = "d MMMM yyyy"
-        let date = offsetDays == 0 ? Date() : (Calendar.current.date(byAdding: .day, value: offsetDays, to: Date()) ?? Date())
-        return formatter.string(from: date)
+        return formatter.string(from: Date())
     }
 
     static func prayerDisplayName(_ prayer: PrayerName, language: String) -> String {

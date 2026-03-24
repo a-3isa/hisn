@@ -123,7 +123,9 @@ class AppGroupManager {
     private static let KEY_CONTENT_BODY = "content_notification_body"
     private static let KEY_CONTENT_USERINFO = "content_notification_userinfo"
     private static let KEY_INTERVAL_MINUTES = "content_notification_interval_minutes"
+    private static let KEY_INTERRUPTION_INTERVAL_MINUTES = "interruption_interval_minutes"
     private static let KEY_LAST_DISMISS_TIME = "content_notification_last_dismiss_time"
+    private static let KEY_LAST_CONTENT_SURFACE_SHOWN_TIME = "last_content_surface_shown_time"
     private static let KEY_SHOW_DURING_USAGE = "show_during_usage"
     private static let KEY_BLOCKED_BUNDLE_IDS = "blocked_apps_bundle_ids"
     private static let KEY_STATS_EVENTS_QUEUE = "stats_events_queue"
@@ -134,7 +136,8 @@ class AppGroupManager {
         userInfo: [String: Any],
         intervalMinutes: Int,
         lastDismissTime: Int64,
-        showDuringUsage: Bool = false
+        showDuringUsage: Bool = false,
+        interruptionIntervalMinutes: Int = 0
     ) {
         let defaults = getUserDefaults()
         let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
@@ -143,23 +146,25 @@ class AppGroupManager {
         defaults?.set(sanitizedBody, forKey: KEY_CONTENT_BODY)
         defaults?.set(try? JSONSerialization.data(withJSONObject: userInfo), forKey: KEY_CONTENT_USERINFO)
         defaults?.set(intervalMinutes, forKey: KEY_INTERVAL_MINUTES)
+        defaults?.set(interruptionIntervalMinutes, forKey: KEY_INTERRUPTION_INTERVAL_MINUTES)
         defaults?.set(Int(lastDismissTime), forKey: KEY_LAST_DISMISS_TIME)
         defaults?.set(showDuringUsage, forKey: KEY_SHOW_DURING_USAGE)
     }
 
-    static func readContentNotification() -> (title: String, body: String, userInfo: [String: Any], intervalMinutes: Int, lastDismissTime: Int64)? {
+    static func readContentNotification() -> (title: String, body: String, userInfo: [String: Any], intervalMinutes: Int, interruptionIntervalMinutes: Int, lastDismissTime: Int64)? {
         guard let defaults = getUserDefaults() else { return nil }
         guard let title = defaults.string(forKey: KEY_CONTENT_TITLE),
               let body = defaults.string(forKey: KEY_CONTENT_BODY),
               let intervalMinutes = defaults.object(forKey: KEY_INTERVAL_MINUTES) as? Int,
               intervalMinutes > 0 else { return nil }
+        let interruptionIntervalMinutes = defaults.object(forKey: KEY_INTERRUPTION_INTERVAL_MINUTES) as? Int ?? 0
         let lastDismissTime = Int64(defaults.integer(forKey: KEY_LAST_DISMISS_TIME))
         var userInfo: [String: Any] = ["type": "content_reminder"]
         if let data = defaults.data(forKey: KEY_CONTENT_USERINFO),
            let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             userInfo = parsed
         }
-        return (title, body, userInfo, intervalMinutes, lastDismissTime)
+        return (title, body, userInfo, intervalMinutes, interruptionIntervalMinutes, lastDismissTime)
     }
 
     /// Mark content reminder notification as consumed (tap or dismiss).
@@ -174,6 +179,14 @@ class AppGroupManager {
             defaults.removeObject(forKey: KEY_CONTENT_BODY)
             defaults.removeObject(forKey: KEY_CONTENT_USERINFO)
         }
+    }
+
+    static func markContentSurfaceShown(at timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        getUserDefaults()?.set(Int(timestampMs), forKey: KEY_LAST_CONTENT_SURFACE_SHOWN_TIME)
+    }
+
+    static func readLastContentSurfaceShownTime() -> Int64 {
+        Int64(getUserDefaults()?.integer(forKey: KEY_LAST_CONTENT_SURFACE_SHOWN_TIME) ?? 0)
     }
 
     static func writeBlockedBundleIds(_ bundleIds: [String]) {

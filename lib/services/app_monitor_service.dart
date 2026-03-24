@@ -890,15 +890,20 @@ class AppMonitorService extends ChangeNotifier {
   }
 
   /// Apply shields to specific bundle IDs (iOS only)
-  Future<void> applyShields(List<String> appBundleIds) async {
-    if (!Platform.isIOS) return;
+  Future<Map<String, dynamic>?> applyShields(List<String> appBundleIds) async {
+    if (!Platform.isIOS) return null;
 
     try {
-      await _iosShieldChannel.invokeMethod('applyShields', {
+      final dynamic nativeResult = await _iosShieldChannel.invokeMethod(
+        'applyShields',
+        {
         'bundleIds': appBundleIds,
-      });
+        },
+      );
       if (kDebugMode) {
-        print('[AppMonitorService] Shields applied to $appBundleIds');
+        print(
+          '[AppMonitorService] applyShields result for ${appBundleIds.length} apps: $nativeResult',
+        );
       }
 
       // [NEW] Proactive Sync: Sync ayah data immediately after applying shields
@@ -929,10 +934,15 @@ class AppMonitorService extends ChangeNotifier {
           print('[AppMonitorService] Error syncing ayah data during logic: $e');
         }
       }
+      if (nativeResult is Map) {
+        return Map<String, dynamic>.from(nativeResult);
+      }
+      return null;
     } on PlatformException catch (e) {
       if (kDebugMode) {
         print('[AppMonitorService] Error applying shields: $e');
       }
+      rethrow;
     }
   }
 

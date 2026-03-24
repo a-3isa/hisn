@@ -126,7 +126,7 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
         views.setTextColor(R.id.hijri_date, textSecondary)
         views.setViewVisibility(R.id.hijri_date, View.VISIBLE)
-        views.setTextViewText(R.id.hijri_date, PrayerTimesWidgetUtils.getHijriDateString(language, if (isNextDay) 1 else 0))
+        views.setTextViewText(R.id.hijri_date, PrayerTimesWidgetUtils.getHijriDateString(language))
 
         if (isMedium) {
             views.setViewVisibility(R.id.countdown, View.VISIBLE)

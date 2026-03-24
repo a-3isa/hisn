@@ -110,10 +110,12 @@ import WidgetKit
             if let intervalMinutes = args["intervalMinutes"] as? Int,
                let lastDismissTime = args["lastDismissTime"] as? Int {
                 let showDuringUsage = args["showDuringUsage"] as? Bool ?? false
+                let interruptionIntervalMinutes = args["interruptionIntervalMinutes"] as? Int ?? 0
                 AppGroupManager.writeContentNotification(
                     title: title, body: body, userInfo: userInfo,
                     intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime),
-                    showDuringUsage: showDuringUsage
+                    showDuringUsage: showDuringUsage,
+                    interruptionIntervalMinutes: interruptionIntervalMinutes
                 )
             }
             result(nil)
@@ -127,6 +129,7 @@ import WidgetKit
                 return
             }
             let showDuringUsage = args["showDuringUsage"] as? Bool ?? false
+            let interruptionIntervalMinutes = args["interruptionIntervalMinutes"] as? Int ?? 0
             var userInfo: [String: Any] = ["type": "content_reminder"]
             if let ct = args["contentType"] as? String { userInfo["contentType"] = ct }
             if let s = args["surahId"] as? Int { userInfo["surahId"] = s }
@@ -138,7 +141,8 @@ import WidgetKit
             AppGroupManager.writeContentNotification(
                 title: title, body: body, userInfo: userInfo,
                 intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime),
-                showDuringUsage: showDuringUsage
+                showDuringUsage: showDuringUsage,
+                interruptionIntervalMinutes: interruptionIntervalMinutes
             )
             result(nil)
         } else {
@@ -179,9 +183,22 @@ import WidgetKit
   private func scheduleContentNotificationFromAppGroupIfEligible(notificationManager: NotificationManager) {
     guard let data = AppGroupManager.readContentNotification() else { return }
     let intervalMs = Int64(data.intervalMinutes) * 60 * 1000
+    let crossTypeMinutes: Int = {
+      if data.interruptionIntervalMinutes <= 0 || data.intervalMinutes <= 0 {
+        return 0
+      }
+      return min(data.interruptionIntervalMinutes, data.intervalMinutes)
+    }()
+    let crossTypeIntervalMs = Int64(crossTypeMinutes) * 60 * 1000
     let now = Int64(Date().timeIntervalSince1970 * 1000)
     let elapsed = data.lastDismissTime > 0 ? max<Int64>(0, now - data.lastDismissTime) : intervalMs
-    let remainingMs = max<Int64>(0, intervalMs - elapsed)
+    let remainingByDismissMs = max<Int64>(0, intervalMs - elapsed)
+    let lastSurfaceShownAt = AppGroupManager.readLastContentSurfaceShownTime()
+    let elapsedSinceSurface = lastSurfaceShownAt > 0 ? max<Int64>(0, now - lastSurfaceShownAt) : crossTypeIntervalMs
+    let remainingByCrossTypeMs = crossTypeIntervalMs > 0
+      ? max<Int64>(0, crossTypeIntervalMs - elapsedSinceSurface)
+      : 0
+    let remainingMs = max(remainingByDismissMs, remainingByCrossTypeMs)
     let delaySeconds = max(1, Int((remainingMs + 999) / 1000))
     notificationManager.scheduleContentNotification(
       title: data.title, body: data.body, delaySeconds: delaySeconds, userInfo: data.userInfo

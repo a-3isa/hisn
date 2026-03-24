@@ -104,6 +104,8 @@ class StorageService {
       'hesn_last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
       'hesn_content_notification_showing';
+  static const String _keyContentNotificationShownAt =
+      'hesn_content_notification_shown_at';
   static const String _keyContentNotificationNavigationArgs =
       'hesn_content_notification_navigation_args';
   static const String _keySebhaCount = 'hesn_sebha_count';
@@ -1100,6 +1102,10 @@ class StorageService {
   static Future<void> setContentNotificationShowing(bool showing) async {
     _ensureInitialized();
     await _setBool(_keyContentNotificationShowing, showing);
+    if (showing) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _setInt(_keyContentNotificationShownAt, now);
+    }
     if (_nativePrefs != null) {
       if (kDebugMode) {
         print(
@@ -1107,7 +1113,45 @@ class StorageService {
         );
       }
       await _nativePrefs!.setBool('content_notification_showing', showing);
+      if (showing) {
+        await _nativePrefs!.setInt(
+          'content_notification_shown_at',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
     }
+  }
+
+  /// Recovers from stale "showing=true" states when native callbacks were missed.
+  /// Returns true when the stale flag was cleared.
+  static Future<bool> recoverStaleContentNotificationShowing({
+    required int intervalMinutes,
+  }) async {
+    _ensureInitialized();
+    if (!getContentNotificationShowing()) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final localShownAt = _getInt(_keyContentNotificationShownAt) ?? 0;
+    final nativeShownAt =
+        _nativePrefs?.getInt('content_notification_shown_at') ?? 0;
+    final shownAt = nativeShownAt > 0 ? nativeShownAt : localShownAt;
+    final fallbackShownAt = getLastContentNotificationDismissTime();
+    final effectiveShownAt = shownAt > 0 ? shownAt : fallbackShownAt;
+    if (effectiveShownAt <= 0) return false;
+
+    final intervalMs = intervalMinutes > 0 ? intervalMinutes * 60 * 1000 : 0;
+    final staleAfterMs = intervalMs > 0
+        ? (intervalMs * 2).clamp(30 * 60 * 1000, 3 * 60 * 60 * 1000)
+        : 2 * 60 * 60 * 1000;
+    final elapsedMs = now - effectiveShownAt;
+    if (elapsedMs < staleAfterMs) return false;
+
+    if (kDebugMode) {
+      print(
+        '[StorageService] ♻️ Clearing stale content_notification_showing (elapsed=${elapsedMs}ms)',
+      );
+    }
+    await setContentNotificationShowing(false);
+    return true;
   }
 
   /// Store navigation args for content notification (so we can navigate when tapped)

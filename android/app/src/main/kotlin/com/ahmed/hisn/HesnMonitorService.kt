@@ -235,7 +235,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         // Use a dedicated low-importance channel so reminders are easy to clear from the shade.
         // New ID ensures existing installs don't keep old high-importance channel settings.
-        const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel_low"
+        /** Channel v2: DEFAULT importance so reminders play the system notification sound (LOW was silent). */
+        const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel_v2"
         const val CONTENT_NOTIFICATION_ID = 1002
         const val ACTION_CONTENT_NOTIFICATION_TAPPED = "com.ahmed.hisn.CONTENT_NOTIFICATION_TAPPED"
         const val ACTION_CONTENT_NOTIFICATION_CONSUMED = "com.ahmed.hisn.CONTENT_NOTIFICATION_CONSUMED"
@@ -924,10 +925,19 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                         nextDelayMs = nextNonBlockedDelay(nonBlockedForegroundStreak)
                     }
                     
-                    // Content notification: show verse/dhikr when user hasn't opened blocked app for X time (or use interval when no blocked apps)
+                    // Content notification: only when foreground is not a blocked app (Situation A).
+                    // If we skipped usage query but last known foreground was blocked (e.g. keyguard), do not notify.
+                    val foregroundIsBlocked =
+                        foregroundApp != null && blockedPackages.contains(foregroundApp)
+                    val likelyBlockedWhileSkipped =
+                        skippedForegroundQuery && hasBlockedTargets &&
+                            previousForegroundPackage != null &&
+                            blockedPackages.contains(previousForegroundPackage)
+                    val allowPassiveContentNotification =
+                        !foregroundIsBlocked && !likelyBlockedWhileSkipped
                     if (contentNotificationsEnabled && now - lastContentCheckTime > CONTENT_CHECK_INTERVAL_MS) {
                         lastContentCheckTime = now
-                        if (shouldShowContentNotification()) {
+                        if (allowPassiveContentNotification && shouldShowContentNotification()) {
                             showContentNotification()
                         }
                     }
@@ -1059,6 +1069,45 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         val currentTime = System.currentTimeMillis()
         val timeSinceLastShown = currentTime - lastShownTime
+        // Block overlay while the content notification is still visible.
+        // Cooldown window start time must begin on user dismiss/tap, not on notification posting.
+        if (prefs.getBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, false)) {
+            val isActiveNotification = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.activeNotifications.any { it.id == CONTENT_NOTIFICATION_ID }
+                } else {
+                    true // Best-effort for older OS: treat the "showing" flag as active.
+                }
+            } catch (_: Exception) {
+                true // Best-effort: if we can't verify, be conservative and block overlay.
+            }
+
+            if (isActiveNotification) {
+                debugLog { "Overlay suppressed: content notification is still visible" }
+                return false
+            } else {
+                // Stale flag safety: if notification isn't active anymore, clear the showing flag.
+                prefs.edit().putBoolean(KEY_CONTENT_NOTIFICATION_SHOWING, false).apply()
+            }
+        }
+
+        val crossTypeCooldownMs = getCrossTypeCooldownMs(prefs)
+        if (crossTypeCooldownMs > 0L) {
+            val lastNotificationShown = prefs.getLong(KEY_LAST_CONTENT_NOTIFICATION_SHOW, 0L)
+            if (lastNotificationShown > 0L) {
+                // Start cooldown from dismiss/tap time.
+                val lastDismiss = prefs.getLong(KEY_LAST_CONTENT_NOTIFICATION_DISMISS, 0L)
+                if (lastDismiss > 0L && currentTime - lastDismiss < crossTypeCooldownMs) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastThrottleLogTime > 30_000L) {
+                        debugLog { "Overlay suppressed by notification dismiss cooldown" }
+                        lastThrottleLogTime = now
+                    }
+                    return false
+                }
+            }
+        }
         
         // Get dynamic interval from prefs (default 10 min)
         val intervalMinutes = runtimeInterruptionIntervalMinutes
@@ -1092,6 +1141,16 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
         
         return shouldShow
+    }
+
+    private fun getCrossTypeCooldownMs(prefs: SharedPreferences): Long {
+        val overlayMinutes = runtimeInterruptionIntervalMinutes
+        val notificationMinutes = readIntPrefCompat(prefs, KEY_CONTENT_NOTIFICATION_INTERVAL, 0)
+        val minMinutes = when {
+            overlayMinutes <= 0 || notificationMinutes <= 0 -> 0
+            else -> minOf(overlayMinutes, notificationMinutes)
+        }
+        return minMinutes * 60 * 1000L
     }
     
     // Log throttling helper
@@ -1371,9 +1430,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             val channel = NotificationChannel(
                 CONTENT_NOTIFICATION_CHANNEL_ID,
                 "Content reminder",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                description =
+                    "Verse or dhikr reminders; plays your default notification sound (adjust in system settings)"
                 enableLights(false)
                 enableVibration(false)
             }
@@ -1383,6 +1443,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     
     private fun shouldShowContentNotification(): Boolean {
         val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+
+        if (overlayShowing) {
+            debugLog { "Content notification suppressed: overlay active" }
+            return false
+        }
         
         // 0. Check Onboarding
         if (!prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)) {
@@ -1399,6 +1464,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
         val now = System.currentTimeMillis()
         val intervalMs = intervalMinutes * 60 * 1000L
+        val crossTypeCooldownMs = getCrossTypeCooldownMs(prefs)
+        if (crossTypeCooldownMs > 0L) {
+            val lastOverlayShown = prefs.getLong(KEY_LAST_OVERLAY_SHOWN, 0L)
+            if (lastOverlayShown > 0L && now - lastOverlayShown < crossTypeCooldownMs) {
+                debugLog { "Content notification suppressed: cross-type cooldown active" }
+                return false
+            }
+        }
 
         // 2. First-run Check: initialize last dismiss time so we wait a full interval
         if (prefs.getLong(KEY_LAST_CONTENT_NOTIFICATION_DISMISS, 0L) == 0L) {
@@ -1553,7 +1626,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 .setContentIntent(contentPending)
                 .setDeleteIntent(deletePending)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setDefaults(NotificationCompat.DEFAULT_SOUND)
                 .build()
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             val persisted = prefs.edit()

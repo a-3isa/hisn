@@ -370,21 +370,43 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     );
 
     // iOS: Apply shields immediately
-    // iOS: Apply shields immediately
-    // iOS: Apply shields immediately
     if (Platform.isIOS) {
       try {
-        await AppMonitorService().applyShields(_selectedPackages.toList());
+        final result = await AppMonitorService().applyShields(
+          _selectedPackages.toList(),
+        );
+        if (!mounted) return;
+        if (result != null && result['status'] == 'partial') {
+          final missing = (result['missing'] as List?)?.cast<dynamic>() ?? const [];
+          final missingCount = missing.length;
+          final msg = LocaleHelper.isArabic
+              ? 'تم تفعيل الحماية جزئياً. تعذر تفعيل $missingCount تطبيق. أعد اختيار التطبيقات من Screen Time.'
+              : 'Protection applied partially. $missingCount app(s) could not be activated. Please re-select apps in Screen Time.';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(msg),
+              backgroundColor: Colors.orange.shade700,
+            ),
+          );
+        }
       } on PlatformException catch (e) {
         if (!mounted) return;
         String errorMessage = LocaleHelper.isArabic
             ? 'حدث خطأ أثناء تفعيل الحماية'
             : 'Error activating protection';
 
-        if (e.code == 'MAPPING_FAILED') {
+        if (e.code == 'NO_SELECTION') {
           errorMessage = LocaleHelper.isArabic
-              ? 'تعذر حجب بعض التطبيقات المحددة. يرجى المحاولة مرة أخرى.'
-              : 'Some selected apps could not be shielded. Please try again.';
+              ? 'لا يوجد اختيار محفوظ من Screen Time. أعد اختيار التطبيقات ثم احفظ.'
+              : 'No saved Screen Time selection found. Please re-select apps and save.';
+        } else if (e.code == 'MAPPING_FAILED') {
+          final details = e.details;
+          final missingCount = details is Map && details['missing'] is List
+              ? (details['missing'] as List).length
+              : null;
+          errorMessage = LocaleHelper.isArabic
+              ? 'تعذر ربط بعض التطبيقات المحددة (${missingCount ?? 0}). أعد اختيار التطبيقات من Screen Time ثم احفظ.'
+              : 'Some selected apps could not be mapped (${missingCount ?? 0}). Re-select apps in Screen Time and save again.';
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -393,6 +415,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             backgroundColor: AppConstants.error,
           ),
         );
+        return;
       }
     }
 

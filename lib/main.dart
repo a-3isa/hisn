@@ -26,6 +26,7 @@ import 'services/database_service.dart';
 import 'services/content_scheduler.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/intervention_overlay_screen.dart';
 import 'providers/app_state_providers.dart';
 import 'services/overlay_navigation_handler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -174,25 +175,20 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     try {
       // Storage first so HomeScreen / UI can use settings and storage as soon as they load.
       if (!StorageService.isInitialized) {
-        await StorageService.init().timeout(const Duration(seconds: 4));
-      }
-
-      // Deferred Quran init (moved from main): avoids blocking first frame / splash.
-      try {
-        if (kDebugMode) {
-          debugPrint('[Main] HesnAppLoader: QuranLibrary.init begin');
-        }
-        await QuranLibrary.init().timeout(const Duration(seconds: 12));
-        if (kDebugMode) {
-          debugPrint('[Main] HesnAppLoader: QuranLibrary.init done');
-        }
-      } catch (e, stackTrace) {
-        ErrorHandler.logError(
-          'QuranLibrary init failed/timed out; continuing',
-          error: e,
-          stackTrace: stackTrace,
+        await _runInitStep(
+          'StorageService.init',
+          timeout: const Duration(seconds: 4),
+          action: () => StorageService.init(),
+          failOpen: false,
         );
       }
+
+      // Transition to the correct screen as soon as storage is ready — do NOT
+      // wait for QuranLibrary.init() which can take up to 12 s on first run
+      // (gzip decompression + jsonDecode on main isolate). Blocking here caused
+      // the onboarding splash to appear frozen for many seconds on warm starts
+      // where the Dart isolate is fresh (HesnMonitorService kept the process
+      // alive but the Flutter engine was recreated).
       final showOnboarding = !StorageService.isOnboardingComplete();
       if (mounted && _showOnboarding != showOnboarding) {
         setState(() => _showOnboarding = showOnboarding);
@@ -212,41 +208,76 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
 
+      // Deferred Quran init: kept before ContentInitializer (which may need
+      // QuranLibrary data) but no longer blocks the screen transition above.
+      await _runInitStep(
+        'QuranLibrary.init',
+        timeout: const Duration(seconds: 12),
+        action: () => QuranLibrary.init(),
+      );
+
       ErrorHandler.logInfo(
         'Loaded ${blockedApps.length} blocked apps from storage',
       );
 
       // CRITICAL FIX: Initialize and Start Monitoring IMMEDIATELY
       // This ensures the service runs as the first thing when the home screen starts loading
-      await AppMonitorService().initialize(blockedApps);
+      await _runInitStep(
+        'AppMonitorService.initialize',
+        timeout: const Duration(seconds: 6),
+        action: () => AppMonitorService().initialize(blockedApps),
+      );
 
       if (blockedApps.isNotEmpty) {
-        await AppMonitorService().startMonitoring();
+        await _runInitStep(
+          'AppMonitorService.startMonitoring',
+          timeout: const Duration(seconds: 6),
+          action: () => AppMonitorService().startMonitoring(),
+        );
       }
-      await AppMonitorService().logNativeServiceHealthSnapshot();
+      await _runInitStep(
+        'AppMonitorService.logNativeServiceHealthSnapshot',
+        timeout: const Duration(seconds: 4),
+        action: () => AppMonitorService().logNativeServiceHealthSnapshot(),
+      );
 
       // Initialize Database (needed for content)
-      await DatabaseService().initialize();
+      await _runInitStep(
+        'DatabaseService.initialize',
+        timeout: const Duration(seconds: 10),
+        action: () => DatabaseService().initialize(),
+      );
 
       // Parallelize remaining initialization
       await Future.wait([
-        // Content needs DB
-        ContentInitializer().loadLocalContent(),
-
-        // Settings/Frequency
-        Future(
-          () => FrequencyManager().initialize(
-            settings.interruptionIntervalMinutes,
+        _runInitStep(
+          'ContentInitializer.loadLocalContent',
+          timeout: const Duration(seconds: 8),
+          action: () => ContentInitializer().loadLocalContent(),
+        ),
+        _runInitStep(
+          'FrequencyManager.initialize',
+          timeout: const Duration(seconds: 5),
+          action: () => Future(
+            () => FrequencyManager().initialize(
+              settings.interruptionIntervalMinutes,
+            ),
           ),
         ),
-
-        // Adhkar needs DB
-        AdhkarService().initialize(),
+        _runInitStep(
+          'AdhkarService.initialize',
+          timeout: const Duration(seconds: 8),
+          action: () => AdhkarService().initialize(),
+        ),
       ]);
 
       // CRITICAL FIX: Explicitly ensure settings are synced to native
       // This fixes the race condition where native service starts before SharedPreferences is written
-      await StorageService.saveSettings(settings);
+      await _runInitStep(
+        'StorageService.saveSettings',
+        timeout: const Duration(seconds: 4),
+        action: () => StorageService.saveSettings(settings),
+      );
 
       perfLogger.endPhase('Background Init');
 
@@ -255,8 +286,11 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         // OPTIMIZATION: Defer content scheduling to after first frame
         // This allows the UI to render immediately
         WidgetsBinding.instance.addPostFrameCallback((_) async {
-          // Ensure content is scheduled for overlays
-          await ContentScheduler().scheduleNextContent();
+          await _runInitStep(
+            'ContentScheduler.scheduleNextContent',
+            timeout: const Duration(seconds: 8),
+            action: () => ContentScheduler().scheduleNextContent(),
+          );
 
           // Safety-net: If native used fallback content, the flag will be true.
           // Trigger a SECOND refill immediately and clear the flag.
@@ -264,8 +298,16 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
             if (kDebugMode) {
               debugPrint('[Main] Native supply depleted; triggering second refill');
             }
-            await ContentScheduler().scheduleNextContent(force: true);
-            await StorageService.clearContentNeedsRefill();
+            await _runInitStep(
+              'ContentScheduler.scheduleNextContent.refill',
+              timeout: const Duration(seconds: 8),
+              action: () => ContentScheduler().scheduleNextContent(force: true),
+            );
+            await _runInitStep(
+              'StorageService.clearContentNeedsRefill',
+              timeout: const Duration(seconds: 4),
+              action: () => StorageService.clearContentNeedsRefill(),
+            );
           }
 
           // Monitoring is already started above!
@@ -284,6 +326,44 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     } catch (e, st) {
       ErrorHandler.logError('Background init failed', error: e, stackTrace: st);
       if (mounted) setState(() => _initError = e.toString());
+    }
+  }
+
+  Future<T?> _runInitStep<T>(
+    String stepName, {
+    required Future<T> Function() action,
+    required Duration timeout,
+    bool failOpen = true,
+  }) async {
+    final startedAt = DateTime.now().millisecondsSinceEpoch;
+    if (kDebugMode) {
+      debugPrint('[Main][Init] $stepName start');
+    }
+    try {
+      final result = await action().timeout(timeout);
+      final elapsedMs = DateTime.now().millisecondsSinceEpoch - startedAt;
+      if (kDebugMode) {
+        debugPrint('[Main][Init] $stepName done in ${elapsedMs}ms');
+      }
+      return result;
+    } on TimeoutException catch (e, st) {
+      final elapsedMs = DateTime.now().millisecondsSinceEpoch - startedAt;
+      ErrorHandler.logError(
+        '$stepName timed out after ${elapsedMs}ms',
+        error: e,
+        stackTrace: st,
+      );
+      if (!failOpen) rethrow;
+      return null;
+    } catch (e, st) {
+      final elapsedMs = DateTime.now().millisecondsSinceEpoch - startedAt;
+      ErrorHandler.logError(
+        '$stepName failed after ${elapsedMs}ms',
+        error: e,
+        stackTrace: st,
+      );
+      if (!failOpen) rethrow;
+      return null;
     }
   }
 
@@ -632,6 +712,9 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       final settings = StorageService.loadSettings();
       final intervalMinutes = settings.contentNotificationIntervalMinutes;
       if (intervalMinutes <= 0) return;
+      await StorageService.recoverStaleContentNotificationShowing(
+        intervalMinutes: intervalMinutes,
+      );
       if (StorageService.getContentNotificationShowing()) return;
       final lastDismiss =
           StorageService.getLastContentNotificationDismissTime();
@@ -706,6 +789,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
             'body': body,
             'delaySeconds': delaySeconds.round(),
             'intervalMinutes': intervalMinutes,
+            'interruptionIntervalMinutes': settings.interruptionIntervalMinutes,
             'lastDismissTime': lastDismiss,
             'contentType': scheduledContent.isQuran ? 'quran' : 'hisn',
             'surahId': scheduledContent.surahId,
@@ -755,6 +839,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         'title': title,
         'body': body,
         'intervalMinutes': intervalMinutes,
+        'interruptionIntervalMinutes': settings.interruptionIntervalMinutes,
         'lastDismissTime': lastDismiss,
         'showDuringUsage': settings.showOverlayDuringUsage,
         'contentType': content.isQuran ? 'quran' : 'hisn',
@@ -1073,6 +1158,11 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
               : null,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
+
+          routes: {
+            '/intervention_overlay': (context) =>
+                const InterventionOverlayScreen(),
+          },
 
           // Navigate based on onboarding status
           home: widget.showOnboarding

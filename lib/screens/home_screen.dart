@@ -311,8 +311,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   PreferredSizeWidget _buildAppBar() {
     final theme = Theme.of(context);
     // Initialize Hijri date
-    final hijriDate = HijriCalendar.now();
     HijriCalendar.setLocal(LocaleHelper.isArabic ? 'ar' : 'en');
+    final hijriDate = HijriCalendar.now();
 
     return AppBar(
       backgroundColor: theme.appBarTheme.backgroundColor,

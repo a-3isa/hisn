@@ -15,6 +15,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
 /**
@@ -112,14 +113,25 @@ class ContentReminderWorker(
             }
         }
 
+        /** True when user has configured at least one blocked app (same JSON key as HesnMonitorService). */
+        private fun hasBlockedAppsConfigured(prefs: android.content.SharedPreferences): Boolean {
+            val json = prefs.getString(Constants.PrefKeys.BLOCKED_APPS_LIST, "[]") ?: "[]"
+            return try {
+                JSONArray(json).length() > 0
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         private fun ensureContentNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
                     "Content reminder",
-                    NotificationManager.IMPORTANCE_LOW
+                    NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                    description =
+                        "Verse or dhikr reminders; plays your default notification sound (adjust in system settings)"
                     enableLights(false)
                     enableVibration(false)
                 }
@@ -146,6 +158,30 @@ class ContentReminderWorker(
             }
 
             val intervalMs = intervalMinutes * 60 * 1000L
+            val overlayIntervalMinutes = readIntPrefCompat(
+                prefs,
+                Constants.PrefKeys.INTERRUPTION_INTERVAL_MINUTES,
+                0
+            )
+            val crossTypeMinutes = when {
+                overlayIntervalMinutes <= 0 || intervalMinutes <= 0 -> 0
+                else -> minOf(overlayIntervalMinutes, intervalMinutes)
+            }
+            if (crossTypeMinutes > 0) {
+                val crossTypeCooldownMs = crossTypeMinutes * 60 * 1000L
+                val lastOverlayShown = prefs.getLong(Constants.PrefKeys.LAST_OVERLAY_SHOWN_TIME, 0L)
+                if (lastOverlayShown > 0L && now - lastOverlayShown < crossTypeCooldownMs) {
+                    return false
+                }
+            }
+
+            // Parity with HesnMonitorService: no passive reminder while user is in / recently used a blocked app.
+            if (hasBlockedAppsConfigured(prefs)) {
+                val lastBlockedOpen = prefs.getLong(Constants.PrefKeys.LAST_BLOCKED_APP_OPEN_TIME, 0L)
+                if (lastBlockedOpen > 0L && now - lastBlockedOpen < intervalMs) {
+                    return false
+                }
+            }
 
             val lastDismiss = prefs.getLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, 0L)
             if (lastDismiss == 0L) {
@@ -277,7 +313,8 @@ class ContentReminderWorker(
                     .setContentIntent(contentPending)
                     .setDeleteIntent(deletePending)
                     .setAutoCancel(true)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setDefaults(NotificationCompat.DEFAULT_SOUND)
                     .build()
 
                 val persisted = prefs.edit()
