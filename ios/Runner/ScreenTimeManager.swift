@@ -137,16 +137,10 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                 store.shield.applications = nil
                 store.shield.webDomains = nil
             }
-            if missing.isEmpty {
-                result(nil)
-            } else {
-                result([
-                    "status": "partial",
-                    "requested": bundleIds,
-                    "mapped": mappedBundleIds,
-                    "missing": missing
-                ])
-            }
+            AppGroupManager.writeBlockedBundleIds([])
+            ScreenTimeService.shared.clearBlockedApps()
+            ScreenTimeService.shared.stopDeviceActivityMonitoring()
+            result(nil)
         case "syncAyahDataToAppGroup":
             // T016: Retained for UnlockCoordinator; ShieldConfiguration overlay consumer removed
             if let args = call.arguments as? [String: Any],
