@@ -303,7 +303,6 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   //         ElevatedButton(
   //           onPressed: () {
   //             Navigator.pop(context);
-  //             // TODO: Show premium upgrade dialog
   //           },
   //           style: ElevatedButton.styleFrom(
   //             backgroundColor: AppConstants.secondaryGold,
@@ -317,13 +316,17 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   // }
 
   bool get _allInScopeSelected {
-    final inScope = _searchController.text.isNotEmpty ? _filteredApps : _allApps;
+    final inScope = _searchController.text.isNotEmpty
+        ? _filteredApps
+        : _allApps;
     if (inScope.isEmpty) return false;
     return inScope.every((app) => _selectedPackages.contains(app.packageName));
   }
 
   void _toggleSelectAll() {
-    final inScope = _searchController.text.isNotEmpty ? _filteredApps : _allApps;
+    final inScope = _searchController.text.isNotEmpty
+        ? _filteredApps
+        : _allApps;
     setState(() {
       if (_allInScopeSelected) {
         for (final app in inScope) {
@@ -377,7 +380,8 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         );
         if (!mounted) return;
         if (result != null && result['status'] == 'partial') {
-          final missing = (result['missing'] as List?)?.cast<dynamic>() ?? const [];
+          final missing =
+              (result['missing'] as List?)?.cast<dynamic>() ?? const [];
           final missingCount = missing.length;
           final msg = LocaleHelper.isArabic
               ? 'تم تفعيل الحماية جزئياً. تعذر تفعيل $missingCount تطبيق. أعد اختيار التطبيقات من Screen Time.'
@@ -504,25 +508,27 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ),
         ),
         actions: [
-          Builder(builder: (context) {
-            final l10n = AppLocalizations.of(context);
-            final canToggle = !_isLoading && _filteredApps.isNotEmpty;
-            return TextButton(
-              onPressed: canToggle ? _toggleSelectAll : null,
-              child: Text(
-                _allInScopeSelected
-                    ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
-                    : (l10n?.appSelectionSelectAll ?? 'Select all'),
-                style: TextStyle(
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                  color: canToggle
-                      ? AppConstants.primaryGreen
-                      : AppConstants.textSecondary,
-                  fontWeight: FontWeight.w600,
+          Builder(
+            builder: (context) {
+              final l10n = AppLocalizations.of(context);
+              final canToggle = !_isLoading && _filteredApps.isNotEmpty;
+              return TextButton(
+                onPressed: canToggle ? _toggleSelectAll : null,
+                child: Text(
+                  _allInScopeSelected
+                      ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
+                      : (l10n?.appSelectionSelectAll ?? 'Select all'),
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    color: canToggle
+                        ? AppConstants.primaryGreen
+                        : AppConstants.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            },
+          ),
           if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,

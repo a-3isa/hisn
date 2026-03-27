@@ -42,7 +42,6 @@ List<_PageEntry> _buildPageEntries() {
   return List.generate(604, (index) => _PageEntry(pageNumber: index + 1));
 }
 
-
 // ---------------------------------------------------------------------------
 // QuranScreen
 // ---------------------------------------------------------------------------
@@ -463,7 +462,7 @@ class _PageTabBodyState extends State<_PageTabBody>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final isArabic = LocaleHelper.isArabic;
+    // final isArabic = LocaleHelper.isArabic;
     return GridView.builder(
       controller: widget.scrollController,
       padding: const EdgeInsets.all(12),

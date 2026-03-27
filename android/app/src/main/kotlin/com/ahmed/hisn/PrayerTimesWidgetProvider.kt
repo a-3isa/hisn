@@ -56,6 +56,9 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
                 }
             }
         }
+        // Re-arm the minute alarm in case the chain was broken by Doze, battery
+        // optimisation, or a revoked SCHEDULE_EXACT_ALARM permission.
+        scheduleMinuteAlarm(context)
     }
 
     private fun showUnconfigured(context: Context, views: RemoteViews) {
@@ -244,9 +247,15 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val triggerAt = System.currentTimeMillis() + 60_000L
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
-            } else {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
+                } else {
+                    am.set(AlarmManager.RTC, triggerAt, pi)
+                }
+            } catch (e: SecurityException) {
+                // SCHEDULE_EXACT_ALARM revoked on Android 12+ — fall back to inexact
+                Log.w(TAG, "Exact alarm permission denied, using inexact alarm", e)
                 am.set(AlarmManager.RTC, triggerAt, pi)
             }
         }
