@@ -57,7 +57,22 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// inside HesnAppLoader._initializeBackgroundServices() which runs AFTER the
 /// first frame is scheduled. This avoids a SharedPreferences deadlock when the
 /// process is reused by HesnMonitorService (stopWithTask=false).
-void main() async {
+void main() {
+  runZonedGuarded(
+    () async {
+      await _bootstrapApp();
+    },
+    (error, stackTrace) {
+      ErrorHandler.reportFatalError(
+        'Uncaught zone fatal error',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    },
+  );
+}
+
+Future<void> _bootstrapApp() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -68,24 +83,12 @@ void main() async {
     // Non-fatal: continue without custom error handler
   }
 
-  // ── Phase 2: Firebase core init (fast local SDK init, ~20ms) ──
-  try {
-    final firebaseService = FirebaseService();
-    await firebaseService
-        .safeInitialize()
-        .timeout(const Duration(seconds: 5));
-  } catch (e) {
-    ErrorHandler.logError('Firebase init failed/timed out', error: e);
-  }
-
-  // Handle background messages (Top-level handler remains in main.dart)
-  try {
-    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-  } catch (e) {
-    ErrorHandler.logError('FCM background handler setup failed', error: e);
-  }
-
-  // ── Phase 3: UI configuration (no disk I/O, safe) ──
+  // ── Phase 2: UI configuration (no disk I/O, safe) ──
+  // NOTE: Firebase init is intentionally NOT here. Firebase.initializeApp() can
+  // block for several seconds on warm starts (fresh Dart isolate, engine
+  // recreated) and would prevent runApp() from being called, keeping the native
+  // splash screen alive indefinitely. It is now deferred to
+  // _initializeBackgroundServices() which runs AFTER the first frame.
   try {
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
@@ -102,11 +105,10 @@ void main() async {
     ErrorHandler.logError('SystemChrome setup failed', error: e);
   }
 
-  // ── Phase 4: Dependency injection (no disk I/O) ──
+  // ── Phase 3: Dependency injection (no disk I/O) ──
   try {
     if (kDebugMode) debugPrint('[Main] Startup: configureDependencies begin');
-    await configureDependencies()
-        .timeout(const Duration(seconds: 5));
+    await configureDependencies().timeout(const Duration(seconds: 5));
     if (kDebugMode) debugPrint('[Main] Startup: configureDependencies done');
   } catch (e) {
     ErrorHandler.logError('configureDependencies failed/timed out', error: e);
@@ -118,14 +120,12 @@ void main() async {
   // HesnAppLoader._initializeBackgroundServices() AFTER the first frame is
   // scheduled, so the splash screen is guaranteed to dismiss.
 
-  // ── Phase 5: ALWAYS call runApp ──
+  // ── Phase 4: ALWAYS call runApp ──
   // Default to showing onboarding (safe fallback); the real state is loaded
   // in HesnAppLoader._initializeBackgroundServices().
   if (kDebugMode) debugPrint('[Main] Startup: calling runApp');
   runApp(
-    const ProviderScope(
-      child: HesnAppLoader(initialShowOnboarding: true),
-    ),
+    const ProviderScope(child: HesnAppLoader(initialShowOnboarding: true)),
   );
 }
 
@@ -173,6 +173,24 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     // }
 
     try {
+      // ── Firebase init (deferred from _bootstrapApp to avoid blocking runApp) ──
+      // Firebase.initializeApp() can block for several seconds in a fresh Dart
+      // isolate (warm start). Running it here ensures the first frame is
+      // rendered before any slow network/SDK work begins.
+      try {
+        FirebaseMessaging.onBackgroundMessage(
+          _firebaseMessagingBackgroundHandler,
+        );
+        await FirebaseService().safeInitialize().timeout(
+          const Duration(seconds: 10),
+        );
+      } catch (e) {
+        ErrorHandler.logError(
+          'Firebase/FCM deferred init failed',
+          error: e,
+        );
+      }
+
       // Storage first so HomeScreen / UI can use settings and storage as soon as they load.
       if (!StorageService.isInitialized) {
         await _runInitStep(
@@ -242,9 +260,11 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       );
 
       // Initialize Database (needed for content)
+      // Allow up to 30s: first-launch asset copy + index migration can be slow
+      // on low-end devices or emulators.
       await _runInitStep(
         'DatabaseService.initialize',
-        timeout: const Duration(seconds: 10),
+        timeout: const Duration(seconds: 30),
         action: () => DatabaseService().initialize(),
       );
 
@@ -296,7 +316,9 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
           // Trigger a SECOND refill immediately and clear the flag.
           if (StorageService.contentNeedsRefill) {
             if (kDebugMode) {
-              debugPrint('[Main] Native supply depleted; triggering second refill');
+              debugPrint(
+                '[Main] Native supply depleted; triggering second refill',
+              );
             }
             await _runInitStep(
               'ContentScheduler.scheduleNextContent.refill',
@@ -806,9 +828,10 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[Main] Content notification schedule error: $e');
-      }
+      ErrorHandler.logError(
+        '[Main] Content notification schedule error: $e',
+        error: e,
+      );
     }
   }
 
@@ -855,9 +878,10 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         args,
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[Main] writeContentNotificationToAppGroup error: $e');
-      }
+      ErrorHandler.logError(
+        '[Main] writeContentNotificationToAppGroup error: $e',
+        error: e,
+      );
     }
   }
 
@@ -953,11 +977,10 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       }
       _schedulePendingNavigation(navArgs, attempt: 0);
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[Main][StartupTrace:${_activeStartupTraceToken()}] Error checking pending navigation ($source): $e',
-        );
-      }
+      ErrorHandler.logError(
+        '[Main][StartupTrace:${_activeStartupTraceToken()}] Error checking pending navigation ($source): $e',
+        error: e,
+      );
     } finally {
       _isCheckingPendingNavigation = false;
     }
@@ -1018,7 +1041,10 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         await platform.invokeMethod('triggerInterruptionOverlay');
       }
     } catch (e) {
-      if (kDebugMode) debugPrint('[Main] Error checking pending interrupt: $e');
+      ErrorHandler.logError(
+        '[Main] Error checking pending interrupt: $e',
+        error: e,
+      );
     }
   }
 

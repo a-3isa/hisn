@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hisn/screens/surah_screen_new.dart';
 import 'package:quran_library/quran.dart';
+import '../utils/error_handler.dart';
 
 import '../models/surah_info.dart';
 import '../utils/constants.dart';
@@ -113,7 +114,10 @@ class _QuranScreenState extends State<QuranScreen>
         '[${DateTime.now()}] [QuranScreen] Surahs loaded successfully from static data',
       );
     } catch (e) {
-      debugPrint('[${DateTime.now()}] [QuranScreen] Error loading surahs: $e');
+      ErrorHandler.logError(
+        '[${DateTime.now()}] [QuranScreen] Error loading surahs: $e',
+        error: e,
+      );
       _handleError(e.toString(), e);
     } finally {
       _isFetching = false;

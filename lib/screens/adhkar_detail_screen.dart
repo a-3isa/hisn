@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/error_handler.dart';
 
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
@@ -64,11 +65,12 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
         try {
           // CRITICAL: Ensure database is ready before loading adhkar.
           // User may navigate here before main app's background init completes.
-          await DatabaseService()
-              .initialize()
-              .timeout(const Duration(seconds: 25), onTimeout: () {
-            throw TimeoutException('Database initialization timed out');
-          });
+          await DatabaseService().initialize().timeout(
+            const Duration(seconds: 25),
+            onTimeout: () {
+              throw TimeoutException('Database initialization timed out');
+            },
+          );
 
           await _adhkarService.initialize().timeout(
             const Duration(seconds: 10),
@@ -122,9 +124,14 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
           _isFetching = false;
           return;
         } on TimeoutException catch (e) {
-          debugPrint('[AdhkarDetailScreen] Timeout (attempt ${retryCount + 1}): $e');
+          debugPrint(
+            '[AdhkarDetailScreen] Timeout (attempt ${retryCount + 1}): $e',
+          );
         } catch (e) {
-          debugPrint('[AdhkarDetailScreen] Load error (attempt ${retryCount + 1}): $e');
+          ErrorHandler.logError(
+            '[AdhkarDetailScreen] Load error (attempt ${retryCount + 1}): $e',
+            error: e,
+          );
         }
 
         retryCount++;
@@ -142,7 +149,10 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
         });
       }
     } catch (e) {
-      debugPrint('[AdhkarDetailScreen] Fatal load error: $e');
+      ErrorHandler.logError(
+        '[AdhkarDetailScreen] Fatal load error: $e',
+        error: e,
+      );
       if (mounted) {
         setState(() {
           _error = 'تعذر تحميل الأذكار. حاول مرة أخرى';

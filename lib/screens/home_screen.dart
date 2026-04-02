@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import '../utils/error_handler.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -993,9 +994,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ref.invalidate(lastReadCardProvider);
         return;
       } catch (e) {
-        if (kDebugMode) {
-          print('[HomeScreen] ❌ Error navigating with chunk: $e');
-        }
+        ErrorHandler.logError(
+          '[HomeScreen] ❌ Error navigating with chunk: $e',
+          error: e,
+        );
       }
     }
 
@@ -1160,6 +1162,8 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
     // Check Location
     final locationStatus = await Permission.location.status;
 
+    if (!mounted) return;
+
     setState(() {
       _notificationGranted = notificationStatus.isGranted;
       _overlayGranted = overlayGranted;
@@ -1169,8 +1173,6 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
       _showBatteryRow = showBatteryRow;
       _isChecking = false;
     });
-
-    if (!mounted) return;
 
     if (_allPermissionsGranted) {
       // Avoid repeating expensive "all granted" side-effects on every resume.

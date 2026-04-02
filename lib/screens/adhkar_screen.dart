@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/error_handler.dart';
 
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
@@ -107,7 +108,10 @@ class _AdhkarScreenState extends State<AdhkarScreen>
         _isFetching = false;
         return; // Success
       } on TimeoutException catch (e) {
-        debugPrint('[${DateTime.now()}] [AdhkarScreen] Timeout: $e');
+        ErrorHandler.logError(
+          '[${DateTime.now()}] [AdhkarScreen] Timeout: $e',
+          error: e,
+        );
         if (retryCount >= maxRetries - 1) {
           _handleError('Connection timed out. Please try again.', e);
           break;
@@ -176,7 +180,10 @@ class _AdhkarScreenState extends State<AdhkarScreen>
         );
       }
     } catch (e) {
-      debugPrint('[AdhkarScreen] Error checking completion status: $e');
+      ErrorHandler.logError(
+        '[AdhkarScreen] Error checking completion status: $e',
+        error: e,
+      );
     }
   }
 
@@ -425,7 +432,9 @@ class _AdhkarScreenState extends State<AdhkarScreen>
                                   : 'Inter',
                               fontSize: LocaleHelper.isArabic ? 18 : 14,
                               fontWeight: FontWeight.bold,
-                              color: Theme.of(context).textTheme.bodyLarge?.color,
+                              color: Theme.of(
+                                context,
+                              ).textTheme.bodyLarge?.color,
                             ),
                             textDirection: LocaleHelper.isArabic
                                 ? TextDirection.rtl

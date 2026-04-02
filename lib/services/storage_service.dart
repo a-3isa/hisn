@@ -99,7 +99,8 @@ class StorageService {
   static const String _keyLastInterruptionTime = 'hesn_last_interruption_time';
   static const String _keyAdhkarCountersJson =
       'adhkar_counters_json'; // shared with native
-  static const String _keyContentNeedsRefill = 'content_needs_refill'; // Native sets this to true when supply empty
+  static const String _keyContentNeedsRefill =
+      'content_needs_refill'; // Native sets this to true when supply empty
   static const String _keyLastContentNotificationDismissTime =
       'hesn_last_content_notification_dismiss_time';
   static const String _keyContentNotificationShowing =
@@ -383,9 +384,7 @@ class StorageService {
       final jsonString = _getString(_keyAppSettings);
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logError(
-            '[StorageService] No saved settings, returning defaults',
-          );
+          debugPrint('[StorageService] No saved settings, returning defaults');
         }
         return AppSettings.defaults();
       }
@@ -864,9 +863,10 @@ class StorageService {
         print('[StorageService] Content index saved: $index');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving content index: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving content index: $e',
+        error: e,
+      );
     }
   }
 
@@ -903,9 +903,10 @@ class StorageService {
       indices[categoryId.toString()] = index;
       await _setString(_keySmartAdhkarIndex, json.encode(indices));
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving smart adhkar index: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving smart adhkar index: $e',
+        error: e,
+      );
     }
   }
 
@@ -921,9 +922,10 @@ class StorageService {
     try {
       await _setInt(_keyFavoriteAdhkarIndex, index);
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving favorite adhkar index: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving favorite adhkar index: $e',
+        error: e,
+      );
     }
   }
 
@@ -943,9 +945,10 @@ class StorageService {
         await _nativePrefs!.setInt('hisn_content_index', index);
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving general adhkar index: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving general adhkar index: $e',
+        error: e,
+      );
     }
   }
 
@@ -957,7 +960,9 @@ class StorageService {
   static int getAdhkarCategoryLastIndex(int categoryId) {
     _ensureInitialized();
     final today = DateTime.now().toIso8601String().split('T')[0];
-    final savedDate = _getString('$_keyAdhkarCategoryLastIndexDatePrefix$categoryId');
+    final savedDate = _getString(
+      '$_keyAdhkarCategoryLastIndexDatePrefix$categoryId',
+    );
     if (savedDate != today) return 0;
     return _getInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId') ?? 0;
   }
@@ -972,11 +977,15 @@ class StorageService {
     try {
       final today = DateTime.now().toIso8601String().split('T')[0];
       await _setInt('$_keyAdhkarCategoryLastIndexPrefix$categoryId', index);
-      await _setString('$_keyAdhkarCategoryLastIndexDatePrefix$categoryId', today);
+      await _setString(
+        '$_keyAdhkarCategoryLastIndexDatePrefix$categoryId',
+        today,
+      );
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving category last index: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving category last index: $e',
+        error: e,
+      );
     }
   }
 
@@ -1003,9 +1012,10 @@ class StorageService {
         await AppMonitorService().syncAyahDataToAppGroup(content);
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving scheduled content: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving scheduled content: $e',
+        error: e,
+      );
     }
   }
 
@@ -1035,9 +1045,10 @@ class StorageService {
       }
       return content;
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error getting scheduled content: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error getting scheduled content: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1211,9 +1222,10 @@ class StorageService {
         print('[StorageService] Saved ${ids.length} recently shown IDs');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving recently shown IDs: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving recently shown IDs: $e',
+        error: e,
+      );
     }
   }
 
@@ -1236,9 +1248,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error adding to recently shown: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error adding to recently shown: $e',
+        error: e,
+      );
     }
   }
 
@@ -1249,9 +1262,10 @@ class StorageService {
       final ids = _getStringList(_keyRecentlyShownIds);
       return ids ?? [];
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading recently shown IDs: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading recently shown IDs: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1269,9 +1283,10 @@ class StorageService {
         print('[StorageService] Prayer settings saved');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving prayer settings: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving prayer settings: $e',
+        error: e,
+      );
       rethrow;
     }
   }
@@ -1285,7 +1300,7 @@ class StorageService {
       final jsonString = _getString('hesn_prayer_settings');
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logError(
+          debugPrint(
             '[StorageService] No saved prayer settings, returning defaults',
           );
         }
@@ -1293,9 +1308,10 @@ class StorageService {
       }
       return PrayerTimeSettings.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading prayer settings: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading prayer settings: $e',
+        error: e,
+      );
       return PrayerTimeSettings.defaults();
     }
   }
@@ -1315,9 +1331,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving prayer record: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving prayer record: $e',
+        error: e,
+      );
       rethrow;
     }
   }
@@ -1333,9 +1350,10 @@ class StorageService {
       }
       return PrayerRecord.fromJsonString(jsonString);
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading prayer record: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading prayer record: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1383,9 +1401,10 @@ class StorageService {
       }
       return records;
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading prayer records: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading prayer records: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1452,9 +1471,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving prayer times for native: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving prayer times for native: $e',
+        error: e,
+      );
     }
   }
 
@@ -1472,9 +1492,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error marking prayer completed for native: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error marking prayer completed for native: $e',
+        error: e,
+      );
     }
   }
 
@@ -1502,9 +1523,10 @@ class StorageService {
 
       return isCompleted;
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error checking native prayer status: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error checking native prayer status: $e',
+        error: e,
+      );
       return false;
     }
   }
@@ -1544,11 +1566,10 @@ class StorageService {
         print('[StorageService] Daily check marked completed: $key');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print(
-          '[StorageService] Error marking daily check completed for native: $e',
-        );
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error marking daily check completed for native: $e',
+        error: e,
+      );
     }
   }
 
@@ -1579,9 +1600,10 @@ class StorageService {
       );
       return _nativePrefs!.getBool(key) ?? false;
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error checking daily check completion: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error checking daily check completion: $e',
+        error: e,
+      );
       return false;
     }
   }
@@ -1606,9 +1628,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving adhkar counters: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving adhkar counters: $e',
+        error: e,
+      );
       rethrow;
     }
   }
@@ -1648,9 +1671,10 @@ class StorageService {
         decoded.map((k, v) => MapEntry(k.toString(), v as int)),
       );
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading adhkar counters: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading adhkar counters: $e',
+        error: e,
+      );
       return {};
     }
   }
@@ -1661,9 +1685,10 @@ class StorageService {
     try {
       await _setString(_keyAdhkarLastReset, date.toIso8601String());
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving adhkar reset date: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving adhkar reset date: $e',
+        error: e,
+      );
     }
   }
 
@@ -1677,9 +1702,10 @@ class StorageService {
       }
       return DateTime.parse(dateString);
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error getting adhkar reset date: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error getting adhkar reset date: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1697,9 +1723,10 @@ class StorageService {
         print('[StorageService] Bookmarks saved (${bookmarks.length} items)');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving bookmarks: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving bookmarks: $e',
+        error: e,
+      );
       rethrow;
     }
   }
@@ -1717,9 +1744,10 @@ class StorageService {
           .map((item) => QuranVerse.fromMap(item as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading bookmarks: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading bookmarks: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1740,9 +1768,10 @@ class StorageService {
         await saveBookmarks(bookmarks);
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error adding bookmark: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error adding bookmark: $e',
+        error: e,
+      );
     }
   }
 
@@ -1757,9 +1786,10 @@ class StorageService {
       );
       await saveBookmarks(bookmarks);
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error removing bookmark: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error removing bookmark: $e',
+        error: e,
+      );
     }
   }
 
@@ -1807,9 +1837,10 @@ class StorageService {
         return {'surah': surah, 'ayah': ayah, 'page': page};
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] _getSurahAyahFromLinearIndexDb failed: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] _getSurahAyahFromLinearIndexDb failed: $e',
+        error: e,
+      );
     }
     return null;
   }
@@ -1882,9 +1913,10 @@ class StorageService {
         });
         return;
       } catch (e) {
-        if (kDebugMode) {
-          print('[StorageService] set_manual_last_read channel failed: $e');
-        }
+        ErrorHandler.logError(
+          '[StorageService] set_manual_last_read channel failed: $e',
+          error: e,
+        );
       }
     }
 
@@ -1942,9 +1974,10 @@ class StorageService {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] setLastReadFromVerse error: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] setLastReadFromVerse error: $e',
+        error: e,
+      );
     }
   }
 
@@ -1975,9 +2008,10 @@ class StorageService {
         nextPrefetchIndex: nextPrefetchIndex,
       );
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error saving last read position: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error saving last read position: $e',
+        error: e,
+      );
     }
   }
 
@@ -2007,9 +2041,10 @@ class StorageService {
       const channel = MethodChannel('com.ahmed.app/monitor');
       await channel.invokeMethod<void>('notifyQuranPositionUpdated');
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] notifyNativeQuranPositionUpdated failed: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] notifyNativeQuranPositionUpdated failed: $e',
+        error: e,
+      );
     }
   }
 
@@ -2026,9 +2061,10 @@ class StorageService {
         print('[StorageService] ✅ Native SharedPreferences reloaded.');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] reloadNativePrefsForLastRead failed: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] reloadNativePrefsForLastRead failed: $e',
+        error: e,
+      );
     }
   }
 
@@ -2090,9 +2126,10 @@ class StorageService {
 
       return {'surah': surah, 'ayah': ayah, 'page': page};
     } catch (e) {
-      if (kDebugMode) {
-        print('[StorageService] Error loading last read position: $e');
-      }
+      ErrorHandler.logError(
+        '[StorageService] Error loading last read position: $e',
+        error: e,
+      );
       return null;
     }
   }

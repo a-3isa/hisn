@@ -8,6 +8,7 @@ import '../services/services.dart';
 import '../services/analytics_service.dart';
 import 'package:flutter/services.dart';
 import 'home_screen.dart';
+import '../utils/error_handler.dart';
 
 import '../utils/constants.dart';
 import '../models/blocked_app.dart';
@@ -115,7 +116,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         });
         _filteredApps = _allApps;
       } catch (e) {
-        print('Error loading apps: $e');
+        ErrorHandler.logError('Error loading apps: $e', error: e);
         // Fallback or show error? For now, empty list is fine as we handle empty state
       }
     } // End platform check

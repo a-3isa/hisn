@@ -35,7 +35,23 @@
       "Bash(git push:*)",
       "Bash(ssh:*)",
       "Bash(gh auth:*)",
-      "Bash(git:*)"
+      "Bash(git:*)",
+      "Bash(mkdir -p /tmp/bugreport)",
+      "Bash(unzip -o \"bugreport-sapphire_global-AQ3A.240829.003-2026-03-29-09-45-03.zip\" -d /tmp/bugreport)",
+      "Bash(grep -l \"hisn\\\\|ahmed\\\\.hisn\\\\|com\\\\.ahmed\" /tmp/bugreport/FS/data/anr/*)",
+      "Bash(find /tmp/bugreport -name *.txt -o -name bugreport*)",
+      "Bash(grep -ri \"hisn\\\\|com\\\\.ahmed\" /tmp/bugreport/ --include=*.txt)",
+      "Bash(xargs grep:*)",
+      "Bash(grep -rn static.*initb d:/hisn/packages/quran_library/lib/src/)",
+      "Bash(find d:/hisn/packages/quran_library -name quran_ctrl.dart -o -name *quran_ctrl*)",
+      "Bash(find d:/hisn/packages/quran_library -name gzip* -o -name *gzip*)",
+      "Bash(flutter pub:*)",
+      "mcp__plugin_firebase_firebase__firebase_get_environment",
+      "mcp__plugin_firebase_firebase__crashlytics_get_top_issues",
+      "mcp__plugin_firebase_firebase__crashlytics_get_top_versions",
+      "mcp__plugin_firebase_firebase__crashlytics_get_issue",
+      "mcp__plugin_firebase_firebase__crashlytics_batch_get_events",
+      "mcp__plugin_firebase_firebase__crashlytics_list_events"
     ]
   }
 }

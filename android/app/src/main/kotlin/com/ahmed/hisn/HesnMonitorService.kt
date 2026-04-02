@@ -615,6 +615,18 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "dataSync foreground service timeout reached (startId=$startId, type=$fgsType) - stopping to avoid ForegroundServiceDidNotStopInTimeException")
+        if (shouldKeepRunning(applicationContext)) {
+            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("service_needs_restart", true).apply()
+            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+            ServiceHealthWorker.schedulePeriodic(applicationContext)
+        }
+        stopSelf()
+    }
+
     override fun onSharedPreferenceChanged(sharedPreferences: android.content.SharedPreferences?, key: String?) {
         val prefs = sharedPreferences ?: getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
         val isQuranPositionKey = key == Constants.PrefKeys.CONTENT_INDEX_QURAN ||

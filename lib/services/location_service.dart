@@ -1,5 +1,6 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart';
+import '../utils/error_handler.dart';
 
 /// Describes why a location request failed.
 enum LocationError {
@@ -86,9 +87,7 @@ class LocationService {
     try {
       return await Geolocator.getCurrentPosition();
     } catch (e) {
-      if (kDebugMode) {
-        print("Error getting location: $e");
-      }
+      ErrorHandler.logError("Error getting location: $e", error: e);
       throw LocationServiceException(
         LocationError.unknown,
         'Error getting location: $e',

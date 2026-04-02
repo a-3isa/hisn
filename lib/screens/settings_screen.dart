@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -17,6 +18,7 @@ import '../services/prayer_service_helper.dart';
 import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
+import '../utils/error_handler.dart';
 import '../widgets/review_request_dialog.dart';
 // import 'help_screen.dart';
 
@@ -33,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   late AppSettings _settings;
   bool _isLoading = true;
   bool _isPrayerTrackingActionInProgress = false;
+  bool _isCrashlyticsActionInProgress = false;
   final bool _showPermissionsSection = false;
   final Set<String> _expandedSections = {};
   int _saveToken = 0;
@@ -231,6 +234,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             l10n.supportSectionTitle,
             _buildSupportSection(l10n),
           ),
+          if (kDebugMode)
+            _buildFoldableSection(
+              'debug_tools',
+              'DBG',
+              'Debug Tools',
+              _buildCrashlyticsDebugSection(),
+            ),
           _buildFoldableSection(
             'other',
             '🔄',
@@ -658,12 +668,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         currentPrayerSettings.copyWith(enabled: false),
       );
     } finally {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        setState(() {
+          _isPrayerTrackingActionInProgress = false;
+        });
       }
-      setState(() {
-        _isPrayerTrackingActionInProgress = false;
-      });
     }
   }
 
@@ -1405,6 +1414,173 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ),
       ],
     );
+  }
+
+  Widget _buildCrashlyticsDebugSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Crashlytics test actions (debug only).',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 13,
+            color: Theme.of(context).textTheme.bodySmall?.color,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _isCrashlyticsActionInProgress
+                ? null
+                : _sendCrashlyticsNonFatalTest,
+            icon: const Icon(Icons.bug_report_outlined, size: 18),
+            label: Text(
+              'Send Non-Fatal Test',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 13,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppConstants.primaryGreen,
+              side: const BorderSide(color: AppConstants.primaryGreen),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _isCrashlyticsActionInProgress
+                ? null
+                : _confirmAndTriggerFatalCrashlyticsTest,
+            icon: const Icon(Icons.warning_amber_rounded, size: 18),
+            label: Text(
+              'Trigger Fatal Crash Test',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConstants.error,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Fatal test will immediately close the app.',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 11,
+            color: AppConstants.error,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _sendCrashlyticsNonFatalTest() async {
+    setState(() {
+      _isCrashlyticsActionInProgress = true;
+    });
+
+    try {
+      final exception = StateError(
+        'Manual non-fatal Crashlytics test from SettingsScreen',
+      );
+      ErrorHandler.logError(
+        '[Crashlytics Test] Manual non-fatal test triggered from settings',
+        error: exception,
+        stackTrace: StackTrace.current,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Non-fatal Crashlytics test sent.')),
+      );
+    } catch (e, st) {
+      ErrorHandler.logError(
+        '[Crashlytics Test] Failed to send non-fatal test',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to send non-fatal test: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCrashlyticsActionInProgress = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmAndTriggerFatalCrashlyticsTest() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Trigger Fatal Crash?'),
+        content: const Text(
+          'This will intentionally crash the app to test Crashlytics fatal reporting.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Crash App'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isCrashlyticsActionInProgress = true;
+    });
+
+    try {
+      await FirebaseCrashlytics.instance.log(
+        '[Crashlytics Test] Manual fatal crash triggered from settings',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Triggering fatal Crashlytics test...'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      FirebaseCrashlytics.instance.crash();
+    } catch (e, st) {
+      ErrorHandler.logError(
+        '[Crashlytics Test] Failed to trigger fatal crash test',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to trigger fatal test: $e')),
+      );
+      setState(() {
+        _isCrashlyticsActionInProgress = false;
+      });
+    }
   }
 
   // Widget _buildOtherSection(AppLocalizations l10n) {
