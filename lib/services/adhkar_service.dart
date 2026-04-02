@@ -50,7 +50,7 @@ class AdhkarService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       if (kDebugMode) {
-        print('[AdhkarService] App resumed, reloading counters...');
+        debugPrint('[AdhkarService] App resumed, reloading counters...');
       }
       reloadCounters();
       _checkResets();
@@ -76,7 +76,7 @@ class AdhkarService with WidgetsBindingObserver {
     // Return existing future if loading is in progress
     if (_categoriesLoadingFuture != null) {
       if (kDebugMode) {
-        print('[AdhkarService] Joining existing Categories loading future');
+        debugPrint('[AdhkarService] Joining existing Categories loading future');
       }
       return _categoriesLoadingFuture!;
     }
@@ -102,7 +102,7 @@ class AdhkarService with WidgetsBindingObserver {
       _categoriesCache = categories;
 
       if (kDebugMode) {
-        print(
+        debugPrint(
           '[AdhkarService] Loaded ${categories.length} categories from static array',
         );
       }
@@ -217,7 +217,7 @@ class AdhkarService with WidgetsBindingObserver {
 
       _adhkarCache[categoryId] = adhkar;
       if (kDebugMode) {
-        print(
+        debugPrint(
           '[AdhkarService] Loaded ${adhkar.length} adhkar for category $categoryId',
         );
       }
@@ -327,7 +327,7 @@ class AdhkarService with WidgetsBindingObserver {
     );
 
     if (kDebugMode) {
-      print(
+      debugPrint(
         '[AdhkarService] Synced daily completion for category $categoryId ($checkName)',
       );
     }
@@ -347,7 +347,7 @@ class AdhkarService with WidgetsBindingObserver {
 
     await _saveCounters();
     if (kDebugMode) {
-      print('[AdhkarService] All counters reset');
+      debugPrint('[AdhkarService] All counters reset');
     }
   }
 
@@ -389,7 +389,7 @@ class AdhkarService with WidgetsBindingObserver {
       _counters = StorageService.loadAdhkarCounters();
       _lastResetDate = StorageService.getAdhkarLastResetDate();
       if (kDebugMode) {
-        print('[AdhkarService] Loaded ${_counters.length} saved counters');
+        debugPrint('[AdhkarService] Loaded ${_counters.length} saved counters');
       }
     } catch (e) {
       ErrorHandler.logError(
@@ -433,7 +433,7 @@ class AdhkarService with WidgetsBindingObserver {
         now.month != lastDate.month ||
         now.year != lastDate.year) {
       if (kDebugMode) {
-        print('[AdhkarService] Resetting counters: New Day');
+        debugPrint('[AdhkarService] Resetting counters: New Day');
       }
       await resetAllCounters();
       return;
@@ -453,7 +453,7 @@ class AdhkarService with WidgetsBindingObserver {
         if (now.isAfter(prayerTimes.fajr) &&
             lastDate.isBefore(prayerTimes.fajr)) {
           if (kDebugMode) {
-            print('[AdhkarService] Resetting counters: After Fajr');
+            debugPrint('[AdhkarService] Resetting counters: After Fajr');
           }
           await resetAllCounters();
           return;
@@ -464,7 +464,7 @@ class AdhkarService with WidgetsBindingObserver {
         if (now.isAfter(prayerTimes.asr) &&
             lastDate.isBefore(prayerTimes.asr)) {
           if (kDebugMode) {
-            print('[AdhkarService] Resetting counters: After Asr');
+            debugPrint('[AdhkarService] Resetting counters: After Asr');
           }
           await resetAllCounters();
           return;
@@ -498,7 +498,7 @@ class AdhkarService with WidgetsBindingObserver {
       }
     }
     if (kDebugMode) {
-      print('[AdhkarService] Counters reloaded from storage');
+      debugPrint('[AdhkarService] Counters reloaded from storage');
     }
   }
 }

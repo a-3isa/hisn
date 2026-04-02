@@ -427,9 +427,7 @@ class DatabaseService {
 
   /// Run migration to create indexes on a newly copied database
   Future<void> _runMigration(String path, String fileName) async {
-    if (kDebugMode) {
-      print('[DatabaseService] Running migration for $fileName');
-    }
+    ErrorHandler.logInfo('[DB] Running migration for $fileName');
 
     // Open in write mode to create indexes
     final db = await openDatabase(path, readOnly: false);
@@ -474,11 +472,7 @@ class DatabaseService {
       await db.close();
 
       if (needsMigration) {
-        if (kDebugMode) {
-          print(
-            '[DatabaseService] Indexes missing, running migration for $fileName',
-          );
-        }
+        ErrorHandler.logInfo('[DB] Indexes missing, migrating $fileName');
         await _runMigration(path, fileName);
       }
 

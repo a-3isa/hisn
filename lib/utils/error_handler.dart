@@ -95,6 +95,27 @@ class ErrorHandler {
     );
   }
 
+  /// Set a custom key on the active Crashlytics session for crash context.
+  ///
+  /// Keys are overwritten on each call; the last value before a crash is what
+  /// appears in the report. Use this for high-signal state snapshots such as
+  /// current screen, last API operation, or background task entry.
+  ///
+  /// No-ops silently when Firebase is not yet initialized or in debug mode.
+  static void setKey(String key, dynamic value) {
+    if (Firebase.apps.isEmpty) {
+      return;
+    }
+
+    _tryConfigureCrashlyticsCollection();
+
+    unawaited(
+      FirebaseCrashlytics.instance
+          .setCustomKey(key, value.toString())
+          .catchError((_) {}),
+    );
+  }
+
   /// Log a warning message.
   static void logWarning(String message) {
     if (kDebugMode) debugPrint('[WARN] $message');

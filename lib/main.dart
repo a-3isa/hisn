@@ -34,17 +34,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Background message handler (must be top-level function)
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  if (kDebugMode) {
-    debugPrint('========================================');
-    debugPrint('[Background] FCM BACKGROUND MESSAGE');
-    debugPrint('[Background]    MessageId: ${message.messageId}');
-    debugPrint('[Background]    Data: ${message.data}');
-    debugPrint(
-      '[Background]    WARNING: App was terminated - native FCMService handles this',
-    );
-    debugPrint('========================================');
-  }
+  await runZonedGuarded(
+    () async {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      ErrorHandler.setKey('bg_task', 'fcm_background');
+      if (kDebugMode) {
+        debugPrint('========================================');
+        debugPrint('[Background] FCM BACKGROUND MESSAGE');
+        debugPrint('[Background]    MessageId: ${message.messageId}');
+        debugPrint('[Background]    Data: ${message.data}');
+        debugPrint(
+          '[Background]    WARNING: App was terminated - native FCMService handles this',
+        );
+        debugPrint('========================================');
+      }
+    },
+    (error, stack) {
+      ErrorHandler.reportFatalError(
+        'Background FCM handler error',
+        error: error,
+        stackTrace: stack,
+      );
+    },
+  );
 }
 
 /// Main entry point for the Hesn app.
@@ -178,13 +192,16 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       // isolate (warm start). Running it here ensures the first frame is
       // rendered before any slow network/SDK work begins.
       try {
+        ErrorHandler.setKey('firebase_init', 'pending');
         FirebaseMessaging.onBackgroundMessage(
           _firebaseMessagingBackgroundHandler,
         );
         await FirebaseService().safeInitialize().timeout(
           const Duration(seconds: 10),
         );
+        ErrorHandler.setKey('firebase_init', 'success');
       } catch (e) {
+        ErrorHandler.setKey('firebase_init', 'failed');
         ErrorHandler.logError(
           'Firebase/FCM deferred init failed',
           error: e,
@@ -208,6 +225,8 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       // where the Dart isolate is fresh (HesnMonitorService kept the process
       // alive but the Flutter engine was recreated).
       final showOnboarding = !StorageService.isOnboardingComplete();
+      ErrorHandler.setKey('onboarding_complete', !showOnboarding);
+      ErrorHandler.setKey('current_screen', showOnboarding ? 'onboarding' : 'home');
       if (mounted && _showOnboarding != showOnboarding) {
         setState(() => _showOnboarding = showOnboarding);
       } else {
