@@ -96,8 +96,9 @@ class FirebaseService {
           r.isNotEmpty && r.any((x) => x != ConnectivityResult.none);
     });
 
-    _connectivitySubscription =
-        Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> result) {
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((
+      List<ConnectivityResult> result,
+    ) {
       final hasConnectivity =
           result.isNotEmpty && result.any((r) => r != ConnectivityResult.none);
       if (hasConnectivity && !_lastConnectivityState) {
@@ -190,7 +191,9 @@ class FirebaseService {
         return;
       } catch (e) {
         if (attempt == _maxSubscriptionRetries) {
-          await _recordSubscriptionFailureAndMaybeForward(source: 'flutter_firebase_service');
+          await _recordSubscriptionFailureAndMaybeForward(
+            source: 'flutter_firebase_service',
+          );
           ErrorHandler.logError(
             'FCM health_check topic subscription failed after $_maxSubscriptionRetries attempts',
             error: e,
@@ -244,7 +247,9 @@ class FirebaseService {
     _subscriptionConsecutiveFailures += 1;
     _subscriptionFirstFailureAt ??= now;
 
-    final windowSeconds = now.difference(_subscriptionFirstFailureAt!).inSeconds;
+    final windowSeconds = now
+        .difference(_subscriptionFirstFailureAt!)
+        .inSeconds;
     if (_subscriptionConsecutiveFailures < 3) return;
     if (windowSeconds > 5 * 60) {
       _subscriptionConsecutiveFailures = 1;
@@ -317,4 +322,3 @@ class FirebaseService {
 
   String nowIso() => DateTime.now().toUtc().toIso8601String();
 }
-

@@ -202,10 +202,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         ErrorHandler.setKey('firebase_init', 'success');
       } catch (e) {
         ErrorHandler.setKey('firebase_init', 'failed');
-        ErrorHandler.logError(
-          'Firebase/FCM deferred init failed',
-          error: e,
-        );
+        ErrorHandler.logError('Firebase/FCM deferred init failed', error: e);
       }
 
       // Storage first so HomeScreen / UI can use settings and storage as soon as they load.
@@ -226,7 +223,10 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       // alive but the Flutter engine was recreated).
       final showOnboarding = !StorageService.isOnboardingComplete();
       ErrorHandler.setKey('onboarding_complete', !showOnboarding);
-      ErrorHandler.setKey('current_screen', showOnboarding ? 'onboarding' : 'home');
+      ErrorHandler.setKey(
+        'current_screen',
+        showOnboarding ? 'onboarding' : 'home',
+      );
       if (mounted && _showOnboarding != showOnboarding) {
         setState(() => _showOnboarding = showOnboarding);
       } else {
