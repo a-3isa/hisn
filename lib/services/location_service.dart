@@ -1,5 +1,32 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart';
+import '../utils/error_handler.dart';
+
+/// Describes why a location request failed.
+enum LocationError {
+  /// Location services (GPS) are turned off on the device.
+  serviceDisabled,
+
+  /// The user denied the location permission prompt.
+  permissionDenied,
+
+  /// The user permanently denied location permission (must open Settings).
+  permissionDeniedForever,
+
+  /// An unexpected error occurred while getting the position.
+  unknown,
+}
+
+/// Exception thrown by [LocationService] with a typed [error].
+class LocationServiceException implements Exception {
+  final LocationError error;
+  final String message;
+
+  const LocationServiceException(this.error, this.message);
+
+  @override
+  String toString() => 'LocationServiceException($error): $message';
+}
 
 class LocationService {
   static final LocationService _instance = LocationService._internal();
@@ -10,9 +37,9 @@ class LocationService {
 
   /// Determine the current position of the device.
   ///
-  /// When the location services are not enabled or permissions
-  /// are denied the `Future` will return an error.
-  Future<Position?> determinePosition() async {
+  /// Throws [LocationServiceException] with a typed [LocationError]
+  /// so the UI can show the appropriate message for each case.
+  Future<Position> determinePosition() async {
     bool serviceEnabled;
     LocationPermission permission;
 
@@ -22,7 +49,10 @@ class LocationService {
       if (kDebugMode) {
         print('Location services are disabled.');
       }
-      return null;
+      throw const LocationServiceException(
+        LocationError.serviceDisabled,
+        'Location services are disabled.',
+      );
     }
 
     permission = await Geolocator.checkPermission();
@@ -32,18 +62,24 @@ class LocationService {
         if (kDebugMode) {
           print('Location permissions are denied');
         }
-        return null;
+        throw const LocationServiceException(
+          LocationError.permissionDenied,
+          'Location permission was denied.',
+        );
       }
     }
 
     if (permission == LocationPermission.deniedForever) {
-      // Permissions are denied forever, handle appropriately.
       if (kDebugMode) {
         print(
           'Location permissions are permanently denied, we cannot request permissions.',
         );
       }
-      return null;
+      throw const LocationServiceException(
+        LocationError.permissionDeniedForever,
+        'Location permission is permanently denied. '
+        'Please enable it in Settings.',
+      );
     }
 
     // When we reach here, permissions are granted and we can
@@ -51,10 +87,11 @@ class LocationService {
     try {
       return await Geolocator.getCurrentPosition();
     } catch (e) {
-      if (kDebugMode) {
-        print("Error getting location: $e");
-      }
-      return null;
+      ErrorHandler.logError("Error getting location: $e", error: e);
+      throw LocationServiceException(
+        LocationError.unknown,
+        'Error getting location: $e',
+      );
     }
   }
 

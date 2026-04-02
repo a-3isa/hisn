@@ -52,12 +52,17 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
-          LATEST=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
+          LATEST_RAW=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
+          LATEST=$(echo "$LATEST_RAW" | tr -cd '0-9')
           [ -z "$LATEST" ] && LATEST=0
-          NEXT_BUILD=$((LATEST + 1))
+          AUTO_BUILD="${CM_BUILD_ID:-$(date +%s)}"
+          NEXT_BUILD=$AUTO_BUILD
+          if [ "$NEXT_BUILD" -le "$LATEST" ]; then
+            NEXT_BUILD=$((LATEST + 1))
+          fi
           [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
           echo "NEXT_BUILD=$NEXT_BUILD" >> $CM_ENV
-          echo ">>> Using build number: $NEXT_BUILD (latest was $LATEST)"
+          echo ">>> Using build number: $NEXT_BUILD (latest from ASC: $LATEST, raw: $LATEST_RAW, auto base: $AUTO_BUILD)"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
@@ -192,12 +197,17 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
-          LATEST=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
+          LATEST_RAW=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
+          LATEST=$(echo "$LATEST_RAW" | tr -cd '0-9')
           [ -z "$LATEST" ] && LATEST=0
-          NEXT_BUILD=$((LATEST + 1))
+          AUTO_BUILD="${CM_BUILD_ID:-$(date +%s)}"
+          NEXT_BUILD=$AUTO_BUILD
+          if [ "$NEXT_BUILD" -le "$LATEST" ]; then
+            NEXT_BUILD=$((LATEST + 1))
+          fi
           [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
           echo "NEXT_BUILD=$NEXT_BUILD" >> $CM_ENV
-          echo ">>> Using build number: $NEXT_BUILD (latest was $LATEST)"
+          echo ">>> Using build number: $NEXT_BUILD (latest from ASC: $LATEST, raw: $LATEST_RAW, auto base: $AUTO_BUILD)"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig

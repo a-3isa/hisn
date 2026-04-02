@@ -8,6 +8,7 @@ import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
 import 'prayer_service.dart';
 import 'storage_service.dart';
+import '../utils/error_handler.dart';
 
 /// Helper class for prayer service integration with native code
 class PrayerServiceHelper {
@@ -36,9 +37,10 @@ class PrayerServiceHelper {
         print('[PrayerServiceHelper] Prayer tracking initialized');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error initializing prayer tracking: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error initializing prayer tracking: $e',
+        error: e,
+      );
     }
   }
 
@@ -50,9 +52,10 @@ class PrayerServiceHelper {
         print('[PrayerServiceHelper] Prayer scheduler started');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error starting prayer scheduler: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error starting prayer scheduler: $e',
+        error: e,
+      );
     }
   }
 
@@ -64,9 +67,10 @@ class PrayerServiceHelper {
         print('[PrayerServiceHelper] Prayer scheduler stopped');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error stopping prayer scheduler: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error stopping prayer scheduler: $e',
+        error: e,
+      );
     }
   }
 
@@ -105,9 +109,10 @@ class PrayerServiceHelper {
         }
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error updating prayer settings: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error updating prayer settings: $e',
+        error: e,
+      );
     }
   }
 
@@ -126,9 +131,10 @@ class PrayerServiceHelper {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error marking prayer completed: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error marking prayer completed: $e',
+        error: e,
+      );
     }
   }
 
@@ -146,9 +152,10 @@ class PrayerServiceHelper {
       );
       return granted ?? false;
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error requesting location permission: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error requesting location permission: $e',
+        error: e,
+      );
       return false;
     }
   }
@@ -168,9 +175,10 @@ class PrayerServiceHelper {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print('[PrayerServiceHelper] Error getting current location: $e');
-      }
+      ErrorHandler.logError(
+        '[PrayerServiceHelper] Error getting current location: $e',
+        error: e,
+      );
       return null;
     }
   }

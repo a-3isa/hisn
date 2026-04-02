@@ -37,7 +37,7 @@ void main() {
       );
     }
 
-    Future<void> _pumpAndDrainReviewTimer(WidgetTester tester) async {
+    Future<void> pumpAndDrainReviewTimer_(WidgetTester tester) async {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     }
@@ -48,7 +48,7 @@ void main() {
 
       // Verify HomeScreen is rendered
       expect(find.byType(HomeScreen), findsOneWidget);
-      await _pumpAndDrainReviewTimer(tester);
+      await pumpAndDrainReviewTimer_(tester);
     });
 
     testWidgets('HomeScreen displays statistics section', (
@@ -59,7 +59,7 @@ void main() {
 
       // Verify that the screen has loaded (no loading indicator)
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      await _pumpAndDrainReviewTimer(tester);
+      await pumpAndDrainReviewTimer_(tester);
     });
 
     testWidgets('HomeScreen handles user interactions', (
@@ -70,7 +70,7 @@ void main() {
 
       // Verify screen is interactive
       expect(tester.widget<HomeScreen>(find.byType(HomeScreen)), isNotNull);
-      await _pumpAndDrainReviewTimer(tester);
+      await pumpAndDrainReviewTimer_(tester);
     });
 
     testWidgets('HomeScreen updates state correctly', (
@@ -84,7 +84,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(HomeScreen), findsOneWidget);
-      await _pumpAndDrainReviewTimer(tester);
+      await pumpAndDrainReviewTimer_(tester);
     });
   });
 }

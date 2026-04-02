@@ -8,6 +8,7 @@ import '../data/adhkar_data.dart';
 import 'database_service.dart';
 import 'storage_service.dart';
 import 'prayer_service.dart';
+import '../utils/error_handler.dart';
 
 /// AdhkarService handles all adhkar-related business logic.
 ///
@@ -109,9 +110,10 @@ class AdhkarService with WidgetsBindingObserver {
       _categoriesLoadingFuture = null; // Clear future
       return _categoriesCache!;
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error loading categories: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error loading categories: $e',
+        error: e,
+      );
       _categoriesLoadingFuture = null; // Clear future on error
       return [];
     }
@@ -170,9 +172,10 @@ class AdhkarService with WidgetsBindingObserver {
     try {
       return await _dbService.getFavoriteAdhkar();
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error loading favorites: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error loading favorites: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -193,9 +196,10 @@ class AdhkarService with WidgetsBindingObserver {
         // as they change on user interaction.
         return favorites;
       } catch (e) {
-        if (kDebugMode) {
-          print('[AdhkarService] Error loading favorites: $e');
-        }
+        ErrorHandler.logError(
+          '[AdhkarService] Error loading favorites: $e',
+          error: e,
+        );
         return [];
       }
     }
@@ -219,9 +223,10 @@ class AdhkarService with WidgetsBindingObserver {
       }
       return adhkar;
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error loading adhkar: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error loading adhkar: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -241,9 +246,10 @@ class AdhkarService with WidgetsBindingObserver {
 
       return adhkar;
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error loading adhkar by name: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error loading adhkar by name: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -255,9 +261,10 @@ class AdhkarService with WidgetsBindingObserver {
     try {
       return await _dbService.searchAdhkar(query);
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error searching adhkar: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error searching adhkar: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -385,9 +392,10 @@ class AdhkarService with WidgetsBindingObserver {
         print('[AdhkarService] Loaded ${_counters.length} saved counters');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error loading counters: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error loading counters: $e',
+        error: e,
+      );
       _counters = {};
     }
   }
@@ -400,9 +408,10 @@ class AdhkarService with WidgetsBindingObserver {
         _lastResetDate ?? DateTime.now(),
       );
     } catch (e) {
-      if (kDebugMode) {
-        print('[AdhkarService] Error saving counters: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error saving counters: $e',
+        error: e,
+      );
     }
   }
 
@@ -463,9 +472,10 @@ class AdhkarService with WidgetsBindingObserver {
       }
     } catch (e) {
       // Fail silently for prayer reset logic to avoid disrupting app flow
-      if (kDebugMode) {
-        print('[AdhkarService] Error checking prayer resets: $e');
-      }
+      ErrorHandler.logError(
+        '[AdhkarService] Error checking prayer resets: $e',
+        error: e,
+      );
     }
   }
 

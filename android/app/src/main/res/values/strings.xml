@@ -5,6 +5,7 @@
     <string name="continue_anyway">Continue</string>
     <string name="keep_reading">📖 Keep reading</string>
     <string name="tap_to_keep_reading">Tap to keep reading</string>
+    <string name="overlay_mark_chunk_read">I’ve read this</string>
     <string name="close_and_return">🏠 Home</string>
 
     <!-- Adhan Notifications -->

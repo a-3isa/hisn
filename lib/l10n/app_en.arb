@@ -221,5 +221,41 @@
   "reviewPromptLater": "Maybe Later",
 
   "appSelectionSelectAll": "Select all",
-  "appSelectionDeselectAll": "Deselect all"
+  "appSelectionDeselectAll": "Deselect all",
+
+  "quranTabSurahs": "Surahs",
+  "quranTabPages": "Pages",
+  "quranTabJuz": "Juz",
+  "quranPageLabel": "Page {number}",
+  "@quranPageLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranJuzLabel": "Juz {number}",
+  "@quranJuzLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranHizbLabel": "Hizb {number}",
+  "@quranHizbLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranRubLabel": "{quarter}",
+  "@quranRubLabel": {
+    "placeholders": {
+      "quarter": {
+        "type": "String"
+      }
+    }
+  }
 }

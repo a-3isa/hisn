@@ -88,22 +88,36 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  }
              }
              
-             // User Requirement: "return an error ... if mapping is not possible"
-             // STRICT VALIDATION: Ensure ALL requested bundle IDs were found.
-             if matchedTokens.count != bundleIds.count {
-                 // Identify missing bundle IDs for debugging/logging
-                 let mappedBundleIds = matchedTokens.compactMap { Application(token: $0).bundleIdentifier }
-                 let missing = Set(bundleIds).subtracting(mappedBundleIds)
-                 
-                 os_log("applyShields: MAPPING FAILED. Requested %d, found %d. Missing: %{public}@", log: logger, type: .error, bundleIds.count, matchedTokens.count, missing.description)
-                 
-                 result(FlutterError(code: "MAPPING_FAILED", message: "One or more selected apps could not be shielded. Please re-select apps in the picker.", details: ["missing": Array(missing)]))
-                 return
-             }
+            let mappedBundleIds = matchedTokens.compactMap { Application(token: $0).bundleIdentifier }
+            let missing = Array(Set(bundleIds).subtracting(mappedBundleIds))
+            if matchedTokens.isEmpty {
+                os_log("applyShields: MAPPING FAILED. Requested %d, found 0. Missing: %{public}@", log: logger, type: .error, bundleIds.count, missing.description)
+                result(FlutterError(
+                    code: "MAPPING_FAILED",
+                    message: "No selected apps could be mapped to Family Controls tokens. Please re-select apps in the picker.",
+                    details: [
+                        "requested": bundleIds,
+                        "mapped": mappedBundleIds,
+                        "missing": missing
+                    ]
+                ))
+                return
+            }
+
+            if !missing.isEmpty {
+                os_log(
+                    "applyShields: PARTIAL MAPPING. Requested %d, matched %d, missing %d",
+                    log: logger,
+                    type: .info,
+                    bundleIds.count,
+                    matchedTokens.count,
+                    missing.count
+                )
+            }
              
              os_log("applyShields: Applying notification-only mode for %d apps (requested: %d)", log: logger, type: .info, matchedTokens.count, bundleIds.count)
              // T004/T011: Write blocked bundle IDs to App Group for DeviceActivityMonitor
-             AppGroupManager.writeBlockedBundleIds(bundleIds)
+            AppGroupManager.writeBlockedBundleIds(mappedBundleIds)
              // Notification-only mode: do NOT set store.shield.applications so user can open monitored apps freely
              // let store = ManagedSettingsStore()
              // store.shield.applications = matchedTokens  // Removed: no overlay, only content notifications
@@ -123,6 +137,9 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                 store.shield.applications = nil
                 store.shield.webDomains = nil
             }
+            AppGroupManager.writeBlockedBundleIds([])
+            ScreenTimeService.shared.clearBlockedApps()
+            ScreenTimeService.shared.stopDeviceActivityMonitoring()
             result(nil)
         case "syncAyahDataToAppGroup":
             // T016: Retained for UnlockCoordinator; ShieldConfiguration overlay consumer removed

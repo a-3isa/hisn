@@ -289,7 +289,7 @@ class _MenuBottomSheet extends StatelessWidget {
                     if (!isSingleSurah)
                       Tab(text: style.tabIndexLabel ?? 'الفهرس'),
                     Tab(text: style.tabSearchLabel ?? 'البحث'),
-                    Tab(text: style.tabBookmarksLabel ?? 'الفواصل'),
+                    // Tab(text: style.tabBookmarksLabel ?? 'الفواصل'),
                   ],
                 ),
               ),

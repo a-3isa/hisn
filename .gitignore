@@ -65,3 +65,5 @@ Thumbs.db
 # Local emulator validation artifacts
 emulator-validation.log
 emulator-validation.err.log
+
+designer_handoff/

@@ -368,7 +368,7 @@ class QuranPagesScreen extends StatelessWidget {
                       itemCount: count,
                       controller: controller,
                       padEnds: false,
-                      physics: const BouncingScrollPhysics(),
+                      physics: const _FastPageScrollPhysics(),
                       allowImplicitScrolling: false,
                       clipBehavior: Clip.hardEdge,
                       onPageChanged: (localIndex) {
@@ -494,4 +494,20 @@ class QuranPagesScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FastPageScrollPhysics extends PageScrollPhysics {
+  const _FastPageScrollPhysics({super.parent});
+
+  @override
+  _FastPageScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _FastPageScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  SpringDescription get spring => SpringDescription.withDampingRatio(
+        mass: 0.4,
+        stiffness: 300.0,
+        ratio: 1.0,
+      );
 }

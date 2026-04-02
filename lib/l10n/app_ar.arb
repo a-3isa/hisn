@@ -185,5 +185,41 @@
   "reviewPromptLater": "لاحقاً",
 
   "appSelectionSelectAll": "تحديد الكل",
-  "appSelectionDeselectAll": "إلغاء تحديد الكل"
+  "appSelectionDeselectAll": "إلغاء تحديد الكل",
+
+  "quranTabSurahs": "السور",
+  "quranTabPages": "الصفحات",
+  "quranTabJuz": "الأجزاء",
+  "quranPageLabel": "الصفحة {number}",
+  "@quranPageLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranJuzLabel": "الجزء {number}",
+  "@quranJuzLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranHizbLabel": "الحزب {number}",
+  "@quranHizbLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "quranRubLabel": "{quarter}",
+  "@quranRubLabel": {
+    "placeholders": {
+      "quarter": {
+        "type": "String"
+      }
+    }
+  }
 }

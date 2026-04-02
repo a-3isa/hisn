@@ -3,8 +3,8 @@
 
 import 'dart:convert';
 import 'dart:math';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../utils/error_handler.dart';
 
 import '../models/content_item.dart';
 
@@ -69,9 +69,10 @@ class ApiService {
         }
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[ApiService] Error fetching Quran verse $ayahRef: $e');
-      }
+      ErrorHandler.logError(
+        '[ApiService] Error fetching Quran verse $ayahRef: $e',
+        error: e,
+      );
     }
     return null;
   }
@@ -136,7 +137,10 @@ class ApiService {
         }
       }
     } catch (e) {
-      if (kDebugMode) print('[ApiService] Error fetching wisdom quotes: $e');
+      ErrorHandler.logError(
+        '[ApiService] Error fetching wisdom quotes: $e',
+        error: e,
+      );
     }
 
     return items;

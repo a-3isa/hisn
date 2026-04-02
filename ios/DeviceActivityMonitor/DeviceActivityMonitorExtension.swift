@@ -9,6 +9,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     private static let APP_GROUP_ID = "group.com.ahmed.hisn"
     private static let KEY_STATS_EVENTS_QUEUE = "stats_events_queue"
     private static let CONTENT_REMINDER_CATEGORY_ID = "HESN_CONTENT_REMINDER"
+    private static let KEY_LAST_CONTENT_SURFACE_SHOWN_TIME = "last_content_surface_shown_time"
 
     private func getUserDefaults() -> UserDefaults? {
         UserDefaults(suiteName: Self.APP_GROUP_ID)
@@ -16,6 +17,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
         super.eventDidReachThreshold(event, activity: activity)
+        print("[DeviceActivityMonitor] Threshold reached. event=\(event.rawValue) activity=\(activity.rawValue)")
         // User used a blocked app for threshold duration (e.g. 1 sec) - schedule content notification
         scheduleContentNotificationFromAppGroup()
     }
@@ -26,6 +28,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
               let body = defaults.string(forKey: "content_notification_body"),
               let intervalMinutes = defaults.object(forKey: "content_notification_interval_minutes") as? Int,
               intervalMinutes > 0 else { return }  // T008: No notification when content notifications off
+        print("[DeviceActivityMonitor] Scheduling from AppGroup with interval=\(intervalMinutes)m")
 
         let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
         let sanitizedBody = body.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
@@ -51,7 +54,14 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         content.categoryIdentifier = Self.CONTENT_REMINDER_CATEGORY_ID
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(delaySeconds), repeats: false)
         let request = UNNotificationRequest(identifier: "hesn_blocked_app_reminder", content: content, trigger: trigger)
-        UNUserNotificationCenter.current().add(request) { _ in }
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error {
+                print("[DeviceActivityMonitor] Failed to add immediate reminder: \(error.localizedDescription)")
+            } else {
+                print("[DeviceActivityMonitor] Added immediate reminder request")
+            }
+            defaults.set(Int(Date().timeIntervalSince1970 * 1000), forKey: Self.KEY_LAST_CONTENT_SURFACE_SHOWN_TIME)
+        }
 
         // T013: If show during usage enabled, schedule interval notification while in blocked app
         let showDuringUsage = defaults.bool(forKey: "show_during_usage")
@@ -59,7 +69,14 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             let intervalSeconds = TimeInterval(intervalMinutes * 60)
             let intervalTrigger = UNTimeIntervalNotificationTrigger(timeInterval: intervalSeconds, repeats: false)
             let intervalRequest = UNNotificationRequest(identifier: "hesn_blocked_app_during_usage", content: content, trigger: intervalTrigger)
-            UNUserNotificationCenter.current().add(intervalRequest) { _ in }
+            UNUserNotificationCenter.current().add(intervalRequest) { error in
+                if let error {
+                    print("[DeviceActivityMonitor] Failed to add during-usage reminder: \(error.localizedDescription)")
+                } else {
+                    print("[DeviceActivityMonitor] Added during-usage reminder request")
+                }
+                defaults.set(Int(Date().timeIntervalSince1970 * 1000), forKey: Self.KEY_LAST_CONTENT_SURFACE_SHOWN_TIME)
+            }
         }
     }
 

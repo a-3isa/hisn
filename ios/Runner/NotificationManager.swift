@@ -117,6 +117,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     print("Error scheduling content notification: \(error)")
                 } else {
                     print("Content reminder notification scheduled in \(delay)s")
+                    AppGroupManager.markContentSurfaceShown()
                     var payload: [String: Any] = [:]
                     if let contentType = userInfo["contentType"] as? String { payload["contentType"] = contentType }
                     if let surahId = userInfo["surahId"] as? Int { payload["surahId"] = surahId }
@@ -139,7 +140,8 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         if (userInfo["type"] as? String) == "content_reminder" {
             // Keep App Group cooldown/source-of-truth aligned even before
             // Flutter callback handling completes.
-            AppGroupManager.markContentNotificationConsumed(clearPayload: true)
+            // Keep payload for extension/cold-start rescheduling; only update cooldown timestamp here.
+            AppGroupManager.markContentNotificationConsumed(clearPayload: false)
             let payload = buildStatsPayload(from: userInfo)
             if response.actionIdentifier == UNNotificationDismissActionIdentifier {
                 AppGroupManager.enqueueStatsEvent(type: "notification_clear", userInfo: payload)

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:hisn/l10n/generated/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -17,8 +18,9 @@ import '../services/prayer_service_helper.dart';
 import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
+import '../utils/error_handler.dart';
 import '../widgets/review_request_dialog.dart';
-import 'help_screen.dart';
+// import 'help_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -33,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   late AppSettings _settings;
   bool _isLoading = true;
   bool _isPrayerTrackingActionInProgress = false;
+  bool _isCrashlyticsActionInProgress = false;
   final bool _showPermissionsSection = false;
   final Set<String> _expandedSections = {};
   int _saveToken = 0;
@@ -68,7 +71,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   Future<void> _saveSettings() async {
     final token = ++_saveToken;
     final settingsToSave = _settings;
-    final oldPrefs = ref.read(settingsNotifierProvider).value.contentPreferences;
+    final oldPrefs = ref
+        .read(settingsNotifierProvider)
+        .value
+        .contentPreferences;
 
     // Skip if a newer save was already requested (handles rapid check/uncheck)
     if (token != _saveToken) return;
@@ -79,7 +85,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (token != _saveToken) return;
 
     // T049: Update frequency manager with interruption_interval_minutes
-    FrequencyManager().updateInterval(settingsToSave.interruptionIntervalMinutes);
+    FrequencyManager().updateInterval(
+      settingsToSave.interruptionIntervalMinutes,
+    );
 
     // Sync with native (iOS Shield / Android Service if applicable)
     await AppMonitorService().syncUnlockDuration(
@@ -104,7 +112,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return true;
   }
 
-  Future<void> _updateSettings(AppSettings Function(AppSettings) updater) async {
+  Future<void> _updateSettings(
+    AppSettings Function(AppSettings) updater,
+  ) async {
     setState(() {
       _settings = updater(_settings);
     });
@@ -224,6 +234,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             l10n.supportSectionTitle,
             _buildSupportSection(l10n),
           ),
+          if (kDebugMode)
+            _buildFoldableSection(
+              'debug_tools',
+              'DBG',
+              'Debug Tools',
+              _buildCrashlyticsDebugSection(),
+            ),
           _buildFoldableSection(
             'other',
             '🔄',
@@ -634,7 +651,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       if (enable) {
         final currentPrayerSettings = StorageService.loadPrayerSettings();
         if (currentPrayerSettings.enabled) {
-          _updateSettings((s) => s.copyWith(prayerTrackingEnabled: true));
+          await _updateSettings((s) => s.copyWith(prayerTrackingEnabled: true));
           await PrayerServiceHelper.updatePrayerSettings(
             currentPrayerSettings.copyWith(enabled: true),
           );
@@ -645,18 +662,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         return;
       }
 
-      _updateSettings((s) => s.copyWith(prayerTrackingEnabled: false));
+      await _updateSettings((s) => s.copyWith(prayerTrackingEnabled: false));
       final currentPrayerSettings = StorageService.loadPrayerSettings();
       await PrayerServiceHelper.updatePrayerSettings(
         currentPrayerSettings.copyWith(enabled: false),
       );
     } finally {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        setState(() {
+          _isPrayerTrackingActionInProgress = false;
+        });
       }
-      setState(() {
-        _isPrayerTrackingActionInProgress = false;
-      });
     }
   }
 
@@ -721,7 +737,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     longitude: location['longitude']!,
                   );
 
-              _updateSettings((s) => s.copyWith(prayerTrackingEnabled: true));
+              await _updateSettings(
+                (s) => s.copyWith(prayerTrackingEnabled: true),
+              );
               await PrayerServiceHelper.updatePrayerSettings(
                 updatedPrayerSettings,
               );
@@ -969,7 +987,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l10n.settingsContentNotificationIn3s),
-            duration: Duration(seconds: 2),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -1127,54 +1145,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   //   );
   // }
 
-  void _openBatteryOptimizationSettings() {
-    const intent = AndroidIntent(
-      action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
-      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-    );
-    intent.launch();
-  }
+  // void _openBatteryOptimizationSettings() {
+  //   const intent = AndroidIntent(
+  //     action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
+  //     flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //   );
+  //   intent.launch();
+  // }
 
-  Future<void> _openAutoStartSettings() async {
-    final intents = <AndroidIntent>[
-      const AndroidIntent(
-        componentName:
-            'com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity',
-        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-      ),
-      const AndroidIntent(
-        componentName:
-            'com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity',
-        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-      ),
-      const AndroidIntent(
-        componentName:
-            'com.iqoo.secure/com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity',
-        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-      ),
-      const AndroidIntent(
-        componentName:
-            'com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity',
-        flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-      ),
-    ];
+  // Future<void> _openAutoStartSettings() async {
+  //   final intents = <AndroidIntent>[
+  //     const AndroidIntent(
+  //       componentName:
+  //           'com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity',
+  //       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //     ),
+  //     const AndroidIntent(
+  //       componentName:
+  //           'com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity',
+  //       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //     ),
+  //     const AndroidIntent(
+  //       componentName:
+  //           'com.iqoo.secure/com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity',
+  //       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //     ),
+  //     const AndroidIntent(
+  //       componentName:
+  //           'com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity',
+  //       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //     ),
+  //   ];
 
-    for (final intent in intents) {
-      try {
-        await intent.launch();
-        return;
-      } catch (_) {
-        // Try the next OEM-specific intent.
-      }
-    }
+  //   for (final intent in intents) {
+  //     try {
+  //       await intent.launch();
+  //       return;
+  //     } catch (_) {
+  //       // Try the next OEM-specific intent.
+  //     }
+  //   }
 
-    const fallback = AndroidIntent(
-      action: 'android.settings.APPLICATION_DETAILS_SETTINGS',
-      data: 'package:com.ahmed.hisn',
-      flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
-    );
-    await fallback.launch();
-  }
+  //   const fallback = AndroidIntent(
+  //     action: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+  //     data: 'package:com.ahmed.hisn',
+  //     flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+  //   );
+  //   await fallback.launch();
+  // }
 
   Future<void> _requestNotificationPermission() async {
     final status = await Permission.notification.status;
@@ -1398,6 +1416,173 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
+  Widget _buildCrashlyticsDebugSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Crashlytics test actions (debug only).',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 13,
+            color: Theme.of(context).textTheme.bodySmall?.color,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _isCrashlyticsActionInProgress
+                ? null
+                : _sendCrashlyticsNonFatalTest,
+            icon: const Icon(Icons.bug_report_outlined, size: 18),
+            label: Text(
+              'Send Non-Fatal Test',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 13,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppConstants.primaryGreen,
+              side: const BorderSide(color: AppConstants.primaryGreen),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _isCrashlyticsActionInProgress
+                ? null
+                : _confirmAndTriggerFatalCrashlyticsTest,
+            icon: const Icon(Icons.warning_amber_rounded, size: 18),
+            label: Text(
+              'Trigger Fatal Crash Test',
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConstants.error,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Fatal test will immediately close the app.',
+          style: TextStyle(
+            fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+            fontSize: 11,
+            color: AppConstants.error,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _sendCrashlyticsNonFatalTest() async {
+    setState(() {
+      _isCrashlyticsActionInProgress = true;
+    });
+
+    try {
+      final exception = StateError(
+        'Manual non-fatal Crashlytics test from SettingsScreen',
+      );
+      ErrorHandler.logError(
+        '[Crashlytics Test] Manual non-fatal test triggered from settings',
+        error: exception,
+        stackTrace: StackTrace.current,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Non-fatal Crashlytics test sent.')),
+      );
+    } catch (e, st) {
+      ErrorHandler.logError(
+        '[Crashlytics Test] Failed to send non-fatal test',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to send non-fatal test: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCrashlyticsActionInProgress = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmAndTriggerFatalCrashlyticsTest() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Trigger Fatal Crash?'),
+        content: const Text(
+          'This will intentionally crash the app to test Crashlytics fatal reporting.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Crash App'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isCrashlyticsActionInProgress = true;
+    });
+
+    try {
+      await FirebaseCrashlytics.instance.log(
+        '[Crashlytics Test] Manual fatal crash triggered from settings',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Triggering fatal Crashlytics test...'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      FirebaseCrashlytics.instance.crash();
+    } catch (e, st) {
+      ErrorHandler.logError(
+        '[Crashlytics Test] Failed to trigger fatal crash test',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to trigger fatal test: $e')),
+      );
+      setState(() {
+        _isCrashlyticsActionInProgress = false;
+      });
+    }
+  }
+
   // Widget _buildOtherSection(AppLocalizations l10n) {
   //   return Column(
   //     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1432,44 +1617,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   //   );
   // }
 
-  Widget _buildListTile(String title, IconData trailing, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Builder(
-        builder: (context) {
-          final isDark = Theme.of(context).brightness == Brightness.dark;
-          return Container(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppConstants.overlayLight
-                  : AppConstants.overlayDark,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 15,
-                    color: Theme.of(context).textTheme.bodyLarge?.color,
-                  ),
-                ),
-                const Spacer(),
-                Icon(
-                  trailing,
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                  size: 20,
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
+  // Widget _buildListTile(String title, IconData trailing, VoidCallback onTap) {
+  //   return GestureDetector(
+  //     onTap: onTap,
+  //     child: Builder(
+  //       builder: (context) {
+  //         final isDark = Theme.of(context).brightness == Brightness.dark;
+  //         return Container(
+  //           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+  //           margin: const EdgeInsets.only(bottom: 8),
+  //           decoration: BoxDecoration(
+  //             color: isDark
+  //                 ? AppConstants.overlayLight
+  //                 : AppConstants.overlayDark,
+  //             borderRadius: BorderRadius.circular(12),
+  //           ),
+  //           child: Row(
+  //             children: [
+  //               Text(
+  //                 title,
+  //                 style: TextStyle(
+  //                   fontFamily: 'Inter',
+  //                   fontSize: 15,
+  //                   color: Theme.of(context).textTheme.bodyLarge?.color,
+  //                 ),
+  //               ),
+  //               const Spacer(),
+  //               Icon(
+  //                 trailing,
+  //                 color: Theme.of(context).textTheme.bodySmall?.color,
+  //                 size: 20,
+  //               ),
+  //             ],
+  //           ),
+  //         );
+  //       },
+  //     ),
+  //   );
+  // }
 
   Widget _buildRadioOption(String label, bool isSelected, VoidCallback onTap) {
     final isDark = Theme.of(context).brightness == Brightness.dark;

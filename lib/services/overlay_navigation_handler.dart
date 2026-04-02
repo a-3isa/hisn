@@ -3,6 +3,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../utils/error_handler.dart';
 
 import 'database_service.dart';
 import '../models/adhkar_category.dart';
@@ -56,9 +57,10 @@ class OverlayNavigationHandler {
         (route) => false,
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Fallback to home failed: $e');
-      }
+      ErrorHandler.logError(
+        '[OverlayNav] Fallback to home failed: $e',
+        error: e,
+      );
     }
   }
 
@@ -131,9 +133,7 @@ class OverlayNavigationHandler {
         (route) => route.isFirst,
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Navigation error: $e');
-      }
+      ErrorHandler.logError('[OverlayNav] Navigation error: $e', error: e);
       _navigateToHome(navigator);
     }
   }
@@ -182,9 +182,7 @@ class OverlayNavigationHandler {
         _navigateToHome(navigator);
       }
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Navigation error: $e');
-      }
+      ErrorHandler.logError('[OverlayNav] Navigation error: $e', error: e);
       _navigateToHome(navigator);
     }
   }

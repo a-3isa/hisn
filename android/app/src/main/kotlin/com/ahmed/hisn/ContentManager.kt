@@ -205,8 +205,14 @@ object ContentManager {
      * 
      * Priority: Flutter-scheduled content (if available) > Native scheduling
      * This ensures Flutter is the single source of truth for content scheduling.
+     *
+     * @param consumeScheduledJson If true (default), removes scheduled_content pref after parsing.
+     *   Overlay uses false so the payload stays until the user marks the chunk read.
      */
-    fun getContentWithMetadata(context: Context): ContentWithMetadata {
+    fun getContentWithMetadata(
+        context: Context,
+        consumeScheduledJson: Boolean = true
+    ): ContentWithMetadata {
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
         
         // Try to read Flutter-scheduled content first (single source of truth)
@@ -242,8 +248,9 @@ object ContentManager {
                     currentCount = json.optInt("currentCount", 0)
                 )
                 
-                // [FIX] Consumption: Remove the content so it's not read again (single use)
-                prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
+                if (consumeScheduledJson) {
+                    prefs.edit().remove(Constants.PrefKeys.SCHEDULED_CONTENT).apply()
+                }
                 
                 Log.d(TAG, "Using Flutter-scheduled content: type=$contentType surahId=${meta.surahId} ayahNum=${meta.ayahNum}")
                 return meta

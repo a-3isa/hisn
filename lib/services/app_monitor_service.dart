@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_apps/device_apps.dart';
+import '../utils/error_handler.dart';
 
 import '../models/blocked_app.dart';
 import '../utils/constants.dart';
@@ -116,9 +117,10 @@ class AppMonitorService extends ChangeNotifier {
           }
         }
       } catch (e) {
-        if (kDebugMode) {
-          print('[AppMonitorService] Error syncing on init: $e');
-        }
+        ErrorHandler.logError(
+          '[AppMonitorService] Error syncing on init: $e',
+          error: e,
+        );
       }
     }
 
@@ -133,11 +135,10 @@ class AppMonitorService extends ChangeNotifier {
           );
         }
       } catch (e) {
-        if (kDebugMode) {
-          print(
-            '[AppMonitorService] Error syncing unlock duration on init: $e',
-          );
-        }
+        ErrorHandler.logError(
+          '[AppMonitorService] Error syncing unlock duration on init: $e',
+          error: e,
+        );
       }
     }
 
@@ -177,11 +178,10 @@ class AppMonitorService extends ChangeNotifier {
       }
       return granted;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error requesting usage stats permission: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error requesting usage stats permission: ${e.message}',
+        error: e,
+      );
       return false;
     } on MissingPluginException {
       // Platform channel not implemented (iOS or desktop)
@@ -196,14 +196,15 @@ class AppMonitorService extends ChangeNotifier {
   Future<bool> hasUsageStatsPermission() async {
     if (!Platform.isAndroid) return false; // Android-only permission
     try {
-      final bool hasPermission = await _channel.invokeMethod(
+      final bool? hasPermission = await _channel.invokeMethod(
         'hasUsageStatsPermission',
       );
-      return hasPermission;
+      return hasPermission ?? false;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error checking permission: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error checking permission: ${e.message}',
+        error: e,
+      );
       return false;
     } on MissingPluginException {
       return false;
@@ -217,11 +218,10 @@ class AppMonitorService extends ChangeNotifier {
       final bool canDraw = await _channel.invokeMethod('canDrawOverlays');
       return canDraw;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error checking overlay permission: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error checking overlay permission: ${e.message}',
+        error: e,
+      );
       return false;
     } on MissingPluginException {
       return false;
@@ -234,11 +234,10 @@ class AppMonitorService extends ChangeNotifier {
     try {
       await _channel.invokeMethod('requestOverlayPermission');
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error requesting overlay permission: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error requesting overlay permission: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -251,11 +250,10 @@ class AppMonitorService extends ChangeNotifier {
     try {
       await _channel.invokeMethod('openAccessibilitySettings');
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error opening accessibility settings: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error opening accessibility settings: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -269,11 +267,10 @@ class AppMonitorService extends ChangeNotifier {
     try {
       await _channel.invokeMethod('requestIgnoreBatteryOptimizations');
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error requesting battery optimization exemption: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error requesting battery optimization exemption: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -296,9 +293,10 @@ class AppMonitorService extends ChangeNotifier {
       });
       AnalyticsService().logServiceHealthSnapshot(metrics);
     } catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error reading native health metrics: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error reading native health metrics: $e',
+        error: e,
+      );
     }
   }
 
@@ -327,9 +325,10 @@ class AppMonitorService extends ChangeNotifier {
       }
     } catch (e) {
       // Ignore error and proceed
-      if (kDebugMode) {
-        print('[AppMonitorService] Error checking native status: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error checking native status: $e',
+        error: e,
+      );
     }
 
     if (_isMonitoring) {
@@ -374,7 +373,9 @@ class AppMonitorService extends ChangeNotifier {
         print(
           '[AppMonitorService] Blocked apps: ${_blockedApps.map((a) => "${a.appName}(enabled=${a.isEnabled})").toList()}',
         );
-        print('[AppMonitorService] Enabled packages: $enabledPackages');
+        ErrorHandler.logInfo(
+          '[AppMonitorService] Enabled packages: $enabledPackages',
+        );
       }
 
       if (enabledPackages.isEmpty) {
@@ -395,18 +396,17 @@ class AppMonitorService extends ChangeNotifier {
       });
 
       _isMonitoring = true;
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] ✓ Started monitoring ${enabledPackages.length} apps: $enabledPackages',
-        );
-      }
+      ErrorHandler.logInfo(
+        '[AppMonitorService] Started monitoring ${enabledPackages.length} apps: $enabledPackages',
+      );
 
       // Set up method call handler for callbacks from native
       _channel.setMethodCallHandler(_handleMethodCall);
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] ❌ Error starting monitoring: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] ❌ Error starting monitoring: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] ❌ Platform channel not available');
@@ -422,11 +422,10 @@ class AppMonitorService extends ChangeNotifier {
       );
       return isRunning;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print(
-          '[AppMonitorService] Error checking service status: ${e.message}',
-        );
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error checking service status: ${e.message}',
+        error: e,
+      );
       return false;
     } on MissingPluginException {
       return false;
@@ -449,9 +448,10 @@ class AppMonitorService extends ChangeNotifier {
         print('[AppMonitorService] Stopped monitoring');
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error stopping monitoring: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error stopping monitoring: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -572,9 +572,10 @@ class AppMonitorService extends ChangeNotifier {
 
           _dispatchOrQueueNavigation(args, source: 'navigateToContent');
         } catch (e) {
-          if (kDebugMode) {
-            print('[AppMonitorService] Error parsing nav args: $e');
-          }
+          ErrorHandler.logError(
+            '[AppMonitorService] Error parsing nav args: $e',
+            error: e,
+          );
         }
         break;
       case 'openHomeFromLauncher':
@@ -610,9 +611,10 @@ class AppMonitorService extends ChangeNotifier {
             );
           }
         } catch (e) {
-          if (kDebugMode) {
-            print('[AppMonitorService] Error scheduling next content: $e');
-          }
+          ErrorHandler.logError(
+            '[AppMonitorService] Error scheduling next content: $e',
+            error: e,
+          );
         }
         break;
       default:
@@ -697,9 +699,10 @@ class AppMonitorService extends ChangeNotifier {
         print('[AppMonitorService] Overlay shown');
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error showing overlay: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error showing overlay: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -715,9 +718,10 @@ class AppMonitorService extends ChangeNotifier {
         print('[AppMonitorService] Overlay hidden');
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error hiding overlay: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error hiding overlay: ${e.message}',
+        error: e,
+      );
     } on MissingPluginException {
       if (kDebugMode) {
         print('[AppMonitorService] Platform channel not available');
@@ -733,9 +737,10 @@ class AppMonitorService extends ChangeNotifier {
       );
       return packageName;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error getting foreground app: ${e.message}');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error getting foreground app: ${e.message}',
+        error: e,
+      );
       return null;
     } on MissingPluginException {
       return null;
@@ -801,9 +806,10 @@ class AppMonitorService extends ChangeNotifier {
               return apps;
             })
             .catchError((e) {
-              if (kDebugMode) {
-                print('[AppMonitorService] Error getting installed apps: $e');
-              }
+              ErrorHandler.logError(
+                '[AppMonitorService] Error getting installed apps: $e',
+                error: e,
+              );
               _fetchFuture = null; // Clear future on error so we can retry
               return <Application>[]; // Return empty list on error
             });
@@ -835,9 +841,10 @@ class AppMonitorService extends ChangeNotifier {
       );
       return status;
     } catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error checking Screen Time auth status: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error checking Screen Time auth status: $e',
+        error: e,
+      );
       return "error";
     }
   }
@@ -856,14 +863,16 @@ class AppMonitorService extends ChangeNotifier {
       }
       return granted;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error requesting Screen Time auth: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error requesting Screen Time auth: $e',
+        error: e,
+      );
       return false;
     } catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error requesting Screen Time auth: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error requesting Screen Time auth: $e',
+        error: e,
+      );
       return false;
     }
   }
@@ -881,24 +890,28 @@ class AppMonitorService extends ChangeNotifier {
       }
       return [];
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error presenting app picker: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error presenting app picker: $e',
+        error: e,
+      );
       // Rethrow so UI can handle specific errors (NO_SELECTION, PRIVACY_RESTRICTION, etc.)
       rethrow;
     }
   }
 
   /// Apply shields to specific bundle IDs (iOS only)
-  Future<void> applyShields(List<String> appBundleIds) async {
-    if (!Platform.isIOS) return;
+  Future<Map<String, dynamic>?> applyShields(List<String> appBundleIds) async {
+    if (!Platform.isIOS) return null;
 
     try {
-      await _iosShieldChannel.invokeMethod('applyShields', {
-        'bundleIds': appBundleIds,
-      });
+      final dynamic nativeResult = await _iosShieldChannel.invokeMethod(
+        'applyShields',
+        {'bundleIds': appBundleIds},
+      );
       if (kDebugMode) {
-        print('[AppMonitorService] Shields applied to $appBundleIds');
+        print(
+          '[AppMonitorService] applyShields result for ${appBundleIds.length} apps: $nativeResult',
+        );
       }
 
       // [NEW] Proactive Sync: Sync ayah data immediately after applying shields
@@ -925,14 +938,21 @@ class AppMonitorService extends ChangeNotifier {
           await syncAyahDataToAppGroup(content);
         }
       } catch (e) {
-        if (kDebugMode) {
-          print('[AppMonitorService] Error syncing ayah data during logic: $e');
-        }
+        ErrorHandler.logError(
+          '[AppMonitorService] Error syncing ayah data during logic: $e',
+          error: e,
+        );
       }
+      if (nativeResult is Map) {
+        return Map<String, dynamic>.from(nativeResult);
+      }
+      return null;
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error applying shields: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error applying shields: $e',
+        error: e,
+      );
+      rethrow;
     }
   }
 
@@ -946,9 +966,10 @@ class AppMonitorService extends ChangeNotifier {
         print('[AppMonitorService] Shields removed');
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error removing shields: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error removing shields: $e',
+        error: e,
+      );
     }
   }
 
@@ -1041,9 +1062,10 @@ class AppMonitorService extends ChangeNotifier {
         print('[AppMonitorService] Synced formatted ayah data to App Group');
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error syncing ayah data: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error syncing ayah data: $e',
+        error: e,
+      );
     }
   }
 
@@ -1061,9 +1083,10 @@ class AppMonitorService extends ChangeNotifier {
         );
       }
     } on PlatformException catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] Error syncing unlock duration: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] Error syncing unlock duration: $e',
+        error: e,
+      );
     }
   }
 
@@ -1100,18 +1123,20 @@ class AppMonitorService extends ChangeNotifier {
           }
           return true;
         } catch (e) {
-          if (kDebugMode) {
-            print('[AppMonitorService] ❌ App Group sync failed: $e');
-          }
+          ErrorHandler.logError(
+            '[AppMonitorService] ❌ App Group sync failed: $e',
+            error: e,
+          );
           return false;
         }
       }
 
       return true; // Android/Other
     } catch (e) {
-      if (kDebugMode) {
-        print('[AppMonitorService] ❌ Error incrementing ayah: $e');
-      }
+      ErrorHandler.logError(
+        '[AppMonitorService] ❌ Error incrementing ayah: $e',
+        error: e,
+      );
       return false;
     }
   }

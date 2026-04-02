@@ -97,34 +97,31 @@ void main() {
     });
 
     group('content type filtering in fallback path', () {
-      ContentItem _quranItem(String id) => ContentItem(
-            id: id,
-            type: 'quran',
-            category: 'quran',
-            arabic: 'بسم الله',
-            reference: 'Al-Fatiha',
-            length: 'short',
-            tone: 'peaceful',
-          );
+      ContentItem quranItem_(String id) => ContentItem(
+        id: id,
+        type: 'quran',
+        category: 'quran',
+        arabic: 'بسم الله',
+        reference: 'Al-Fatiha',
+        length: 'short',
+        tone: 'peaceful',
+      );
 
-      ContentItem _adhkarItem(String id) => ContentItem(
-            id: id,
-            type: 'adhkar',
-            category: 'adhkar',
-            arabic: 'سبحان الله',
-            reference: 'Hisnul Muslim',
-            length: 'short',
-            tone: 'peaceful',
-          );
+      ContentItem adhkarItem_(String id) => ContentItem(
+        id: id,
+        type: 'adhkar',
+        category: 'adhkar',
+        arabic: 'سبحان الله',
+        reference: 'Hisnul Muslim',
+        length: 'short',
+        tone: 'peaceful',
+      );
 
       test('quran only: fallback pool excludes adhkar', () async {
         final scheduler = ContentScheduler();
         scheduler.setRandomForTesting(_SequenceRandom(const [true]));
 
-        ContentManager().setContent([
-          _quranItem('q_1'),
-          _adhkarItem('a_1'),
-        ]);
+        ContentManager().setContent([quranItem_('q_1'), adhkarItem_('a_1')]);
         await StorageService.saveSettings(
           AppSettings.defaults().copyWith(contentPreferences: const ['quran']),
         );
@@ -139,13 +136,9 @@ void main() {
         final scheduler = ContentScheduler();
         scheduler.setRandomForTesting(_SequenceRandom(const [false]));
 
-        ContentManager().setContent([
-          _quranItem('q_1'),
-          _adhkarItem('a_1'),
-        ]);
+        ContentManager().setContent([quranItem_('q_1'), adhkarItem_('a_1')]);
         await StorageService.saveSettings(
-          AppSettings.defaults()
-              .copyWith(contentPreferences: const ['adhkar']),
+          AppSettings.defaults().copyWith(contentPreferences: const ['adhkar']),
         );
 
         await scheduler.scheduleNextContent(force: true);
@@ -156,13 +149,11 @@ void main() {
 
       test('both enabled: either type may appear in fallback', () async {
         final scheduler = ContentScheduler();
-        ContentManager().setContent([
-          _quranItem('q_1'),
-          _adhkarItem('a_1'),
-        ]);
+        ContentManager().setContent([quranItem_('q_1'), adhkarItem_('a_1')]);
         await StorageService.saveSettings(
-          AppSettings.defaults()
-              .copyWith(contentPreferences: const ['quran', 'adhkar']),
+          AppSettings.defaults().copyWith(
+            contentPreferences: const ['quran', 'adhkar'],
+          ),
         );
 
         await scheduler.scheduleNextContent(force: true);
@@ -171,24 +162,24 @@ void main() {
       });
 
       test(
-          'quran only but no quran in pool: falls back to adhkar from full pool',
-          () async {
-        final scheduler = ContentScheduler();
-        scheduler.setRandomForTesting(_SequenceRandom(const [true]));
+        'quran only but no quran in pool: falls back to adhkar from full pool',
+        () async {
+          final scheduler = ContentScheduler();
+          scheduler.setRandomForTesting(_SequenceRandom(const [true]));
 
-        ContentManager().setContent([
-          _adhkarItem('a_1'),
-          _adhkarItem('a_2'),
-        ]);
-        await StorageService.saveSettings(
-          AppSettings.defaults().copyWith(contentPreferences: const ['quran']),
-        );
+          ContentManager().setContent([adhkarItem_('a_1'), adhkarItem_('a_2')]);
+          await StorageService.saveSettings(
+            AppSettings.defaults().copyWith(
+              contentPreferences: const ['quran'],
+            ),
+          );
 
-        await scheduler.scheduleNextContent(force: true);
-        final scheduled = StorageService.getNextScheduledContent();
-        expect(scheduled, isNotNull);
-        expect(scheduled!.type, 'adhkar');
-      });
+          await scheduler.scheduleNextContent(force: true);
+          final scheduled = StorageService.getNextScheduledContent();
+          expect(scheduled, isNotNull);
+          expect(scheduled!.type, 'adhkar');
+        },
+      );
     });
 
     test('coin flip is not always the same', () async {

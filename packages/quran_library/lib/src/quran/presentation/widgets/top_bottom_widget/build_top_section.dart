@@ -28,8 +28,18 @@ class BuildTopSection extends StatelessWidget {
         topBottomStyle.juzTextColor ?? const Color(0xff77554B);
     final Color surahColor =
         topBottomStyle.surahNameColor ?? const Color(0xff77554B);
-    final List<SurahModel> surah =
-        quranCtrl.getSurahsByPageNumber(pageIndex + 1);
+    final int pageNumber = pageIndex + 1;
+    final surahOnPage = quranCtrl.getSurahsByPageNumber(pageNumber);
+    final startingSurahs = surahOnPage
+        .where((s) => s.ayahs.isNotEmpty && s.ayahs.first.page == pageNumber)
+        .toList();
+    final List<SurahModel> surah = startingSurahs.isNotEmpty
+        ? [
+            ...startingSurahs,
+            ...surahOnPage.where((s) => !startingSurahs
+                .any((ss) => ss.surahNumber == s.surahNumber)),
+          ]
+        : surahOnPage;
     final juz = quranCtrl.getJuzByPage(pageIndex);
 
     final Widget? effectiveTopTitleChild =
