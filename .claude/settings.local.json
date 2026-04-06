@@ -51,7 +51,15 @@
       "mcp__plugin_firebase_firebase__crashlytics_get_top_versions",
       "mcp__plugin_firebase_firebase__crashlytics_get_issue",
       "mcp__plugin_firebase_firebase__crashlytics_batch_get_events",
-      "mcp__plugin_firebase_firebase__crashlytics_list_events"
+      "mcp__plugin_firebase_firebase__crashlytics_list_events",
+      "Bash(bash .specify/scripts/bash/create-new-feature.sh \"\" --json --short-name \"crashlytics-audit\" \"Audit and fix Firebase Crashlytics coverage for maximum bug detection in Flutter iOS app\")",
+      "Bash(bash .specify/scripts/bash/setup-plan.sh --json)",
+      "Bash(bash .specify/scripts/bash/update-agent-context.sh claude)",
+      "Bash(bash .specify/scripts/bash/check-prerequisites.sh --json)",
+      "Bash(bash .specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks)",
+      "Bash(sed -i 's/if \\(kDebugMode\\) {\\\\n\\\\s*print\\(/if \\(kDebugMode\\) {\\\\n      debugPrint\\(/g' lib/services/adhkar_service.dart)",
+      "Bash(perl -0777 -i -pe 's/\\(if \\\\\\(kDebugMode\\\\\\) \\\\{\\\\s*\\\\n\\\\s*\\)print\\\\\\(/$1debugPrint\\\\\\(/g' lib/services/adhkar_service.dart)",
+      "Bash(echo \"exit: $?\")"
     ]
   }
 }

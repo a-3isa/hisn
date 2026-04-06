@@ -33,12 +33,14 @@ class OverlayNavigationHandler {
     final contentType = args['contentType'] as String?;
 
     if (contentType == 'quran') {
+      ErrorHandler.setKey('current_screen', 'quran');
       await _navigateToQuran(args, navigator, contextForSnackBar);
       return;
     }
     if (contentType == 'supplication' ||
         contentType == 'adhkar' ||
         contentType == 'hisn') {
+      ErrorHandler.setKey('current_screen', 'adhkar_detail');
       await _navigateToAdhkar(args, navigator, contextForSnackBar);
       return;
     }
@@ -46,6 +48,7 @@ class OverlayNavigationHandler {
     if (kDebugMode) {
       debugPrint('[OverlayNav] Unknown content type: $contentType');
     }
+    ErrorHandler.setKey('current_screen', 'home');
     _navigateToHome(navigator);
   }
 

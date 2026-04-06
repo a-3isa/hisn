@@ -34,17 +34,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Background message handler (must be top-level function)
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  if (kDebugMode) {
-    debugPrint('========================================');
-    debugPrint('[Background] FCM BACKGROUND MESSAGE');
-    debugPrint('[Background]    MessageId: ${message.messageId}');
-    debugPrint('[Background]    Data: ${message.data}');
-    debugPrint(
-      '[Background]    WARNING: App was terminated - native FCMService handles this',
-    );
-    debugPrint('========================================');
-  }
+  await runZonedGuarded(
+    () async {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      ErrorHandler.setKey('bg_task', 'fcm_background');
+      if (kDebugMode) {
+        debugPrint('========================================');
+        debugPrint('[Background] FCM BACKGROUND MESSAGE');
+        debugPrint('[Background]    MessageId: ${message.messageId}');
+        debugPrint('[Background]    Data: ${message.data}');
+        debugPrint(
+          '[Background]    WARNING: App was terminated - native FCMService handles this',
+        );
+        debugPrint('========================================');
+      }
+    },
+    (error, stack) {
+      ErrorHandler.reportFatalError(
+        'Background FCM handler error',
+        error: error,
+        stackTrace: stack,
+      );
+    },
+  );
 }
 
 /// Main entry point for the Hesn app.
@@ -173,25 +187,30 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     // }
 
     try {
-      // ── Firebase init (deferred from _bootstrapApp to avoid blocking runApp) ──
-      // Firebase.initializeApp() can block for several seconds in a fresh Dart
-      // isolate (warm start). Running it here ensures the first frame is
-      // rendered before any slow network/SDK work begins.
-      try {
-        FirebaseMessaging.onBackgroundMessage(
-          _firebaseMessagingBackgroundHandler,
-        );
-        await FirebaseService().safeInitialize().timeout(
-          const Duration(seconds: 10),
-        );
-      } catch (e) {
-        ErrorHandler.logError(
-          'Firebase/FCM deferred init failed',
-          error: e,
-        );
-      }
+      // ── Firebase + StorageService init (in parallel) ──
+      // Firebase.initializeApp() can take several seconds on warm starts; running
+      // it in parallel with StorageService.init() means the screen transition
+      // (which only requires storage) happens immediately — typically < 1 s —
+      // instead of waiting up to 10 s for Firebase before storage even starts.
+      ErrorHandler.setKey('firebase_init', 'pending');
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
 
-      // Storage first so HomeScreen / UI can use settings and storage as soon as they load.
+      // Fire-and-forget — never blocks the main init chain.
+      unawaited(
+        FirebaseService()
+            .safeInitialize()
+            .timeout(const Duration(seconds: 10))
+            .then((_) => ErrorHandler.setKey('firebase_init', 'success'))
+            .catchError((Object e) {
+              ErrorHandler.setKey('firebase_init', 'failed');
+              ErrorHandler.logError('Firebase/FCM deferred init failed', error: e);
+            }),
+      );
+
+      // StorageService init runs concurrently with Firebase.
+      // failOpen: false — if storage is unavailable the error screen is shown.
       if (!StorageService.isInitialized) {
         await _runInitStep(
           'StorageService.init',
@@ -208,6 +227,11 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
       // where the Dart isolate is fresh (HesnMonitorService kept the process
       // alive but the Flutter engine was recreated).
       final showOnboarding = !StorageService.isOnboardingComplete();
+      ErrorHandler.setKey('onboarding_complete', !showOnboarding);
+      ErrorHandler.setKey(
+        'current_screen',
+        showOnboarding ? 'onboarding' : 'home',
+      );
       if (mounted && _showOnboarding != showOnboarding) {
         setState(() => _showOnboarding = showOnboarding);
       } else {
@@ -1090,6 +1114,10 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       _schedulePendingNavigation(args, attempt: 0);
       return;
     }
+
+    // Immediately clear any stale routes so the previous session's screen is
+    // not visible during the async DB query inside OverlayNavigationHandler.
+    navigator.popUntil((route) => route.isFirst);
 
     await OverlayNavigationHandler.handleNavigation(
       args,

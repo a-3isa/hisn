@@ -84,11 +84,9 @@ class AppMonitorService extends ChangeNotifier {
     }
 
     _blockedApps = blockedApps;
-    if (kDebugMode) {
-      print(
-        '[AppMonitorService] Initialized with ${blockedApps.length} blocked apps',
-      );
-    }
+    ErrorHandler.logInfo(
+      '[MONITOR] Initialized with ${blockedApps.length} blocked apps',
+    );
 
     // Set up method call handler to receive calls from native service
     // showInterruptionOverlay calls from the AccessibilityService at any time
@@ -173,9 +171,7 @@ class AppMonitorService extends ChangeNotifier {
       final bool granted = await _channel.invokeMethod(
         'requestUsageStatsPermission',
       );
-      if (kDebugMode) {
-        print('[AppMonitorService] Usage stats permission: $granted');
-      }
+      ErrorHandler.logInfo('[MONITOR] Usage stats permission: $granted');
       return granted;
     } on PlatformException catch (e) {
       ErrorHandler.logError(

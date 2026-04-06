@@ -1,5 +1,4 @@
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter/foundation.dart';
 import '../utils/error_handler.dart';
 
 /// Describes why a location request failed.
@@ -46,9 +45,7 @@ class LocationService {
     // Test if location services are enabled.
     serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      if (kDebugMode) {
-        print('Location services are disabled.');
-      }
+      ErrorHandler.logInfo('[LOC] Location services disabled');
       throw const LocationServiceException(
         LocationError.serviceDisabled,
         'Location services are disabled.',
@@ -59,9 +56,7 @@ class LocationService {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        if (kDebugMode) {
-          print('Location permissions are denied');
-        }
+        ErrorHandler.logInfo('[LOC] Location permission denied');
         throw const LocationServiceException(
           LocationError.permissionDenied,
           'Location permission was denied.',
@@ -70,11 +65,7 @@ class LocationService {
     }
 
     if (permission == LocationPermission.deniedForever) {
-      if (kDebugMode) {
-        print(
-          'Location permissions are permanently denied, we cannot request permissions.',
-        );
-      }
+      ErrorHandler.logInfo('[LOC] Location permission permanently denied');
       throw const LocationServiceException(
         LocationError.permissionDeniedForever,
         'Location permission is permanently denied. '
