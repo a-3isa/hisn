@@ -29,7 +29,17 @@ class QuranLibrary {
       bool overwriteBookmarks = false}) async {
     if (_isInitialized) return;
 
-    await GetStorage.init();
+    // GetStorage.init() can hang indefinitely on warm starts if the .gs file
+    // was corrupted by a previous force-kill. Wrap in a protective timeout.
+    try {
+      await GetStorage.init().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      // If GetStorage fails, continue — it's used for bookmarks/last-page
+      // which are non-critical for startup.
+      if (kDebugMode) {
+        debugPrint('[QuranLibrary] GetStorage.init() failed/timed out: $e');
+      }
+    }
     Get.put(InternetConnectionService(), permanent: true);
     Get.put(InternetConnectionController(), permanent: true);
 
@@ -60,36 +70,13 @@ class QuranLibrary {
             ?.cast<int>() ??
         []);
 
-    // إذا كان خط التجويد مختارًا، ابدأ التحميل الكسول في الخلفية
-    // if (quranCtrl.state.fontsSelected.value == 0) {
-    //   final currentPage =
-    //       (GetStorage().read<int>('lastPage') ?? 1).clamp(1, 604);
-    //   QuranFontsService.ensurePagesLoaded(currentPage, radius: 5).then((_) {
-    //     // quranCtrl.update();
-    //     quranCtrl.update(['_pageViewBuild']);
-    //     // تحميل بقية الصفحات في الخلفية
-    //     QuranFontsService.loadRemainingInBackground(
-    //       startNearPage: currentPage,
-    //       progress: quranCtrl.state.fontsLoadProgress,
-    //       ready: quranCtrl.state.fontsReady,
-    //     ).then((_) {
-    //       // quranCtrl.update();
-    //       quranCtrl.update(['_pageViewBuild']);
-    //     });
-    //   });
-    // }
-
-    // if (!kIsWeb) {
-    //   QuranCtrl.instance.deleteOldFonts();
-    // }
-
-    // Load data in parallel
-    final futures = <Future<void>>[
-      QuranCtrl.instance.loadQuranDataV3(),
-      QuranCtrl.instance.fetchSurahs(),
-    ];
-
-    await Future.wait<void>(futures);
+    // Delegate data loading to ensureCoreDataLoaded() which has proper
+    // deduplication via _coreDataLoadFuture. Previously, init() called
+    // loadQuranDataV3() and fetchSurahs() directly while QuranCtrl.onInit()
+    // also scheduled ensureCoreDataLoaded() — causing a race where both
+    // paths ran simultaneously, leading to ConcurrentModificationError
+    // on state.allAyahs and duplicated data.
+    await QuranCtrl.instance.ensureCoreDataLoaded();
 
     /// must be initilized after QuranCtrl, because it uses it
     AudioCtrl.instance;

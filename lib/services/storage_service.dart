@@ -4,6 +4,7 @@
 
 import 'package:injectable/injectable.dart';
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -132,10 +133,19 @@ class StorageService {
   static final ValueNotifier<({String theme, String? appLanguage})>
   themeLocaleNotifier = ValueNotifier((theme: 'dark', appLanguage: 'ar'));
 
+  // Re-entrancy guard: prevents a second init() call from creating a new
+  // SharedPreferences.getInstance() while the first one is still in-flight.
+  // On warm starts the Dart isolate is recreated but the process stays alive,
+  // so two rapid init() calls can deadlock on the native SharedPreferences
+  // file-lock.
+  static Completer<void>? _initCompleter;
+
   /// Initialize storage services (SharedPreferences only - single persistence)
   ///
   /// Must be called before any other storage operations.
   /// Returns early if already initialized to prevent redundant operations.
+  /// Uses a Completer to ensure concurrent callers wait on the same Future
+  /// instead of triggering parallel SharedPreferences.getInstance() calls.
   static Future<void> init() async {
     if (_isInitialized) {
       if (kDebugMode) {
@@ -144,9 +154,27 @@ class StorageService {
       return;
     }
 
+    // If another init() call is already running, wait for it instead of
+    // starting a second SharedPreferences.getInstance() — that causes a
+    // deadlock on warm starts when the native side holds the file lock.
+    if (_initCompleter != null) {
+      if (kDebugMode) {
+        ErrorHandler.logInfo(
+          'StorageService: init already in progress, waiting on existing Future',
+        );
+      }
+      return _initCompleter!.future;
+    }
+
+    _initCompleter = Completer<void>();
     try {
+      // Timeout increased from 3s to 8s: on warm starts the native
+      // HesnMonitorService may be writing to SharedPreferences, holding the
+      // file lock for several seconds. A 3s timeout expired right before the
+      // native write finished, leaving the singleton in a partially-initialized
+      // state that caused an indefinite hang on the next call.
       _nativePrefs = await SharedPreferences.getInstance().timeout(
-        const Duration(seconds: 3),
+        const Duration(seconds: 8),
       );
       if (kDebugMode) {
         ErrorHandler.logInfo(
@@ -163,53 +191,11 @@ class StorageService {
           appLanguage: settings.appLanguage,
         );
 
-        // CRITICAL: Sync interval to native SharedPreferences on init
-        // This ensures native AccessibilityService has correct interval from startup
-        await _nativePrefs!.setInt(
-          'interruption_interval_minutes',
-          settings.interruptionIntervalMinutes,
-        );
-        await _nativePrefs!.setInt(
-          'content_notification_interval_minutes',
-          settings.contentNotificationIntervalMinutes,
-        );
-        await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
-        await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
-        await _nativePrefs!.setBool(
-          'show_overlay_during_usage',
-          settings.showOverlayDuringUsage,
-        );
-        await _nativePrefs!.setBool(
-          'content_enabled_quran',
-          settings.isQuranEnabled,
-        );
-        await _nativePrefs!.setBool(
-          'content_enabled_adhkar',
-          settings.isAdhkarEnabled,
-        );
-
-        // Sync app language to native SharedPreferences
-        await _nativePrefs!.setString(
-          'app_language',
-          settings.appLanguage ?? 'ar',
-        );
-
-        // Sync onboarding status to native
-        await _nativePrefs!.setBool(
-          'onboarding_complete',
-          isOnboardingComplete(),
-        );
-
-        // Verify the write was successful
-        final writtenValue = _nativePrefs!.getInt(
-          'interruption_interval_minutes',
-        );
-        if (kDebugMode) {
-          ErrorHandler.logInfo(
-            '[StorageService] ✓ Synced interval ${settings.interruptionIntervalMinutes} '
-            'to native (verified: $writtenValue)',
-          );
-        }
+        // CRITICAL: Sync settings to native SharedPreferences.
+        // These writes are deferred to a fire-and-forget Future so that
+        // init() completes as fast as possible — the native service reads
+        // these values lazily, so a slight delay is acceptable.
+        unawaited(_syncSettingsToNative(settings));
       } catch (e) {
         if (kDebugMode) {
           ErrorHandler.logError(
@@ -219,11 +205,13 @@ class StorageService {
       }
 
       _isInitialized = true;
+      _initCompleter!.complete();
 
       if (kDebugMode) {
         ErrorHandler.logInfo('StorageService: Storage initialization complete');
       }
     } catch (e) {
+      _initCompleter!.completeError(e);
       if (kDebugMode) {
         ErrorHandler.logError(
           'StorageService: Error during initialization',
@@ -231,6 +219,61 @@ class StorageService {
         );
       }
       rethrow;
+    } finally {
+      _initCompleter = null;
+    }
+  }
+
+  /// Sync critical settings to native SharedPreferences in one batch.
+  /// Called as fire-and-forget from init() so it doesn't block startup.
+  static Future<void> _syncSettingsToNative(AppSettings settings) async {
+    try {
+      final prefs = _nativePrefs;
+      if (prefs == null) return;
+
+      await prefs.setInt(
+        'interruption_interval_minutes',
+        settings.interruptionIntervalMinutes,
+      );
+      await prefs.setInt(
+        'content_notification_interval_minutes',
+        settings.contentNotificationIntervalMinutes,
+      );
+      await prefs.setBool('adhan_muted', settings.adhanMuted);
+      await prefs.setBool('adhan_vibrate', settings.adhanVibrate);
+      await prefs.setBool(
+        'show_overlay_during_usage',
+        settings.showOverlayDuringUsage,
+      );
+      await prefs.setBool(
+        'content_enabled_quran',
+        settings.isQuranEnabled,
+      );
+      await prefs.setBool(
+        'content_enabled_adhkar',
+        settings.isAdhkarEnabled,
+      );
+      await prefs.setString(
+        'app_language',
+        settings.appLanguage ?? 'ar',
+      );
+      await prefs.setBool(
+        'onboarding_complete',
+        isOnboardingComplete(),
+      );
+
+      if (kDebugMode) {
+        final writtenValue = prefs.getInt('interruption_interval_minutes');
+        ErrorHandler.logInfo(
+          '[StorageService] ✓ Synced interval ${settings.interruptionIntervalMinutes} '
+          'to native (verified: $writtenValue)',
+        );
+      }
+    } catch (e) {
+      ErrorHandler.logError(
+        '[StorageService] Failed to sync settings to native: $e',
+        error: e,
+      );
     }
   }
 

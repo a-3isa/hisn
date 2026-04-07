@@ -173,31 +173,12 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     final perfLogger = PerformanceLogger();
     perfLogger.startPhase('Background Init');
 
-    // Request vital permissions if missed (User Requirement)
-    // try {
-    //   if (await Permission.notification.isDenied) {
-    //     await Permission.notification.request();
-    //   }
-    //   // Note: Location is needed for Prayer Times if not manually set
-    //   if (await Permission.location.isDenied) {
-    //     await Permission.location.request();
-    //   }
-    // } catch (e) {
-    //   if (kDebugMode) print('[Main] Error requesting permissions: $e');
-    // }
-
     try {
-      // ── Firebase + StorageService init (in parallel) ──
-      // Firebase.initializeApp() can take several seconds on warm starts; running
-      // it in parallel with StorageService.init() means the screen transition
-      // (which only requires storage) happens immediately — typically < 1 s —
-      // instead of waiting up to 10 s for Firebase before storage even starts.
+      // ── Firebase (fire-and-forget — never blocks the main init chain) ──
       ErrorHandler.setKey('firebase_init', 'pending');
       FirebaseMessaging.onBackgroundMessage(
         _firebaseMessagingBackgroundHandler,
       );
-
-      // Fire-and-forget — never blocks the main init chain.
       unawaited(
         FirebaseService()
             .safeInitialize()
@@ -209,23 +190,19 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
             }),
       );
 
-      // StorageService init runs concurrently with Firebase.
-      // failOpen: false — if storage is unavailable the error screen is shown.
+      // ══════════════════════════════════════════════════════════════════
+      // TIER 1 — Critical: StorageService must succeed before anything else
+      // ══════════════════════════════════════════════════════════════════
       if (!StorageService.isInitialized) {
         await _runInitStep(
           'StorageService.init',
-          timeout: const Duration(seconds: 4),
+          timeout: const Duration(seconds: 10),
           action: () => StorageService.init(),
           failOpen: false,
         );
       }
 
-      // Transition to the correct screen as soon as storage is ready — do NOT
-      // wait for QuranLibrary.init() which can take up to 12 s on first run
-      // (gzip decompression + jsonDecode on main isolate). Blocking here caused
-      // the onboarding splash to appear frozen for many seconds on warm starts
-      // where the Dart isolate is fresh (HesnMonitorService kept the process
-      // alive but the Flutter engine was recreated).
+      // Transition to the correct screen immediately after storage is ready.
       final showOnboarding = !StorageService.isOnboardingComplete();
       ErrorHandler.setKey('onboarding_complete', !showOnboarding);
       ErrorHandler.setKey(
@@ -246,53 +223,63 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         _didRecordMainAppOpen = true;
       }
 
-      // Load settings and blocked apps immediately
       final settings = StorageService.loadSettings();
       final blockedApps = StorageService.loadBlockedApps();
-
-      // Deferred Quran init: kept before ContentInitializer (which may need
-      // QuranLibrary data) but no longer blocks the screen transition above.
-      await _runInitStep(
-        'QuranLibrary.init',
-        timeout: const Duration(seconds: 12),
-        action: () => QuranLibrary.init(),
-      );
-
       ErrorHandler.logInfo(
         'Loaded ${blockedApps.length} blocked apps from storage',
       );
 
-      // CRITICAL FIX: Initialize and Start Monitoring IMMEDIATELY
-      // This ensures the service runs as the first thing when the home screen starts loading
-      await _runInitStep(
-        'AppMonitorService.initialize',
-        timeout: const Duration(seconds: 6),
-        action: () => AppMonitorService().initialize(blockedApps),
-      );
+      // ══════════════════════════════════════════════════════════════════
+      // TIER 2 — Heavy operations run IN PARALLEL instead of sequentially.
+      //
+      // Previously these ran one-after-another:
+      //   QuranLibrary.init (12s) → AppMonitorService (6+6+4=16s)
+      //   → DatabaseService (30s) = 58s worst-case.
+      //
+      // Now they overlap, so worst-case wall time = max(12,16,30) = 30s.
+      // ══════════════════════════════════════════════════════════════════
+      await Future.wait([
+        // QuranLibrary init
+        _runInitStep(
+          'QuranLibrary.init',
+          timeout: const Duration(seconds: 15),
+          action: () => QuranLibrary.init(),
+        ),
 
-      if (blockedApps.isNotEmpty) {
-        await _runInitStep(
-          'AppMonitorService.startMonitoring',
-          timeout: const Duration(seconds: 6),
-          action: () => AppMonitorService().startMonitoring(),
-        );
-      }
-      await _runInitStep(
-        'AppMonitorService.logNativeServiceHealthSnapshot',
-        timeout: const Duration(seconds: 4),
-        action: () => AppMonitorService().logNativeServiceHealthSnapshot(),
-      );
+        // AppMonitorService cluster: initialize → startMonitoring → logHealth
+        // These must run sequentially within the group but can overlap with
+        // QuranLibrary and DatabaseService.
+        () async {
+          await _runInitStep(
+            'AppMonitorService.initialize',
+            timeout: const Duration(seconds: 6),
+            action: () => AppMonitorService().initialize(blockedApps),
+          );
+          if (blockedApps.isNotEmpty) {
+            await _runInitStep(
+              'AppMonitorService.startMonitoring',
+              timeout: const Duration(seconds: 6),
+              action: () => AppMonitorService().startMonitoring(),
+            );
+          }
+          await _runInitStep(
+            'AppMonitorService.logNativeServiceHealthSnapshot',
+            timeout: const Duration(seconds: 4),
+            action: () => AppMonitorService().logNativeServiceHealthSnapshot(),
+          );
+        }(),
 
-      // Initialize Database (needed for content)
-      // Allow up to 30s: first-launch asset copy + index migration can be slow
-      // on low-end devices or emulators.
-      await _runInitStep(
-        'DatabaseService.initialize',
-        timeout: const Duration(seconds: 30),
-        action: () => DatabaseService().initialize(),
-      );
+        // DatabaseService initialization (asset copy + migration)
+        _runInitStep(
+          'DatabaseService.initialize',
+          timeout: const Duration(seconds: 30),
+          action: () => DatabaseService().initialize(),
+        ),
+      ]);
 
-      // Parallelize remaining initialization
+      // ══════════════════════════════════════════════════════════════════
+      // TIER 3 — Light parallel init (depends on DB + Quran being ready)
+      // ══════════════════════════════════════════════════════════════════
       await Future.wait([
         _runInitStep(
           'ContentInitializer.loadLocalContent',
@@ -315,20 +302,19 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         ),
       ]);
 
-      // CRITICAL FIX: Explicitly ensure settings are synced to native
-      // This fixes the race condition where native service starts before SharedPreferences is written
-      await _runInitStep(
-        'StorageService.saveSettings',
-        timeout: const Duration(seconds: 4),
-        action: () => StorageService.saveSettings(settings),
+      // Sync settings to native (non-blocking, best-effort)
+      unawaited(
+        _runInitStep(
+          'StorageService.saveSettings',
+          timeout: const Duration(seconds: 4),
+          action: () => StorageService.saveSettings(settings),
+        ).catchError((_) {}),
       );
 
       perfLogger.endPhase('Background Init');
 
       // Post-init tasks
       if (mounted) {
-        // OPTIMIZATION: Defer content scheduling to after first frame
-        // This allows the UI to render immediately
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           await _runInitStep(
             'ContentScheduler.scheduleNextContent',
@@ -355,8 +341,6 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
               action: () => StorageService.clearContentNeedsRefill(),
             );
           }
-
-          // Monitoring is already started above!
         });
       }
 
@@ -925,9 +909,31 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     // Setting another one would overwrite it (or be overwritten).
 
     // Check for pending navigation (cold start from overlay "Keep Reading")
-    _checkPendingNavigation(source: 'startup', withStartupDelay: true);
-    // Check for pending INTERRUPT (cold start) and show overlay if needed
-    _checkPendingInterrupt();
+    // and pending INTERRUPT (cold start) — both wrapped in unawaited() with
+    // timeout to prevent blocking initState(). On cold starts triggered by
+    // HesnMonitorService, the native side may be busy handling an
+    // accessibility event, causing the platform channel to queue the message
+    // and the Dart side to hang indefinitely.
+    unawaited(
+      _checkPendingNavigation(source: 'startup', withStartupDelay: true)
+          .timeout(const Duration(seconds: 5))
+          .catchError((Object e) {
+        ErrorHandler.logError(
+          '[Main] _checkPendingNavigation timed out/failed on startup',
+          error: e,
+        );
+      }),
+    );
+    unawaited(
+      _checkPendingInterrupt()
+          .timeout(const Duration(seconds: 5))
+          .catchError((Object e) {
+        ErrorHandler.logError(
+          '[Main] _checkPendingInterrupt timed out/failed on startup',
+          error: e,
+        );
+      }),
+    );
   }
 
   static const int _kPendingNavMaxRetries = 10;
