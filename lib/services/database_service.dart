@@ -376,9 +376,10 @@ class DatabaseService {
           await db.close();
         }
       } catch (e) {
-        if (kDebugMode) {
-          print('[DatabaseService] Error checking schema: $e. Forcing update.');
-        }
+        ErrorHandler.logError(
+          '[DatabaseService] Error checking schema: $e. Forcing update.',
+          error: e,
+        );
         shouldCopy = true;
       }
     }
@@ -426,9 +427,7 @@ class DatabaseService {
 
   /// Run migration to create indexes on a newly copied database
   Future<void> _runMigration(String path, String fileName) async {
-    if (kDebugMode) {
-      print('[DatabaseService] Running migration for $fileName');
-    }
+    ErrorHandler.logInfo('[DB] Running migration for $fileName');
 
     // Open in write mode to create indexes
     final db = await openDatabase(path, readOnly: false);
@@ -473,20 +472,17 @@ class DatabaseService {
       await db.close();
 
       if (needsMigration) {
-        if (kDebugMode) {
-          print(
-            '[DatabaseService] Indexes missing, running migration for $fileName',
-          );
-        }
+        ErrorHandler.logInfo('[DB] Indexes missing, migrating $fileName');
         await _runMigration(path, fileName);
       }
 
       _migrationCompleted.add(fileName);
     } catch (e) {
       await db.close();
-      if (kDebugMode) {
-        print('[DatabaseService] Error checking migration status: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error checking migration status: $e',
+        error: e,
+      );
     }
   }
 
@@ -509,9 +505,10 @@ class DatabaseService {
       );
       if (kDebugMode) print('[DatabaseService] Created idx_sura_aya');
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error creating Quran indexes: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error creating Quran indexes: $e',
+        error: e,
+      );
     }
   }
 
@@ -524,9 +521,10 @@ class DatabaseService {
       );
       if (kDebugMode) print('[DatabaseService] Created idx_category');
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error creating Hisn indexes: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error creating Hisn indexes: $e',
+        error: e,
+      );
     }
   }
 
@@ -615,7 +613,10 @@ class DatabaseService {
       }
     } catch (e) {
       if (kDebugMode) {
-        print('[DatabaseService] Error loading Surahs from DB: $e');
+        ErrorHandler.logError(
+          '[DatabaseService] Error loading Surahs from DB: $e',
+          error: e,
+        );
         print('[DatabaseService] Falling back to pure static data');
       }
 
@@ -792,9 +793,10 @@ class DatabaseService {
 
       return result;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error querying surah $surahId: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error querying surah $surahId: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -869,9 +871,10 @@ class DatabaseService {
 
       return result;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error querying page $pageNumber: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error querying page $pageNumber: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1044,9 +1047,10 @@ class DatabaseService {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error getting ayah $surah:$ayah: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error getting ayah $surah:$ayah: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1073,11 +1077,10 @@ class DatabaseService {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print(
-          '[DatabaseService] Error getting ayah at page $page, ayah $ayah: $e',
-        );
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error getting ayah at page $page, ayah $ayah: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1100,9 +1103,10 @@ class DatabaseService {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading tafseer: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading tafseer: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1142,9 +1146,10 @@ class DatabaseService {
         }
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error getting hizb quarters from DB: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error getting hizb quarters from DB: $e',
+        error: e,
+      );
     }
 
     _quartersCache = quarters;
@@ -1239,9 +1244,10 @@ class DatabaseService {
         );
       });
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading supplications: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading supplications: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1279,9 +1285,10 @@ class DatabaseService {
         );
       });
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading adhkar categories: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading adhkar categories: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1323,11 +1330,10 @@ class DatabaseService {
 
       return result;
     } catch (e) {
-      if (kDebugMode) {
-        print(
-          '[DatabaseService] Error loading adhkar for category $categoryId: $e',
-        );
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading adhkar for category $categoryId: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1361,9 +1367,10 @@ class DatabaseService {
         sortOrder: row['display_order'] as int? ?? 0,
       );
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error finding category "$name": $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error finding category "$name": $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1384,9 +1391,10 @@ class DatabaseService {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading adhkar $id: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading adhkar $id: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1420,11 +1428,10 @@ class DatabaseService {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) {
-        print(
-          '[DatabaseService] Error getting category for adhkar $adhkarId: $e',
-        );
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error getting category for adhkar $adhkarId: $e',
+        error: e,
+      );
       return null;
     }
   }
@@ -1447,9 +1454,10 @@ class DatabaseService {
         return AdhkarItem.fromDb(maps[i]);
       });
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error searching adhkar: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error searching adhkar: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1482,9 +1490,10 @@ class DatabaseService {
         return AdhkarItem.fromDb(maps[i]);
       });
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error loading favorites: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error loading favorites: $e',
+        error: e,
+      );
       return [];
     }
   }
@@ -1530,9 +1539,10 @@ class DatabaseService {
 
       return result;
     } catch (e) {
-      if (kDebugMode) {
-        print('[DatabaseService] Error querying multiple surahs: $e');
-      }
+      ErrorHandler.logError(
+        '[DatabaseService] Error querying multiple surahs: $e',
+        error: e,
+      );
       return [];
     }
   }

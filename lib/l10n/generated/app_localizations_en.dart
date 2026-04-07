@@ -586,4 +586,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appSelectionDeselectAll => 'Deselect all';
+
+  @override
+  String get quranTabSurahs => 'Surahs';
+
+  @override
+  String get quranTabPages => 'Pages';
+
+  @override
+  String get quranTabJuz => 'Juz';
+
+  @override
+  String quranPageLabel(int number) {
+    return 'Page $number';
+  }
+
+  @override
+  String quranJuzLabel(int number) {
+    return 'Juz $number';
+  }
+
+  @override
+  String quranHizbLabel(int number) {
+    return 'Hizb $number';
+  }
+
+  @override
+  String quranRubLabel(String quarter) {
+    return '$quarter';
+  }
 }

@@ -3,9 +3,14 @@ import 'dart:io' show Directory, File;
 import 'dart:typed_data' show Uint8List;
 
 import 'package:archive/archive.dart' show GZipDecoder;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart'
     show getApplicationDocumentsDirectory;
+
+// Top-level function required by compute() — isolates can only call
+// top-level or static functions.
+dynamic _jsonDecodeIsolate(String text) => jsonDecode(text);
 
 /// نسخة IO:
 /// - تفك ضغط `.json.gz` مرة واحدة ثم تحفظ النص المفكوك على القرص
@@ -41,6 +46,7 @@ class GzipJsonAssetService {
   final Future<String> Function()? documentsPathProvider;
 
   static final Map<String, Object?> _cache = <String, Object?>{};
+  static final Map<String, Object?> _jsonObjectCache = <String, Object?>{};
   static final Map<String, Future<String>> _inflightText =
       <String, Future<String>>{};
 
@@ -68,12 +74,25 @@ class GzipJsonAssetService {
     String? fallbackPlainAssetPath,
     bool? cache,
   }) async {
+    final useCache = cache ?? enableCacheByDefault;
+    if (useCache) {
+      final cached = _jsonObjectCache[assetPath];
+      if (cached != null) return cached;
+    }
+
     final text = await loadText(
       assetPath,
       fallbackPlainAssetPath: fallbackPlainAssetPath,
       cache: cache,
     );
-    return jsonDecode(text);
+
+    // jsonDecode is synchronous and CPU-bound for large JSON files.
+    // Offload to a background isolate so the main isolate stays responsive
+    // and Flutter can produce frames during Quran data loading.
+    final decoded = await compute(_jsonDecodeIsolate, text);
+
+    if (useCache) _jsonObjectCache[assetPath] = decoded;
+    return decoded;
   }
 
   Future<List<dynamic>> loadJsonList(
@@ -140,7 +159,10 @@ class GzipJsonAssetService {
     }
   }
 
-  static void clearCache() => _cache.clear();
+  static void clearCache() {
+    _cache.clear();
+    _jsonObjectCache.clear();
+  }
 
   Future<void> clearDiskCache() async {
     final dir = await _diskCacheDir();
@@ -232,7 +254,10 @@ class GzipJsonAssetService {
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
 
     if (assetPath.endsWith('.gz')) {
-      return decodeGzipBytesToString(bytes);
+      // GZipDecoder.decodeBytes() + utf8.decode() are synchronous and
+      // CPU-bound (Quran gz files are ~1 MB compressed). Offload to a
+      // background isolate so the main isolate can keep rendering frames.
+      return compute(GzipJsonAssetService.decodeGzipBytesToString, bytes);
     }
 
     return utf8.decode(bytes);

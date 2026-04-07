@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../utils/error_handler.dart';
 
 import '../models/content_item.dart';
 import 'storage_service.dart';
@@ -36,40 +37,33 @@ class ContentInitializer {
   /// **Background Update**: Fetch fresh content from API.
   /// Call this without awaiting it to avoid blocking UI.
   Future<void> syncWithApi() async {
-    if (kDebugMode) {
-      print('[ContentInitializer] 🔄 Starting background API sync...');
-    }
+    ErrorHandler.logInfo('[CONTENT] Background API sync started');
+    ErrorHandler.setKey('last_api_op', 'content_sync');
     try {
       final freshContent = await fetchFromApis();
 
       if (freshContent.isNotEmpty) {
+        ErrorHandler.setKey('last_api_status', 'success');
         if (kDebugMode) {
-          print(
-            '[ContentInitializer] ☁️ Fetched ${freshContent.length} fresh items from API',
+          debugPrint(
+            '[ContentInitializer] Fetched ${freshContent.length} fresh items from API',
           );
         }
 
-        // Save to storage for NEXT launch (or immediate reload if supported)
-        if (kDebugMode) {
-          print(
-            '[ContentInitializer] Background sync unimplemented without Storage (TODO)',
-          );
-        }
         // Disabled saving to storage as we removed Hive content storage
         // await StorageService.saveContentItems(freshContent);
         await StorageService.saveLastUpdateDate(DateTime.now());
-        if (kDebugMode) {
-          print('[ContentInitializer] ✅ Content updated in background');
-        }
+        ErrorHandler.logInfo('[CONTENT] Content sync complete');
       } else {
-        if (kDebugMode) {
-          print('[ContentInitializer] ⚠️ API returned empty content');
-        }
+        ErrorHandler.setKey('last_api_status', 'empty');
+        ErrorHandler.logWarning('[CONTENT] API sync returned empty content');
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[ContentInitializer] ❌ Background sync failed: $e');
-      }
+      ErrorHandler.setKey('last_api_status', 'error:${e.runtimeType}');
+      ErrorHandler.logError(
+        '[ContentInitializer] Background sync failed',
+        error: e,
+      );
       // No big deal, we have local content
     }
   }
@@ -110,9 +104,10 @@ class ContentInitializer {
 
       // We do NOT save to Hive anymore. Content assumes read-only from DB.
     } catch (e) {
-      if (kDebugMode) {
-        print('[ContentInitializer] Error loading content from DB: $e');
-      }
+      ErrorHandler.logError(
+        '[ContentInitializer] Error loading content from DB: $e',
+        error: e,
+      );
     }
 
     return allContent;
@@ -171,9 +166,10 @@ class ContentInitializer {
         );
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('[ContentInitializer] Error fetching from APIs: $e');
-      }
+      ErrorHandler.logError(
+        '[ContentInitializer] Error fetching from APIs: $e',
+        error: e,
+      );
     }
 
     return allContent;

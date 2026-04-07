@@ -115,8 +115,6 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-
-      // TODO: Verify persistence reliably (async timing, foldable layout)
     });
   });
 }

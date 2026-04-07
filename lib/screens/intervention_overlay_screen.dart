@@ -32,6 +32,7 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
   ContentItem? _content;
   bool _isLoading = true;
   PrayerTimes? _prayerTimes;
+  bool _chunkMarkedRead = false;
 
   // Animation
   late AnimationController _animationController;
@@ -78,10 +79,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
             setState(() {
               _isLoading = false;
             });
-            // Track that this content was actually displayed
-            await StorageService.addToRecentlyShownIds(scheduledContent.id);
+            // Progression deferred until user checks "read" (see _applyProgressIfMarkedRead).
             unawaited(_animationController.forward());
-            _scheduleNextContentInBackground();
           }
         } else {
           _log('⏳ Stale content detected, invalidating and reloading...');
@@ -194,20 +193,33 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     if (kDebugMode) print('[InterventionOverlay] $message');
   }
 
-  void _scheduleNextContentInBackground() {
-    if (Platform.isAndroid) return;
-    Future.microtask(() async {
-      try {
-        await StorageService.clearScheduledContent();
-        await ContentScheduler().scheduleNextContent();
-      } catch (e) {
-        _log('Background schedule error: $e');
+  Future<void> _applyProgressIfMarkedRead() async {
+    if (!_chunkMarkedRead) return;
+    final content = _content;
+    if (content == null || content.id == 'fallback') return;
+    try {
+      await StorageService.addToRecentlyShownIds(content.id);
+      if (content.isQuran &&
+          content.surahId != null &&
+          content.ayahNum != null) {
+        await StorageService.setLastReadFromVerse(
+          surah: content.surahId!,
+          ayah: content.ayahNum!,
+        );
+        if (Platform.isAndroid) {
+          await StorageService.notifyNativeQuranPositionUpdated();
+        }
       }
-    });
+      await StorageService.clearScheduledContent();
+      await ContentScheduler().scheduleNextContent(force: true);
+    } catch (e) {
+      _log('applyProgressIfMarkedRead error: $e');
+    }
   }
 
   Future<void> _handleContinue() async {
     _log('User chose to continue');
+    await _applyProgressIfMarkedRead();
     // Save stats...
     if (_content != null) {
       AnalyticsService().logUserAction(
@@ -360,130 +372,168 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
         borderRadius: BorderRadius.circular(32), // Clip for backdrop filter
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Icon
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppConstants.primaryGreen.withValues(alpha: 0.2),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  _content?.type == 'quran'
-                      ? Icons.menu_book_rounded
-                      : Icons.spa_rounded,
-                  color: AppConstants.primaryGreen,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // T004: Content/text body tappable for navigation (Arabic, transliteration, reference)
-              GestureDetector(
-                onTap: () {
-                  if (_content != null && _content!.hasNavigationData) {
-                    _handleNavigateToSource();
-                  }
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Arabic Text
-                    Text(
-                      _content?.arabic ?? '',
-                      style: AppThemes.arabicMedium.copyWith(
-                        fontSize: 26,
-                        color: const Color(0xFF2D3142), // Dark Blue-Grey
-                        height: 1.6,
-                      ),
-                      textAlign: TextAlign.center,
-                      textDirection: TextDirection.rtl,
-                    ),
-                    if (_content?.transliteration case final t?) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        t,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15,
-                          color: Color(0xFF4F5D75), // Soft Grey
-                          fontStyle: FontStyle.italic,
-                        ),
-                        textAlign: TextAlign.center,
+          child: AnimatedOpacity(
+            opacity: _chunkMarkedRead ? 0.88 : 1.0,
+            duration: const Duration(milliseconds: 200),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Icon
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppConstants.primaryGreen.withValues(alpha: 0.2),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
-                    const SizedBox(height: 24),
-                    // Reference / Footer
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppConstants.primaryGreen.withValues(
-                          alpha: 0.08,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        _content?.reference ?? '',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 12,
-                          color: AppConstants.primaryGreen.withValues(
-                            alpha: 0.8,
-                          ),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Navigation Button (Go to Source)
-              _buildNavigationButton(),
-
-              const SizedBox(height: 8),
-
-              // Continue Button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _handleContinue,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants
-                        .primaryGreen, // Keep primary green for action
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                   ),
-                  child: Text(
-                    LocaleHelper.isArabic ? 'وتابع للتطبيق' : 'Continue to App',
+                  child: Icon(
+                    _content?.type == 'quran'
+                        ? Icons.menu_book_rounded
+                        : Icons.spa_rounded,
+                    color: AppConstants.primaryGreen,
+                    size: 32,
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // T004: Content/text body tappable for navigation (Arabic, transliteration, reference)
+                GestureDetector(
+                  onTap: () {
+                    if (_content != null && _content!.hasNavigationData) {
+                      _handleNavigateToSource();
+                    }
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Arabic Text
+                      Text(
+                        _content?.arabic ?? '',
+                        style: AppThemes.arabicMedium.copyWith(
+                          fontSize: 26,
+                          color: _chunkMarkedRead
+                              ? const Color(0xFF8A8A8A)
+                              : const Color(0xFF2D3142),
+                          height: 1.6,
+                        ),
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.rtl,
+                      ),
+                      if (_content?.transliteration case final t?) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          t,
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 15,
+                            color: _chunkMarkedRead
+                                ? const Color(0xFF9E9E9E)
+                                : const Color(0xFF4F5D75),
+                            fontStyle: FontStyle.italic,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      // Reference / Footer
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryGreen.withValues(
+                            alpha: _chunkMarkedRead ? 0.04 : 0.08,
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _content?.reference ?? '',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 12,
+                            color: _chunkMarkedRead
+                                ? const Color(0xFF78909C)
+                                : AppConstants.primaryGreen.withValues(
+                                    alpha: 0.8,
+                                  ),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  value: _chunkMarkedRead,
+                  onChanged: (v) {
+                    setState(() => _chunkMarkedRead = v ?? false);
+                  },
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  checkColor: Colors.white,
+                  fillColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppConstants.primaryGreen;
+                    }
+                    return null;
+                  }),
+                  title: Text(
+                    LocaleHelper.isArabic ? "تم" : "Done",
                     style: TextStyle(
                       fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: const Color(0xFF2D3142),
                     ),
                   ),
                 ),
-              ),
-            ],
+
+                const SizedBox(height: 12),
+
+                // Navigation Button (Go to Source)
+                _buildNavigationButton(),
+
+                const SizedBox(height: 8),
+
+                // Continue Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _handleContinue,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppConstants
+                          .primaryGreen, // Keep primary green for action
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      LocaleHelper.isArabic
+                          ? 'وتابع للتطبيق'
+                          : 'Continue to App',
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -494,6 +544,8 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
     _log('User chose to navigate to source');
     final content = _content;
     if (content == null) return;
+
+    await _applyProgressIfMarkedRead();
 
     // Log analytics
     AnalyticsService().logUserAction(

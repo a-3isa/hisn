@@ -2,6 +2,7 @@
 // Screen for displaying search results for adhkar
 
 import 'package:flutter/material.dart';
+import '../utils/error_handler.dart';
 
 import '../models/adhkar_category.dart';
 import '../services/adhkar_service.dart';
@@ -39,7 +40,7 @@ class _AdhkarSearchResultsScreenState extends State<AdhkarSearchResultsScreen> {
         });
       }
     } catch (e) {
-      debugPrint('Error searching adhkar: $e');
+      ErrorHandler.logError('Error searching adhkar: $e', error: e);
       if (mounted) {
         setState(() {
           _isLoading = false;

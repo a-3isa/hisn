@@ -15,6 +15,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
 /**
@@ -76,6 +77,12 @@ class ContentReminderWorker(
                 .apply()
         }
 
+        /**
+         * Returns true when this worker should show content notifications.
+         * Now also returns true as a safety-net when HesnMonitorService SHOULD
+         * be running (blocked apps configured) but ISN'T — so content
+         * notifications keep flowing even when the OS kills the service.
+         */
         private fun shouldRunStandalone(context: Context): Boolean {
             val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
             val intervalMinutes = readIntPrefCompat(
@@ -85,7 +92,13 @@ class ContentReminderWorker(
             )
             val onboardingComplete = prefs.getBoolean(Constants.PrefKeys.ONBOARDING_COMPLETE, false)
             val remindersEnabled = onboardingComplete && intervalMinutes > 0
-            return remindersEnabled && !HesnMonitorService.shouldKeepRunning(context)
+            if (!remindersEnabled) return false
+
+            // Always run as a safety net — even when blocked apps exist.
+            // If HesnMonitorService is alive its own loop handles notifications;
+            // this worker becomes a harmless no-op because
+            // shouldShowContentNotification will return false (cooldowns).
+            return true
         }
 
         private fun readIntPrefCompat(
@@ -100,14 +113,25 @@ class ContentReminderWorker(
             }
         }
 
+        /** True when user has configured at least one blocked app (same JSON key as HesnMonitorService). */
+        private fun hasBlockedAppsConfigured(prefs: android.content.SharedPreferences): Boolean {
+            val json = prefs.getString(Constants.PrefKeys.BLOCKED_APPS_LIST, "[]") ?: "[]"
+            return try {
+                JSONArray(json).length() > 0
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         private fun ensureContentNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
                     "Content reminder",
-                    NotificationManager.IMPORTANCE_LOW
+                    NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                    description =
+                        "Verse or dhikr reminders; plays your default notification sound (adjust in system settings)"
                     enableLights(false)
                     enableVibration(false)
                 }
@@ -134,6 +158,30 @@ class ContentReminderWorker(
             }
 
             val intervalMs = intervalMinutes * 60 * 1000L
+            val overlayIntervalMinutes = readIntPrefCompat(
+                prefs,
+                Constants.PrefKeys.INTERRUPTION_INTERVAL_MINUTES,
+                0
+            )
+            val crossTypeMinutes = when {
+                overlayIntervalMinutes <= 0 || intervalMinutes <= 0 -> 0
+                else -> minOf(overlayIntervalMinutes, intervalMinutes)
+            }
+            if (crossTypeMinutes > 0) {
+                val crossTypeCooldownMs = crossTypeMinutes * 60 * 1000L
+                val lastOverlayShown = prefs.getLong(Constants.PrefKeys.LAST_OVERLAY_SHOWN_TIME, 0L)
+                if (lastOverlayShown > 0L && now - lastOverlayShown < crossTypeCooldownMs) {
+                    return false
+                }
+            }
+
+            // Parity with HesnMonitorService: no passive reminder while user is in / recently used a blocked app.
+            if (hasBlockedAppsConfigured(prefs)) {
+                val lastBlockedOpen = prefs.getLong(Constants.PrefKeys.LAST_BLOCKED_APP_OPEN_TIME, 0L)
+                if (lastBlockedOpen > 0L && now - lastBlockedOpen < intervalMs) {
+                    return false
+                }
+            }
 
             val lastDismiss = prefs.getLong(Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_DISMISS_TIME, 0L)
             if (lastDismiss == 0L) {
@@ -265,7 +313,8 @@ class ContentReminderWorker(
                     .setContentIntent(contentPending)
                     .setDeleteIntent(deletePending)
                     .setAutoCancel(true)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setDefaults(NotificationCompat.DEFAULT_SOUND)
                     .build()
 
                 val persisted = prefs.edit()
@@ -304,6 +353,18 @@ class ContentReminderWorker(
                     categoryName = content.categoryName,
                     adhkarId = content.adhkarId.takeIf { it > 0 }
                 )
+
+                // Refill Check: if scheduled content is now empty, set flag so Flutter refills on next open.
+                try {
+                    val scheduled = prefs.getString(Constants.PrefKeys.SCHEDULED_CONTENT, null)
+                    if (scheduled.isNullOrEmpty()) {
+                        prefs.edit().putBoolean(HesnMonitorService.KEY_CONTENT_NEEDS_REFILL, true).apply()
+                        Log.d(TAG, "Scheduled content empty after worker notification - set KEY_CONTENT_NEEDS_REFILL=true")
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error checking refill status after worker notification", e)
+                }
+
                 Log.d(TAG, "Standalone content reminder shown (${content.contentType})")
                 true
             } catch (e: Exception) {
@@ -318,6 +379,16 @@ class ContentReminderWorker(
             if (!shouldRunStandalone(applicationContext)) {
                 cancelPeriodic(applicationContext)
                 return Result.success()
+            }
+
+            // Safety-net: if monitor service should be running but isn't,
+            // try to restart it from this foreground (WorkManager) context.
+            if (HesnMonitorService.shouldKeepRunning(applicationContext)) {
+                try {
+                    HesnMonitorService.checkAndRestartIfNeeded(applicationContext)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to restart monitor service from worker", e)
+                }
             }
 
             maybeShowContentNotification(applicationContext)

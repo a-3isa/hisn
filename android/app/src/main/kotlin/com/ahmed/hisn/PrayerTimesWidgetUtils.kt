@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import java.text.SimpleDateFormat
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 
@@ -92,9 +91,9 @@ object PrayerTimesWidgetUtils {
         return localizeDigits(formatted, language)
     }
 
-    fun getHijriDateString(language: String, offsetDays: Int = 0): String {
+    fun getHijriDateString(language: String): String {
         return try {
-            val hijriDate = if (offsetDays == 0) HijrahDate.now() else HijrahDate.now().plus(offsetDays.toLong(), ChronoUnit.DAYS)
+            val hijriDate = HijrahDate.now()
             val locale = if (language == "ar") Locale("ar") else Locale.ENGLISH
             val formatter = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
             val formatted = hijriDate.format(formatter)

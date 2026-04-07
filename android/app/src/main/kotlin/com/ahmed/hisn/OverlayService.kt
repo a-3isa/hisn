@@ -224,6 +224,42 @@ class OverlayService : Service() {
     private var currentCategoryName: String = ""
     private var currentAdhkarId: Int = 0
 
+    /** Snapshot for deferred progression until user checks "mark as read". */
+    private var pendingOverlayContent: ContentWithMetadata? = null
+    private var pendingOverlayEventId: String? = null
+    private var chunkReadChecked: Boolean = false
+    private var overlayProgressApplied: Boolean = false
+
+    private fun resetOverlayProgressState() {
+        pendingOverlayContent = null
+        pendingOverlayEventId = null
+        chunkReadChecked = false
+        overlayProgressApplied = false
+    }
+
+    /**
+     * Advance indices / remove scheduled JSON only if the user marked the chunk read.
+     * Sends [ACTION_OVERLAY_SHOWN] after consume so prefetch uses updated cursors.
+     */
+    private fun finalizeOverlayProgressIfRead() {
+        if (!chunkReadChecked || overlayProgressApplied) return
+        val content = pendingOverlayContent ?: return
+        val eventId = pendingOverlayEventId ?: return
+        try {
+            ContentProgressCoordinator.consumeProvidedContent(
+                context = applicationContext,
+                channel = ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED,
+                eventId = eventId,
+                content = content
+            )
+            overlayProgressApplied = true
+            sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
+            Log.d(TAG, "Overlay progression applied (chunk marked read)")
+        } catch (e: Exception) {
+            Log.e(TAG, "finalizeOverlayProgressIfRead failed", e)
+        }
+    }
+
     private fun showOverlay() {
         if (overlayView != null) {
             Log.d(TAG, "Overlay already exists, skipping")
@@ -237,6 +273,8 @@ class OverlayService : Service() {
             Log.d(TAG, "Dismiss in progress, cannot show overlay") 
             return
         }
+
+        resetOverlayProgressState()
         
         // Accessibility suppression check REMOVED
         
@@ -358,9 +396,17 @@ class OverlayService : Service() {
             },
             android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         )
+        params.gravity = Gravity.TOP or Gravity.START
+        params.x = 0
+        params.y = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            params.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         
         // Show container immediately but invisible first
         try {
@@ -383,30 +429,28 @@ class OverlayService : Service() {
             return
         }
         
-        Log.d(TAG, "Loading content through progression coordinator")
+        Log.d(TAG, "Loading overlay content (progression deferred until mark-as-read)")
 
-        // Load content in background, then consume/advance only after successful render.
+        // Load content in background; consume/advance only on dismiss if user checked "read".
         Thread {
             try {
                 val eventId = ContentProgressCoordinator.newEventId(
                     ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED
                 )
-                val contentData = ContentManager.getContentWithMetadata(applicationContext)
+                val contentData = ContentManager.getContentWithMetadata(
+                    applicationContext,
+                    consumeScheduledJson = false
+                )
                  
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (isDestroyed || overlayView == null) return@post // Service might have been stopped
 
                     try {
+                        pendingOverlayContent = contentData
+                        pendingOverlayEventId = eventId
                         renderOverlayContent(container, contentData)
                         overlayRenderCompleted = true
                         cancelOverlayRenderTimeout()
-                        ContentProgressCoordinator.consumeProvidedContent(
-                            context = applicationContext,
-                            channel = ContentProgressCoordinator.CHANNEL_OVERLAY_RENDERED,
-                            eventId = eventId,
-                            content = contentData
-                        )
-                        sendBroadcast(Intent(ACTION_OVERLAY_SHOWN))
 
                         container.post {
                             container.requestFocus()
@@ -481,6 +525,7 @@ class OverlayService : Service() {
             Log.d(TAG, "Dismiss already in progress, ignoring")
             return
         }
+        finalizeOverlayProgressIfRead()
         dismissInProgress = true
         cancelOverlayRenderTimeout()
         
@@ -525,6 +570,7 @@ class OverlayService : Service() {
         if (dismissInProgress) {
             return
         }
+        finalizeOverlayProgressIfRead()
         dismissInProgress = true
         cancelOverlayRenderTimeout()
         
@@ -870,8 +916,7 @@ class OverlayService : Service() {
             elevation = dpf(6f)
         }
         
-        // Arabic text
-        cardContainer.addView(android.widget.TextView(applicationContext).apply {
+        val arabicContentTv = android.widget.TextView(applicationContext).apply {
             text = arabicText
             setTextColor(android.graphics.Color.parseColor("#F5F5F5"))
             textSize = dynamicTextSize
@@ -880,7 +925,8 @@ class OverlayService : Service() {
             typeface = android.graphics.Typeface.SERIF
             setPadding(dp(8), dp(8), dp(8), dp(16))
             setLineSpacing(dpf(8f), 1.35f)
-        })
+        }
+        cardContainer.addView(arabicContentTv)
         
         // Gradient divider
         cardContainer.addView(android.view.View(applicationContext).apply {
@@ -899,8 +945,7 @@ class OverlayService : Service() {
             )
         })
         
-        // Reference text (Quran: always Arabic surah name; adhkar: as from content)
-        cardContainer.addView(android.widget.TextView(applicationContext).apply {
+        val referenceContentTv = android.widget.TextView(applicationContext).apply {
             text = referenceText
             setTextColor(android.graphics.Color.parseColor(accentColor))
             textSize = 11f * textScaleFactor
@@ -908,7 +953,55 @@ class OverlayService : Service() {
             textDirection = if (isQuran) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
             letterSpacing = 0.06f
+        }
+        cardContainer.addView(referenceContentTv)
+
+        var tapHintTv: android.widget.TextView? = null
+
+        fun applyReadVisuals(read: Boolean) {
+            if (read) {
+                arabicContentTv.setTextColor(android.graphics.Color.parseColor("#808080"))
+                referenceContentTv.setTextColor(android.graphics.Color.parseColor("#607D8B"))
+                cardContainer.alpha = 0.88f
+                tapHintTv?.setTextColor(android.graphics.Color.argb(0x70, 0x80, 0x80, 0x80))
+            } else {
+                arabicContentTv.setTextColor(android.graphics.Color.parseColor("#F5F5F5"))
+                referenceContentTv.setTextColor(android.graphics.Color.parseColor(accentColor))
+                cardContainer.alpha = 1f
+                tapHintTv?.setTextColor(android.graphics.Color.parseColor("#D0FFFFFF"))
+            }
+        }
+
+        val markReadRow = android.widget.LinearLayout(applicationContext).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        markReadRow.addView(android.widget.CheckBox(applicationContext).apply {
+            text = localizedContext.getString(R.string.overlay_mark_chunk_read)
+            setTextColor(android.graphics.Color.parseColor("#E8FFFFFF"))
+            textSize = 13f * textScaleFactor
+            buttonTintList = android.content.res.ColorStateList.valueOf(
+                android.graphics.Color.parseColor(goldColor)
+            )
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            textDirection = if (isArabic) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
+            setOnCheckedChangeListener { _, isChecked ->
+                chunkReadChecked = isChecked
+                applyReadVisuals(isChecked)
+            }
         })
+        cardContainer.addView(markReadRow)
         
         // T005: Content body (Arabic, reference, transliteration) tappable for navigation
         cardContainer.isClickable = true
@@ -931,7 +1024,7 @@ class OverlayService : Service() {
                 }
                 setBackgroundColor(android.graphics.Color.parseColor("#30FFFFFF"))
             })
-            cardContainer.addView(android.widget.TextView(applicationContext).apply {
+            val hint = android.widget.TextView(applicationContext).apply {
                 text = localizedContext.getString(R.string.tap_to_keep_reading)
                 setTextColor(android.graphics.Color.parseColor("#D0FFFFFF"))
                 textSize = 12f * textScaleFactor
@@ -939,7 +1032,9 @@ class OverlayService : Service() {
                 textDirection = if (isArabic) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
                 typeface = android.graphics.Typeface.SERIF
                 setPadding(dp(8), dp(6), dp(8), dp(4))
-            })
+            }
+            tapHintTv = hint
+            cardContainer.addView(hint)
         }
         
         // ===== PROGRESS TRACKER (NEW FEATURE) =====

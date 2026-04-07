@@ -1153,6 +1153,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deselect all'**
   String get appSelectionDeselectAll;
+
+  /// No description provided for @quranTabSurahs.
+  ///
+  /// In en, this message translates to:
+  /// **'Surahs'**
+  String get quranTabSurahs;
+
+  /// No description provided for @quranTabPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get quranTabPages;
+
+  /// No description provided for @quranTabJuz.
+  ///
+  /// In en, this message translates to:
+  /// **'Juz'**
+  String get quranTabJuz;
+
+  /// No description provided for @quranPageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {number}'**
+  String quranPageLabel(int number);
+
+  /// No description provided for @quranJuzLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Juz {number}'**
+  String quranJuzLabel(int number);
+
+  /// No description provided for @quranHizbLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hizb {number}'**
+  String quranHizbLabel(int number);
+
+  /// No description provided for @quranRubLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{quarter}'**
+  String quranRubLabel(String quarter);
 }
 
 class _AppLocalizationsDelegate

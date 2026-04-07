@@ -47,8 +47,9 @@ class AyahMenuDialog extends StatelessWidget {
   Widget build(BuildContext overlayContext) {
     final rootContext = context;
     final localeCode = Localizations.localeOf(overlayContext).languageCode;
-    final setLastReadTooltip =
-        localeCode == 'ar' ? 'تحديد كآخر موضع قراءة' : 'Set as last read';
+    final setLastReadTooltip = localeCode == 'ar'
+        ? 'تحديد كآخر موضع قراءة'
+        : 'Set as last read';
 
     void close() {
       QuranCtrl.instance.state.isShowMenu.value = false;
@@ -56,19 +57,26 @@ class AyahMenuDialog extends StatelessWidget {
     }
 
     final themed = AyahLongClickTheme.of(overlayContext)?.style;
-    final s = themed ??
+    final s =
+        themed ??
         AyahMenuStyle.defaults(isDark: isDark, context: overlayContext);
 
     // الحصول على نمط الصوت / Get audio style
-    final sAudio =
-        AyahAudioStyle.defaults(isDark: isDark, context: overlayContext);
+    final sAudio = AyahAudioStyle.defaults(
+      isDark: isDark,
+      context: overlayContext,
+    );
 
     // محاولة الحصول على نمط مدير التحميل من الثيم أولاً / Try to get download manager style from theme first
-    final themedDownloadManager =
-        AyahDownloadManagerTheme.of(overlayContext)?.style;
-    final sDownloadManager = themedDownloadManager ??
+    final themedDownloadManager = AyahDownloadManagerTheme.of(
+      overlayContext,
+    )?.style;
+    final sDownloadManager =
+        themedDownloadManager ??
         AyahDownloadManagerStyle.defaults(
-            isDark: isDark, context: overlayContext);
+          isDark: isDark,
+          context: overlayContext,
+        );
 
     final List<Widget> customMenuItems = s.customMenuItems ?? const [];
 
@@ -77,11 +85,13 @@ class AyahMenuDialog extends StatelessWidget {
     final padding = MediaQuery.of(overlayContext).padding;
 
     // حساب العرض الفعلي للحوار بناءً على المحتوى / Calculate actual dialog width based on content
-    int itemsCount = 5 +
+    int itemsCount =
+        5 +
         customMenuItems
             .length; // عدد الأيقونات الأساسية (3 ألوان + نسخ + تفسير) / Basic icons count
     if (customMenuItems.isNotEmpty) itemsCount += customMenuItems.length;
-    double dialogWidth = (itemsCount * 40) +
+    double dialogWidth =
+        (itemsCount * 40) +
         (itemsCount * 16) +
         40; // عرض كل أيقونة + التباعد + الهوامش / Icon width + spacing + margins
     double dialogHeight = 80; // ارتفاع الحوار / Dialog height
@@ -93,26 +103,30 @@ class AyahMenuDialog extends StatelessWidget {
     if (left < padding.left + 10) {
       left = padding.left + 10; // هامش من الحافة اليسرى / Left margin
     } else if (left + dialogWidth > screenSize.width - padding.right - 10) {
-      left = screenSize.width -
+      left =
+          screenSize.width -
           padding.right -
           dialogWidth -
           10; // هامش من الحافة اليمنى / Right margin
     }
 
     // حساب الموضع العمودي مع التأكد من البقاء داخل الشاشة / Calculate vertical position ensuring it stays within screen
-    double top = position.dy -
+    double top =
+        position.dy -
         dialogHeight +
         10; // زيادة المسافة إلى 10 بكسل / Increase distance to 10 pixels
 
     // التحقق من الحافة العلوية / Check top edge
     if (top < padding.top + 10) {
-      top = position.dy +
+      top =
+          position.dy +
           10; // إظهار الحوار تحت النقر مع مسافة أقل / Show dialog below tap with less distance
     }
 
     // التحقق من الحافة السفلية / Check bottom edge
     if (top + dialogHeight > screenSize.height - padding.bottom - 10) {
-      top = screenSize.height -
+      top =
+          screenSize.height -
           padding.bottom -
           dialogHeight -
           10; // هامش من الحافة السفلى / Bottom margin
@@ -132,25 +146,31 @@ class AyahMenuDialog extends StatelessWidget {
               left: left,
               child: Container(
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.all(
-                        Radius.circular(s.outerBorderRadius ?? 8.0)),
-                    color: s.backgroundColor,
-                    boxShadow: s.boxShadow),
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(s.outerBorderRadius ?? 8.0),
+                  ),
+                  color: s.backgroundColor,
+                  boxShadow: s.boxShadow,
+                ),
                 child: Container(
-                  padding: s.padding ??
+                  padding:
+                      s.padding ??
                       const EdgeInsets.symmetric(
-                          horizontal: 6.0, vertical: 2.0),
+                        horizontal: 6.0,
+                        vertical: 2.0,
+                      ),
                   margin: s.margin ?? const EdgeInsets.all(4.0),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.all(
-                        Radius.circular(s.borderRadius ?? 6.0)),
+                      Radius.circular(s.borderRadius ?? 6.0),
+                    ),
                     border: Border.all(
                       width: s.borderWidth ?? 2.0,
-                      color: s.borderColor ??
-                          Theme.of(overlayContext)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.1),
+                      color:
+                          s.borderColor ??
+                          Theme.of(
+                            overlayContext,
+                          ).colorScheme.primary.withValues(alpha: 0.1),
                     ),
                   ),
                   child: Row(
@@ -159,9 +179,9 @@ class AyahMenuDialog extends StatelessWidget {
                     children: () {
                       final List<Widget> widgets = [];
                       Widget divider() => overlayContext.verticalDivider(
-                            height: s.dividerHeight,
-                            color: s.dividerColor,
-                          );
+                        height: s.dividerHeight,
+                        color: s.dividerColor,
+                      );
 
                       void addDividerIfNeeded() {
                         if (widgets.isNotEmpty) widgets.add(divider());
@@ -213,7 +233,10 @@ class AyahMenuDialog extends StatelessWidget {
                                   surah: resolvedSurah,
                                   ayah: a.ayahNumber,
                                   page: QuranCtrl
-                                      .instance.state.currentPageNumber.value,
+                                      .instance
+                                      .state
+                                      .currentPageNumber
+                                      .value,
                                 );
                               },
                               child: Icon(
@@ -242,7 +265,9 @@ class AyahMenuDialog extends StatelessWidget {
                                 ayahDownloadManagerStyle: sDownloadManager,
                                 isDarkMode: isDark,
                               );
-                              log('Second Menu Child Tapped: ${ayah!.ayahUQNumber}');
+                              log(
+                                'Second Menu Child Tapped: ${ayah!.ayahUQNumber}',
+                              );
                             },
                             child: Icon(
                               s.playIconData,
@@ -269,7 +294,9 @@ class AyahMenuDialog extends StatelessWidget {
                                 ayahDownloadManagerStyle: sDownloadManager,
                                 isDarkMode: isDark,
                               );
-                              log('Second Menu Child Tapped: ${ayah!.ayahUQNumber}');
+                              log(
+                                'Second Menu Child Tapped: ${ayah!.ayahUQNumber}',
+                              );
                             },
                             child: Icon(
                               s.playAllIconData,
@@ -313,7 +340,8 @@ class AyahMenuDialog extends StatelessWidget {
                           GestureDetector(
                             onTap: () {
                               Clipboard.setData(
-                                  ClipboardData(text: ayah!.text));
+                                ClipboardData(text: ayah!.text),
+                              );
                               close();
                             },
                             child: Icon(
@@ -326,42 +354,42 @@ class AyahMenuDialog extends StatelessWidget {
                       }
 
                       // أزرار العلامات المرجعية
-                      if (s.showBookmarkButtons ?? true) {
-                        final colors = s.bookmarkColorCodes ??
-                            const [
-                              0xAAFFD354,
-                              0xAAF36077,
-                              0xAA00CD00,
-                            ];
-                        for (final colorCode in colors) {
-                          widgets.add(
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: s.iconHorizontalPadding ?? 8.0,
-                              ),
-                              child: GestureDetector(
-                                onTap: () {
-                                  BookmarksCtrl.instance.saveBookmark(
-                                    surahName: QuranCtrl.instance
-                                        .getSurahDataByAyah(ayah!)
-                                        .arabicName,
-                                    ayahNumber: ayah!.ayahNumber,
-                                    ayahId: ayah!.ayahUQNumber,
-                                    page: ayah!.page,
-                                    colorCode: colorCode,
-                                  );
-                                  close();
-                                },
-                                child: Icon(
-                                  s.bookmarkIconData,
-                                  color: Color(colorCode),
-                                  size: s.iconSize,
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                      }
+                      // if (s.showBookmarkButtons ?? true) {
+                      //   final colors = s.bookmarkColorCodes ??
+                      //       const [
+                      //         0xAAFFD354,
+                      //         0xAAF36077,
+                      //         0xAA00CD00,
+                      //       ];
+                      //   for (final colorCode in colors) {
+                      //     widgets.add(
+                      //       Padding(
+                      //         padding: EdgeInsets.symmetric(
+                      //           horizontal: s.iconHorizontalPadding ?? 8.0,
+                      //         ),
+                      //         child: GestureDetector(
+                      //           onTap: () {
+                      //             BookmarksCtrl.instance.saveBookmark(
+                      //               surahName: QuranCtrl.instance
+                      //                   .getSurahDataByAyah(ayah!)
+                      //                   .arabicName,
+                      //               ayahNumber: ayah!.ayahNumber,
+                      //               ayahId: ayah!.ayahUQNumber,
+                      //               page: ayah!.page,
+                      //               colorCode: colorCode,
+                      //             );
+                      //             close();
+                      //           },
+                      //           child: Icon(
+                      //             s.bookmarkIconData,
+                      //             color: Color(colorCode),
+                      //             size: s.iconSize,
+                      //           ),
+                      //         ),
+                      //       ),
+                      //     );
+                      //   }
+                      // }
 
                       return widgets;
                     }(),

@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
 
@@ -25,6 +26,7 @@ class MainActivity: AudioServiceActivity() {
         // HesnMonitorService. Used to distinguish true cold starts (new Dart
         // isolate) from engine-reuse starts (Dart already running).
         private var enginePreviouslyConfigured = false
+        const val ENGINE_ID = "hisn_main_engine"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -425,8 +427,17 @@ class MainActivity: AudioServiceActivity() {
         setIntent(launcherIntent())
     }
 
+    // Return the already-initialized engine so AudioServiceActivity reuses it
+    // instead of creating a second FlutterEngine (which re-triggers native lib
+    // loading via ReLinker and crashes on tampered/XPosed devices where APK
+    // introspection returns empty ABI directories).
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        return FlutterEngineCache.getInstance().get(ENGINE_ID) ?: super.provideFlutterEngine(context)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FlutterEngineCache.getInstance().put(ENGINE_ID, flutterEngine)
         // Start with no pending nav so launcher open never uses stale state
         pendingNavigationArgs = null
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
@@ -689,9 +700,10 @@ class MainActivity: AudioServiceActivity() {
             val channel = NotificationChannel(
                 HesnMonitorService.CONTENT_NOTIFICATION_CHANNEL_ID,
                 "Content reminder",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Verse or dhikr when you haven't opened a blocked app for a while"
+                description =
+                    "Verse or dhikr reminders; plays your default notification sound (adjust in system settings)"
                 enableLights(false)
                 enableVibration(false)
             }
@@ -772,7 +784,8 @@ class MainActivity: AudioServiceActivity() {
             .setContentIntent(contentPending)
             .setDeleteIntent(deletePending)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND)
             .build()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(HesnMonitorService.CONTENT_NOTIFICATION_ID, notification)

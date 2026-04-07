@@ -83,6 +83,7 @@ class ScreenTimeService {
     // T006: Start DeviceActivity monitoring so eventDidReachThreshold fires in DeviceActivityMonitor extension
     func startDeviceActivityMonitoring(selection: FamilyActivitySelection) {
         guard !selection.applicationTokens.isEmpty else {
+            os_log("Skipping DeviceActivity monitoring: empty token selection", log: logger, type: .info)
             stopDeviceActivityMonitoring()
             return
         }
@@ -98,7 +99,14 @@ class ScreenTimeService {
         let center = DeviceActivityCenter()
         do {
             try center.startMonitoring(deviceActivityName, during: schedule, events: [deviceActivityEventName: event])
-            os_log("Started DeviceActivity monitoring for %d apps", log: logger, type: .info, selection.applicationTokens.count)
+            os_log(
+                "Started DeviceActivity monitoring for %d apps (event=%{public}@ activity=%{public}@)",
+                log: logger,
+                type: .info,
+                selection.applicationTokens.count,
+                "\(deviceActivityEventName.rawValue)",
+                "\(deviceActivityName.rawValue)"
+            )
         } catch {
             os_log("Failed to start DeviceActivity monitoring: %{public}@", log: logger, type: .error, error.localizedDescription)
         }

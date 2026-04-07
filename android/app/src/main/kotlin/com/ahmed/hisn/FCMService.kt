@@ -44,7 +44,6 @@ class FCMService : FirebaseMessagingService() {
         val type = remoteMessage.data["type"]
         val route = remoteMessage.data["revive_route"] ?: "unknown"
         val source = remoteMessage.data["revive_source"] ?: "unknown"
-        sendFcmReceivedNotification(type, route, source, remoteMessage.messageId)
         Log.i(
             TAG,
             "FCM payload diagnostics: type=$type route=$route source=$source messageId=${remoteMessage.messageId}"
@@ -70,7 +69,7 @@ class FCMService : FirebaseMessagingService() {
         try {
             wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
             Log.i(TAG, "Received health_check ping via FCM")
-            handleHealthCheck()
+            handleHealthCheck(type, route, source, remoteMessage.messageId)
         } catch (e: Exception) {
             Log.e(TAG, "Error processing FCM health_check", e)
         } finally {
@@ -154,7 +153,12 @@ class FCMService : FirebaseMessagingService() {
         }
     }
 
-    private fun handleHealthCheck() {
+    private fun handleHealthCheck(
+        type: String?,
+        route: String?,
+        source: String?,
+        messageId: String?
+    ) {
         if (!HesnMonitorService.shouldKeepRunning(applicationContext)) {
             clearRestartFlags()
             ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
@@ -176,8 +180,10 @@ class FCMService : FirebaseMessagingService() {
             return
         }
 
+        // Service is down and could not be restarted from background — notify user to open the app.
         markRestartNeeded()
         ServiceHealthAnalytics.record("fcm", applicationContext, success = false)
+        sendFcmReceivedNotification(type, route, source, messageId)
         sendServiceDownNotification()
         Log.w(TAG, "HesnMonitorService restart deferred; user foreground launch required")
     }

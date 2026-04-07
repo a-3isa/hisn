@@ -95,9 +95,11 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     try {
       Map<String, double>? loc = await PrayerServiceHelper.getCurrentLocation();
       if (loc == null) {
-        final pos = await LocationService().determinePosition();
-        if (pos != null) {
+        try {
+          final pos = await LocationService().determinePosition();
           loc = {'latitude': pos.latitude, 'longitude': pos.longitude};
+        } catch (_) {
+          // LocationService now throws on failure — fall through
         }
       }
       if (loc != null) {
@@ -181,7 +183,9 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppConstants.textSecondary.withValues(alpha: 0.7),
+                        color: AppConstants.textSecondary.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     )
                   else
@@ -189,7 +193,9 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
                       icon: Icon(
                         Icons.refresh_rounded,
                         size: 20,
-                        color: AppConstants.textSecondary.withValues(alpha: 0.7),
+                        color: AppConstants.textSecondary.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                       onPressed: _onRefresh,
                       padding: EdgeInsets.zero,

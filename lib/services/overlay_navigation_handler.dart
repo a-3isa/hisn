@@ -3,6 +3,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../utils/error_handler.dart';
 
 import 'database_service.dart';
 import '../models/adhkar_category.dart';
@@ -32,12 +33,14 @@ class OverlayNavigationHandler {
     final contentType = args['contentType'] as String?;
 
     if (contentType == 'quran') {
+      ErrorHandler.setKey('current_screen', 'quran');
       await _navigateToQuran(args, navigator, contextForSnackBar);
       return;
     }
     if (contentType == 'supplication' ||
         contentType == 'adhkar' ||
         contentType == 'hisn') {
+      ErrorHandler.setKey('current_screen', 'adhkar_detail');
       await _navigateToAdhkar(args, navigator, contextForSnackBar);
       return;
     }
@@ -45,6 +48,7 @@ class OverlayNavigationHandler {
     if (kDebugMode) {
       debugPrint('[OverlayNav] Unknown content type: $contentType');
     }
+    ErrorHandler.setKey('current_screen', 'home');
     _navigateToHome(navigator);
   }
 
@@ -56,9 +60,10 @@ class OverlayNavigationHandler {
         (route) => false,
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Fallback to home failed: $e');
-      }
+      ErrorHandler.logError(
+        '[OverlayNav] Fallback to home failed: $e',
+        error: e,
+      );
     }
   }
 
@@ -131,9 +136,7 @@ class OverlayNavigationHandler {
         (route) => route.isFirst,
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Navigation error: $e');
-      }
+      ErrorHandler.logError('[OverlayNav] Navigation error: $e', error: e);
       _navigateToHome(navigator);
     }
   }
@@ -182,9 +185,7 @@ class OverlayNavigationHandler {
         _navigateToHome(navigator);
       }
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[OverlayNav] Navigation error: $e');
-      }
+      ErrorHandler.logError('[OverlayNav] Navigation error: $e', error: e);
       _navigateToHome(navigator);
     }
   }
