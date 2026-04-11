@@ -469,7 +469,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
                           TextButton.icon(
                             onPressed: _isRetrying || _isClearingData
                                 ? null
-                                : _showClearDataAndRetryDialog,
+                                : () => _showClearDataAndRetryDialog(context),
                             icon: _isClearingData
                                 ? const SizedBox(
                                     width: 18,
@@ -499,10 +499,10 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
   }
 
   /// Clear all app data and retry initialization (for persistent failures)
-  Future<void> _showClearDataAndRetryDialog() async {
-    final l10n = AppLocalizations.of(context);
+  Future<void> _showClearDataAndRetryDialog(BuildContext innerContext) async {
+    final l10n = AppLocalizations.of(innerContext);
     final confirmed = await showDialog<bool>(
-      context: context,
+      context: innerContext,
       builder: (ctx) => AlertDialog(
         title: Text(l10n?.startupClearDataRetryTitle ?? 'Clear Data & Retry?'),
         content: Text(
