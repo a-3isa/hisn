@@ -1,6 +1,4 @@
-// lib/services/adhkar_service.dart
-// Business logic for adhkar management
-
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../models/adhkar_category.dart';
@@ -35,15 +33,36 @@ class AdhkarService with WidgetsBindingObserver {
 
   bool _isInitialized = false;
 
+  // Re-entrancy guard: prevents concurrent initialize() calls from both the
+  // background init chain (Tier 3) and AdhkarDetailScreen._loadAdhkar().
+  Completer<void>? _initCompleter;
+
   /// Initialize the service
   Future<void> initialize() async {
     if (_isInitialized) return;
 
-    WidgetsBinding.instance.addObserver(this);
-    await _loadCounters();
-    await _checkResets();
-    _isInitialized = true;
-    debugPrint('[AdhkarService] Initialized');
+    // If another initialize() is already in-flight, wait on it.
+    if (_initCompleter != null) {
+      if (kDebugMode) {
+        debugPrint('[AdhkarService] init already in progress, waiting...');
+      }
+      return _initCompleter!.future;
+    }
+
+    _initCompleter = Completer<void>();
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      await _loadCounters();
+      await _checkResets();
+      _isInitialized = true;
+      _initCompleter!.complete();
+      debugPrint('[AdhkarService] Initialized');
+    } catch (e) {
+      _initCompleter!.completeError(e);
+      rethrow;
+    } finally {
+      _initCompleter = null;
+    }
   }
 
   @override

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+// NOTE: StorageService import is for reusing its SharedPreferences instance
+// to avoid the deadlock described below in _getPrefs().
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
@@ -8,6 +10,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/quran_pages.dart';
+import 'storage_service.dart' show StorageService;
 import '../models/adhkar_category.dart';
 import '../models/content_item.dart';
 import '../models/quran_verse.dart';
@@ -128,6 +131,11 @@ class DatabaseService {
   Future<Database>? _quranDbFuture;
   Future<Database>? _hisnDbFuture;
 
+  // Re-entrancy guard: prevents overlapping initialize() calls from creating
+  // parallel SharedPreferences / asset-copy work.
+  Completer<void>? _initCompleter;
+  bool _initialized = false;
+
   // Flag to track if page column exists (checked once during init)
   bool? _hasPageColumn;
 
@@ -199,8 +207,24 @@ class DatabaseService {
   }
 
   /// Ensure both databases are initialized and copied from assets if needed
-  /// Uses parallel initialization for faster startup
+  /// Uses parallel initialization for faster startup.
+  ///
+  /// Protected by a Completer guard so concurrent callers (e.g. background
+  /// init + AdhkarDetailScreen) wait on the same Future instead of racing.
   Future<void> initialize() async {
+    if (_initialized) return;
+
+    // If another initialize() is already in-flight, piggyback on it.
+    if (_initCompleter != null) {
+      if (kDebugMode) {
+        debugPrint(
+          '[DatabaseService] initialize already in progress, waiting...',
+        );
+      }
+      return _initCompleter!.future;
+    }
+
+    _initCompleter = Completer<void>();
     final stopwatch = Stopwatch()..start();
     try {
       debugPrint(
@@ -218,14 +242,20 @@ class DatabaseService {
         Future.delayed(const Duration(seconds: 1), () => _verifyIndexes());
       }
 
+      _initialized = true;
+      _initCompleter!.complete();
+
       debugPrint(
         '[${DateTime.now()}] [DatabaseService] ✓ Initialization complete in ${stopwatch.elapsedMilliseconds}ms',
       );
     } catch (e) {
+      _initCompleter!.completeError(e);
       debugPrint(
         '[${DateTime.now()}] [DatabaseService] ❌ Initialization failed: $e',
       );
       rethrow;
+    } finally {
+      _initCompleter = null;
     }
   }
 
@@ -238,6 +268,8 @@ class DatabaseService {
     _quranDbFuture = null;
     _hisnDbFuture = null;
     _hasPageColumn = null;
+    _initialized = false;
+    _initCompleter = null;
     // Clearing caches is also a good idea on retry
     clearCache();
   }
@@ -335,10 +367,36 @@ class DatabaseService {
     }
   }
 
+  /// Get SharedPreferences without triggering a new getInstance() call.
+  ///
+  /// CRITICAL FIX: Previously, _initDatabase called
+  /// SharedPreferences.getInstance() directly for EACH database file.
+  /// Since DatabaseService.initialize() runs in parallel with
+  /// StorageService.init() (both in Tier 1/2 of background init), AND
+  /// _initDatabase is called TWICE in parallel (Quraan.sqlite +
+  /// hisnul_muslim.sqlite), we had up to 3 concurrent
+  /// SharedPreferences.getInstance() calls fighting for the native
+  /// file lock — the EXACT deadlock that caused the splash freeze.
+  ///
+  /// The fix: reuse StorageService's already-initialized instance.
+  /// If StorageService hasn't initialized yet (shouldn't happen since
+  /// it's Tier 1), fall back to SharedPreferences.getInstance() with
+  /// a timeout.
+  Future<SharedPreferences> _getPrefs() async {
+    // Prefer StorageService's cached instance (no native round-trip)
+    final cached = StorageService.prefsInstance;
+    if (cached != null) return cached;
+
+    // Fallback: get our own instance with timeout protection
+    return SharedPreferences.getInstance().timeout(
+      const Duration(seconds: 8),
+    );
+  }
+
   Future<Database> _initDatabase(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _getPrefs();
 
     // Version key for this specific database file
     // We bump this version if we update the asset and want to force a copy

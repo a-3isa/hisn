@@ -73,6 +73,12 @@ class StorageService {
   // SharedPreferences: single persistence (Flutter + native bridge)
   static SharedPreferences? _nativePrefs;
 
+  /// Expose the cached SharedPreferences instance for internal use by other
+  /// services (e.g. DatabaseService) that must NOT call
+  /// SharedPreferences.getInstance() again — doing so risks a native file-lock
+  /// deadlock on warm starts.
+  static SharedPreferences? get prefsInstance => _nativePrefs;
+
   // Keys: hesn_ prefix for Flutter-only; native keys (blocked_apps_list, scheduled_content, etc.) shared
   static const String _keyAppSettings = 'hesn_app_settings';
   static const String _keyBlockedApps = 'hesn_blocked_apps';
