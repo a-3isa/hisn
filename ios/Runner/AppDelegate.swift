@@ -46,25 +46,29 @@ import WidgetKit
     ScreenTimeService.shared.restoreShieldsOnLaunch()
 #endif
 
-    let controller = window?.rootViewController as! FlutterViewController
+    // Use FlutterPluginRegistry to obtain the binary messenger instead of accessing
+    // window.rootViewController, which will not be set in didFinishLaunchingWithOptions
+    // after the UIScene lifecycle migration (flutter.dev/to/uiscene-migration).
+    let messenger = self.registrar(forPlugin: "HisnNativeChannels")!.messenger()
+
     let iosShieldChannel = FlutterMethodChannel(
       name: "com.ahmed.app/ios_shield",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
 
     let contentNotificationChannel = FlutterMethodChannel(
       name: "com.ahmed.app/content_notification",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
 
     let prayerChannel = FlutterMethodChannel(
       name: "com.ahmed.app/prayer",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
 
     let statsChannel = FlutterMethodChannel(
       name: "com.ahmed.app/stats",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
     self.statsChannel = statsChannel
 
@@ -840,7 +844,8 @@ import WidgetKit
 private final class PrayerNotificationScheduler {
   private struct PrayerEntry {
     let name: String
-    let displayName: String
+    let displayNameEn: String
+    let displayNameAr: String
     let storageKey: String
     let identifier: String
   }
@@ -849,12 +854,21 @@ private final class PrayerNotificationScheduler {
   private let testIdentifier = "hesn_prayer_test"
   private let prayerCategoryIdentifier = "HESN_PRAYER_REMINDER"
   private let prayerEntries: [PrayerEntry] = [
-    PrayerEntry(name: "fajr", displayName: "Fajr", storageKey: "prayer_time_fajr", identifier: "hesn_prayer_fajr"),
-    PrayerEntry(name: "dhuhr", displayName: "Dhuhr", storageKey: "prayer_time_dhuhr", identifier: "hesn_prayer_dhuhr"),
-    PrayerEntry(name: "asr", displayName: "Asr", storageKey: "prayer_time_asr", identifier: "hesn_prayer_asr"),
-    PrayerEntry(name: "maghrib", displayName: "Maghrib", storageKey: "prayer_time_maghrib", identifier: "hesn_prayer_maghrib"),
-    PrayerEntry(name: "isha", displayName: "Isha", storageKey: "prayer_time_isha", identifier: "hesn_prayer_isha"),
+    PrayerEntry(name: "fajr",    displayNameEn: "Fajr",    displayNameAr: "الفجر",   storageKey: "prayer_time_fajr",    identifier: "hesn_prayer_fajr"),
+    PrayerEntry(name: "dhuhr",   displayNameEn: "Dhuhr",   displayNameAr: "الظهر",   storageKey: "prayer_time_dhuhr",   identifier: "hesn_prayer_dhuhr"),
+    PrayerEntry(name: "asr",     displayNameEn: "Asr",     displayNameAr: "العصر",   storageKey: "prayer_time_asr",     identifier: "hesn_prayer_asr"),
+    PrayerEntry(name: "maghrib", displayNameEn: "Maghrib", displayNameAr: "المغرب",  storageKey: "prayer_time_maghrib", identifier: "hesn_prayer_maghrib"),
+    PrayerEntry(name: "isha",    displayNameEn: "Isha",    displayNameAr: "العشاء",  storageKey: "prayer_time_isha",    identifier: "hesn_prayer_isha"),
   ]
+
+  private func isArabic() -> Bool {
+    let defaults = UserDefaults.standard
+    let lang = defaults.string(forKey: "app_language")
+      ?? defaults.string(forKey: "flutter.app_language")
+      ?? Locale.current.languageCode
+      ?? "ar"
+    return lang == "ar"
+  }
 
   func schedulePrayerNotifications() {
     center.getNotificationSettings { [weak self] settings in
@@ -870,6 +884,7 @@ private final class PrayerNotificationScheduler {
       let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
       let calendar = Calendar.current
       let muted = self.readBool(for: "adhan_muted", defaultValue: false)
+      let arabic = self.isArabic()
 
       for prayer in self.prayerEntries {
         let timestamp = self.readInt64(for: prayer.storageKey)
@@ -877,10 +892,11 @@ private final class PrayerNotificationScheduler {
 
         let fireDate = Date(timeIntervalSince1970: TimeInterval(timestamp) / 1000.0)
         let dateComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+        let prayerName = arabic ? prayer.displayNameAr : prayer.displayNameEn
 
         let content = UNMutableNotificationContent()
-        content.title = "Prayer Time"
-        content.body = "\(prayer.displayName) time"
+        content.title = arabic ? "وقت الصلاة" : "Prayer Time"
+        content.body = arabic ? "حان وقت \(prayerName)" : "\(prayerName) time"
         content.userInfo = ["type": "prayer_reminder", "prayerName": prayer.name]
         content.categoryIdentifier = prayerCategoryIdentifier
         if #available(iOS 15.0, *) {
@@ -920,9 +936,10 @@ private final class PrayerNotificationScheduler {
       }
 
       let muted = self.readBool(for: "adhan_muted", defaultValue: false)
+      let arabic = self.isArabic()
       let content = UNMutableNotificationContent()
-      content.title = "Prayer Time"
-      content.body = "Test Adhan"
+      content.title = arabic ? "وقت الصلاة" : "Prayer Time"
+      content.body = arabic ? "اختبار الأذان" : "Test Adhan"
       content.userInfo = ["type": "prayer_reminder", "prayerName": "test"]
       content.categoryIdentifier = prayerCategoryIdentifier
       if #available(iOS 15.0, *) {
@@ -946,16 +963,10 @@ private final class PrayerNotificationScheduler {
 
   private func notificationSound(muted: Bool) -> UNNotificationSound? {
     guard !muted else { return nil }
-
-    if Bundle.main.path(forResource: "adhan", ofType: "mp3") != nil {
-      return UNNotificationSound(named: UNNotificationSoundName("adhan.mp3"))
-    }
-
-    if Bundle.main.path(forResource: "flutter_assets/assets/adhan/adhan", ofType: "mp3") != nil {
-      return UNNotificationSound(named: UNNotificationSoundName("flutter_assets/assets/adhan/adhan.mp3"))
-    }
-
-    return .default
+    // adhan.mp3 is bundled in Runner's Copy Bundle Resources (Sounds/adhan.mp3).
+    // UNNotificationSound looks in the app bundle root, so the file is accessible
+    // by name only (no path prefix needed).
+    return UNNotificationSound(named: UNNotificationSoundName("adhan.mp3"))
   }
 
   private func readInt64(for key: String) -> Int64 {

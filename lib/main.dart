@@ -648,12 +648,14 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
 
   void _setupContentNotificationChannel() {
     _contentNotificationChannel.setMethodCallHandler((call) async {
-      if (call.method != 'contentNotificationDismissed' &&
-          call.method != 'contentNotificationCleared') {
+      if (call.method != 'contentNotificationTapped' &&
+          call.method != 'contentNotificationDismissed') {
         return null;
       }
 
-      final navigateToContent = call.method == 'contentNotificationDismissed';
+      // "tapped" → user opened the notification → navigate to content
+      // "dismissed" → user swiped it away → no navigation
+      final navigateToContent = call.method == 'contentNotificationTapped';
       await _onContentNotificationConsumed(
         navigateToContent: navigateToContent,
         callArguments: call.arguments,
@@ -1007,6 +1009,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       }
       _schedulePendingNavigation(navArgs, attempt: 0);
     } catch (e) {
+      if (e is MissingPluginException) return; // channel not implemented on this platform
       ErrorHandler.logError(
         '[Main][StartupTrace:${_activeStartupTraceToken()}] Error checking pending navigation ($source): $e',
         error: e,
@@ -1071,6 +1074,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         await platform.invokeMethod('triggerInterruptionOverlay');
       }
     } catch (e) {
+      if (e is MissingPluginException) return; // channel not implemented on this platform
       ErrorHandler.logError(
         '[Main] Error checking pending interrupt: $e',
         error: e,

@@ -1077,7 +1077,7 @@ class StorageService {
       final jsonString = _getString(_keyScheduledContent);
       if (jsonString == null || jsonString.isEmpty) {
         if (kDebugMode) {
-          ErrorHandler.logError('[StorageService] No scheduled content found');
+          debugPrint('[StorageService] No scheduled content found');
         }
         return null;
       }

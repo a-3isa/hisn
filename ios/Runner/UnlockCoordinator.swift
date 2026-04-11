@@ -366,6 +366,11 @@ class UnlockCoordinator {
 
     private func reapplyShield(bundleId: String) {
         print("Re-applying shields...")
+        // Clear any store.shield state set by unshieldApp so apps are not left
+        // blocked after an unlock cycle in notification-only mode.
+        store.shield.applications = nil
+        store.shield.webDomains = nil
+        store.shield.applicationCategories = nil
         ScreenTimeService.shared.restoreShieldsOnLaunch()
         AppGroupManager.clearUnlockState()
     }
