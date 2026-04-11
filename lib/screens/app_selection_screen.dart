@@ -535,27 +535,28 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ),
         ),
         actions: [
-          Builder(
-            builder: (context) {
-              final l10n = AppLocalizations.of(context);
-              final canToggle = !_isLoading && _filteredApps.isNotEmpty;
-              return TextButton(
-                onPressed: canToggle ? _toggleSelectAll : null,
-                child: Text(
-                  _allInScopeSelected
-                      ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
-                      : (l10n?.appSelectionSelectAll ?? 'Select all'),
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    color: canToggle
-                        ? AppConstants.primaryGreen
-                        : AppConstants.textSecondary,
-                    fontWeight: FontWeight.w600,
+          if (!Platform.isIOS)
+            Builder(
+              builder: (context) {
+                final l10n = AppLocalizations.of(context);
+                final canToggle = !_isLoading && _filteredApps.isNotEmpty;
+                return TextButton(
+                  onPressed: canToggle ? _toggleSelectAll : null,
+                  child: Text(
+                    _allInScopeSelected
+                        ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
+                        : (l10n?.appSelectionSelectAll ?? 'Select all'),
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      color: canToggle
+                          ? AppConstants.primaryGreen
+                          : AppConstants.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,

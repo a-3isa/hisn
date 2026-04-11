@@ -163,7 +163,12 @@ import WidgetKit
   }
 
   override func applicationDidBecomeActive(_ application: UIApplication) {
-    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["hesn_blocked_app_during_usage"])
+    // Cancel any pending content/during-usage reminders so they don't fire
+    // while the app is in the foreground.  The Flutter resume handler clears
+    // the "showing" flag so the next background cycle will reschedule.
+    UNUserNotificationCenter.current().removePendingNotificationRequests(
+      withIdentifiers: ["hesn_content_reminder", "hesn_blocked_app_during_usage"]
+    )
     _ = processQueuedStatsEvents(notifyFlutter: true)
     super.applicationDidBecomeActive(application)
   }

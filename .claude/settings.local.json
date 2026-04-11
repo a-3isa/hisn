@@ -75,7 +75,10 @@
       "Bash(grep -n \"!Platform.isAndroid\\\\|!Platform.isIOS\" /Users/m1/hisn/lib/screens/*.dart /Users/m1/hisn/lib/services/*.dart)",
       "Bash(grep -o \"invokeMethod\\('[^']*'\" /Users/m1/hisn/lib/services/*.dart)",
       "Bash(grep -n \"\\\\.showOverlay\\\\|\\\\.hideOverlay\" /Users/m1/hisn/lib/**/*.dart)",
-      "Bash(grep -n \"contentNotificationIntervalMinutes\" /Users/m1/hisn/lib/models/*.dart)"
+      "Bash(grep -n \"contentNotificationIntervalMinutes\" /Users/m1/hisn/lib/models/*.dart)",
+      "Bash(ls -1 /Users/m1/hisn/lib/screens/*.dart)",
+      "Bash(ls /var/folders/1x/t1dwdgrj23d1ss5b10ns2bhr0000gn/T/simulator_screenshot_*.png)",
+      "Bash(grep -r \"AyahMenuStyle\" /Users/m1/hisn/packages/quran_library/lib/quran.dart /Users/m1/hisn/packages/quran_library/lib/*.dart)"
     ]
   }
 }

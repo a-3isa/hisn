@@ -127,6 +127,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.white),
+        onPressed: () => Navigator.of(context).pop(),
+      ),
       title: Text(
         LocaleHelper.isArabic ? 'القبلة' : 'Qibla',
         style: TextStyle(

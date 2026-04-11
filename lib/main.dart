@@ -629,13 +629,24 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       FirebaseService().ensureHealthCheckTopicSubscribed().catchError((_) {});
       // Warm intent fallback: drain any native-queued startup navigation.
       unawaited(_checkPendingNavigation(source: 'lifecycle_resumed'));
-      // T013: Refresh App Group with latest content/interval so next cold start has current data (US2)
       if (Platform.isIOS) {
+        // T013: Refresh App Group with latest content/interval so next cold start has current data (US2)
         _writeContentNotificationToAppGroupOnResume().catchError((_) {});
+        // Clear the "showing" flag so the next background cycle reschedules.
+        // The pending notification is cancelled natively in applicationDidBecomeActive;
+        // without clearing this flag here any auto-dismissed banner would leave it
+        // stuck at true and suppress all future background notifications.
+        StorageService.setContentNotificationShowing(false).catchError((_) {});
       }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
-      if (Platform.isIOS) _scheduleContentNotificationIfEligible();
+      // iOS: only schedule on truly-backgrounded (paused). Scheduling on
+      // inactive fires with a 1s delay while the app is still transitioning,
+      // so willPresent intercepts it and it shows as a foreground banner instead
+      // of a proper background notification.
+      if (Platform.isIOS && state == AppLifecycleState.paused) {
+        _scheduleContentNotificationIfEligible();
+      }
 
       // Clear non-essential caches on pause to manage memory (T045)
       DatabaseService().clearNonEssentialCaches();
@@ -792,17 +803,20 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       final scheduledContent = StorageService.getNextScheduledContent();
       if (scheduledContent == null) return;
 
-      // Build title and body from the NEWLY scheduled content
-      var title = scheduledContent.isQuran
-          ? '\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645'
-          : '\u062D\u0650\u0635\u0652\u0646 \u0627\u0644\u0645\u064F\u0633\u0644\u0645';
-      var body =
-          (scheduledContent.arabic ?? '') +
-          (scheduledContent.reference.isNotEmpty
-              ? '\n${scheduledContent.reference}'
-              : '');
-      title = title.replaceAll(RegExp(r'[()]'), '');
-      body = body.replaceAll(RegExp(r'[()]'), '');
+      // Build title and body from the NEWLY scheduled content.
+      // Title = reference (short, always visible in the banner).
+      // Body  = Arabic text, capped at 120 chars so it fits without hiding
+      //         the reference or cutting the banner awkwardly.
+      const kMaxBodyChars = 120;
+      final rawArabic =
+          (scheduledContent.arabic ?? '').replaceAll(RegExp(r'[()]'), '');
+      final truncatedArabic = rawArabic.length > kMaxBodyChars
+          ? '${rawArabic.substring(0, kMaxBodyChars)}\u2026'
+          : rawArabic;
+      var title = scheduledContent.reference.isNotEmpty
+          ? scheduledContent.reference.replaceAll(RegExp(r'[()]'), '')
+          : (scheduledContent.isQuran ? 'القرآن الكريم' : 'حِصْن المُسلم');
+      var body = truncatedArabic;
 
       var delaySeconds = remainingMs > 0
           ? (remainingMs / 1000).ceilToDouble()
