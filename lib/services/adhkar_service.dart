@@ -59,9 +59,10 @@ class AdhkarService with WidgetsBindingObserver {
       debugPrint('[AdhkarService] Initialized');
     } catch (e) {
       _initCompleter!.completeError(e);
+      // DO NOT reset _initCompleter = null on failure.
+      // Same pattern as StorageService/DatabaseService: retaining the
+      // completer prevents concurrent re-initialization races.
       rethrow;
-    } finally {
-      _initCompleter = null;
     }
   }
 

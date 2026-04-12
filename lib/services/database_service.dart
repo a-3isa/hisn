@@ -251,11 +251,9 @@ class DatabaseService {
     } catch (e) {
       _initCompleter!.completeError(e);
       debugPrint(
-        '[${DateTime.now()}] [DatabaseService] ❌ Initialization failed: $e',
+        '[${DateTime.now()}] [DatabaseService] ❌ Initialization failed (Completer state retained): $e',
       );
       rethrow;
-    } finally {
-      _initCompleter = null;
     }
   }
 
@@ -351,7 +349,7 @@ class DatabaseService {
       );
 
       if (count != null) {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = await _getPrefs();
         // The overlay reads 'flutter.quran_content_index' because SharedPreferences (Android) prefix keys with "flutter."
         // We use 'quran_content_index' here which results in 'flutter.quran_content_index' in the XML.
         await prefs.setInt('quran_content_index', count);

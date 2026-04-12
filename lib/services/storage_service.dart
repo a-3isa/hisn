@@ -220,14 +220,23 @@ class StorageService {
       _initCompleter!.completeError(e);
       if (kDebugMode) {
         ErrorHandler.logError(
-          'StorageService: Error during initialization',
+          'StorageService: Error during initialization (Completer state retained to prevent redundant native calls)',
           error: e,
         );
       }
+      // 🔥 DO NOT set _initCompleter = null.
+      // If the timeout hit but the native call is still stuck, setting it to null
+      // would allow a SECOND native call to start, causing permanent deadlock.
       rethrow;
-    } finally {
-      _initCompleter = null;
     }
+  }
+
+  /// Explicitly reset the initialization state.
+  /// Call this ONLY when the user explicitly hits "Retry" in the UI.
+  static void resetForRetry() {
+    _initCompleter = null;
+    _isInitialized = false;
+    _nativePrefs = null;
   }
 
   /// Sync critical settings to native SharedPreferences in one batch.

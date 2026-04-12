@@ -23,6 +23,8 @@ import 'utils/performance_logger.dart';
 import 'injection.dart';
 import 'services/services.dart';
 import 'services/database_service.dart';
+import 'models/app_settings.dart';
+import 'models/blocked_app.dart';
 import 'services/content_scheduler.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
@@ -198,36 +200,51 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
           'StorageService.init',
           timeout: const Duration(seconds: 10),
           action: () => StorageService.init(),
-          failOpen: false,
+          failOpen: true, // Fail-open: if storage times out, continue with memory defaults to avoid splash freeze
         );
       }
-
       // Transition to the correct screen immediately after storage is ready.
-      final showOnboarding = !StorageService.isOnboardingComplete();
-      ErrorHandler.setKey('onboarding_complete', !showOnboarding);
-      ErrorHandler.setKey(
-        'current_screen',
-        showOnboarding ? 'onboarding' : 'home',
-      );
-      if (mounted && _showOnboarding != showOnboarding) {
-        setState(() => _showOnboarding = showOnboarding);
-      } else {
-        _showOnboarding = showOnboarding;
-      }
-      if (!_didRecordAppLaunch) {
-        await StorageService.incrementAppLaunchCount();
-        _didRecordAppLaunch = true;
-      }
-      if (!_didRecordMainAppOpen) {
-        await StorageService.incrementReviewMainAppOpenCount();
-        _didRecordMainAppOpen = true;
-      }
+      // Guard: if StorageService failed-open, use safe defaults instead of
+      // calling methods that throw StateError when _nativePrefs is null.
+      bool showOnboarding;
+      AppSettings settings;
+      List<BlockedApp> blockedApps;
 
-      final settings = StorageService.loadSettings();
-      final blockedApps = StorageService.loadBlockedApps();
-      ErrorHandler.logInfo(
-        'Loaded ${blockedApps.length} blocked apps from storage',
-      );
+      if (StorageService.isInitialized) {
+        showOnboarding = !StorageService.isOnboardingComplete();
+        ErrorHandler.setKey('onboarding_complete', !showOnboarding);
+        ErrorHandler.setKey(
+          'current_screen',
+          showOnboarding ? 'onboarding' : 'home',
+        );
+        if (mounted && _showOnboarding != showOnboarding) {
+          setState(() => _showOnboarding = showOnboarding);
+        } else {
+          _showOnboarding = showOnboarding;
+        }
+        if (!_didRecordAppLaunch) {
+          await StorageService.incrementAppLaunchCount();
+          _didRecordAppLaunch = true;
+        }
+        if (!_didRecordMainAppOpen) {
+          await StorageService.incrementReviewMainAppOpenCount();
+          _didRecordMainAppOpen = true;
+        }
+
+        settings = StorageService.loadSettings();
+        blockedApps = StorageService.loadBlockedApps();
+        ErrorHandler.logInfo(
+          'Loaded ${blockedApps.length} blocked apps from storage',
+        );
+      } else {
+        // StorageService failed-open: skip onboarding, use defaults
+        ErrorHandler.logWarning(
+          'StorageService not initialized — using safe defaults',
+        );
+        showOnboarding = false;
+        settings = const AppSettings();
+        blockedApps = [];
+      }
 
       // ══════════════════════════════════════════════════════════════════
       // TIER 2 — Heavy operations run IN PARALLEL instead of sequentially.
@@ -445,6 +462,9 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
                                 ? null
                                 : () async {
                                     setState(() => _isRetrying = true);
+                                    // Reset stale initialization states before retrying
+                                    StorageService.resetForRetry();
+                                    DatabaseService().retryInitialization();
                                     await _initializeBackgroundServices();
                                     if (mounted) {
                                       setState(() => _isRetrying = false);

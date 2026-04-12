@@ -15,7 +15,7 @@ import '../utils/locale_helper.dart';
 import 'adhkar_detail_screen.dart';
 import 'adhkar_search_results_screen.dart';
 import '../data/adhkar_data.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 
 /// AdhkarScreen displays adhkar categories in a beautiful grid layout.
 class AdhkarScreen extends StatefulWidget {
@@ -147,7 +147,8 @@ class _AdhkarScreenState extends State<AdhkarScreen>
 
   Future<void> _checkCompletionStatus() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = StorageService.prefsInstance;
+      if (prefs == null) return; // Fallback if storage not ready
       // CRITICAL: Reload to get latest updates from native overlay
       await prefs.reload();
 
