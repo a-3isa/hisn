@@ -54,17 +54,10 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  result(FlutterError(code: "INVALID_ARGS", message: "Missing bundleIds", details: nil))
                  return
              }
-             
-             // We can't easily filter tokens by bundleIds because tokens are opaque.
-             // However, we MUST fail fast if we don't have a saved selection, as we cannot apply shields without it.
-             guard let savedSelection = ScreenTimeService.shared.loadBlockedApps(),
-                   !savedSelection.applicationTokens.isEmpty else {
-                 os_log("applyShields: No saved tokens found.", log: logger, type: .error)
-                 result(FlutterError(code: "NO_SELECTION", message: "No apps selected in Screen Time picker", details: nil))
-                 return
-             }
-             
-             // If input bundleIds is empty, assume clear
+
+             // Empty list means "clear everything" — no saved selection required.
+             // This handles the case where the user deselects all apps (or never
+             // selected any) and we just need to stop monitoring and clear state.
              if bundleIds.isEmpty {
                  AppGroupManager.writeBlockedBundleIds([])
                  let store = ManagedSettingsStore()
@@ -75,7 +68,25 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
                  result(nil)
                  return
              }
-             
+
+             // We can't easily filter tokens by bundleIds because tokens are opaque.
+             // Fail fast if no saved selection exists — required for sentinel and token-mapping paths.
+             guard let savedSelection = ScreenTimeService.shared.loadBlockedApps(),
+                   !savedSelection.applicationTokens.isEmpty else {
+                 os_log("applyShields: No saved tokens found.", log: logger, type: .error)
+                 result(FlutterError(code: "NO_SELECTION", message: "No apps selected in Screen Time picker", details: nil))
+                 return
+             }
+
+             // Sentinel: picker saved tokens but couldn't extract bundle IDs (standard iOS privacy).
+             // Apply the full saved selection directly — no bundle-ID filtering needed.
+             if bundleIds == ["__screen_time__"] {
+                 AppGroupManager.writeBlockedBundleIds([])
+                 ScreenTimeService.shared.startDeviceActivityMonitoring(selection: savedSelection)
+                 result(nil)
+                 return
+             }
+
              // MAP TOKENS: We iterate all saved tokens and try to find matching bundle IDs.
              let allTokens = savedSelection.applicationTokens
              var matchedTokens = Set<ApplicationToken>()
@@ -259,20 +270,21 @@ class ScreenTimeManager: NSObject, ObservableObject, UIAdaptivePresentationContr
     private func handlePickerDismiss(_ newSelection: FamilyActivitySelection) {
         // Save selection tokens
         ScreenTimeService.shared.saveBlockedApps(selection: newSelection)
-        
-        // Extract Bundle IDs to return to Flutter
-        var extractedIds: [String] = []
-        for token in newSelection.applicationTokens {
-            if let bundleId = Application(token: token).bundleIdentifier {
-                extractedIds.append(bundleId)
-            }
-        }
-        
-        // User Requirement: "if not feasible [to extract], return a failure/error ... rather than an empty list"
-        if !newSelection.applicationTokens.isEmpty && extractedIds.isEmpty {
-             self.pickerCallback?(FlutterError(code: "PRIVACY_RESTRICTION", message: "Cannot extract bundle IDs from selection due to Apple privacy restrictions.", details: nil))
+
+        if newSelection.applicationTokens.isEmpty {
+            // User tapped Done without selecting anything
+            self.pickerCallback?([String]())
         } else {
-             self.pickerCallback?(extractedIds)
+            // Try to extract bundle IDs (works in supervised/enterprise environments).
+            // On standard iOS devices Apple's privacy model returns nil for all tokens,
+            // so we fall back to a sentinel that tells Flutter "a saved selection exists".
+            var extractedIds: [String] = []
+            for token in newSelection.applicationTokens {
+                if let bundleId = Application(token: token).bundleIdentifier {
+                    extractedIds.append(bundleId)
+                }
+            }
+            self.pickerCallback?(extractedIds.isEmpty ? ["__screen_time__"] : extractedIds)
         }
         self.pickerCallback = nil
     }

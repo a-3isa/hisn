@@ -53,6 +53,10 @@ class _SebhaScreenState extends State<SebhaScreen> {
       backgroundColor: AppConstants.backgroundDark,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.white),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
         title: Text(
           LocaleHelper.isArabic ? 'سبحة' : 'Sebha',
           style: TextStyle(

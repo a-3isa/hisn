@@ -59,21 +59,23 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     }
 
     int retryCount = 0;
-    const maxRetries = 3;
+    const maxRetries = 2;
     try {
       while (retryCount < maxRetries) {
         try {
           // CRITICAL: Ensure database is ready before loading adhkar.
           // User may navigate here before main app's background init completes.
+          // With the Completer guard in DatabaseService, this will piggyback
+          // on any in-flight initialization instead of creating a second one.
           await DatabaseService().initialize().timeout(
-            const Duration(seconds: 25),
+            const Duration(seconds: 12),
             onTimeout: () {
               throw TimeoutException('Database initialization timed out');
             },
           );
 
           await _adhkarService.initialize().timeout(
-            const Duration(seconds: 10),
+            const Duration(seconds: 5),
             onTimeout: () {
               throw TimeoutException('Adhkar service initialization timed out');
             },
@@ -82,7 +84,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
           final adhkar = await _adhkarService
               .getAdhkarForCategory(widget.category.id)
               .timeout(
-                const Duration(seconds: 15),
+                const Duration(seconds: 8),
                 onTimeout: () {
                   throw TimeoutException('Loading adhkar timed out');
                 },
@@ -92,7 +94,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
               ? await _adhkarService
                     .getAdhkarForCategoryName(widget.category.nameAr)
                     .timeout(
-                      const Duration(seconds: 15),
+                      const Duration(seconds: 8),
                       onTimeout: () {
                         throw TimeoutException(
                           'Loading adhkar by name timed out',

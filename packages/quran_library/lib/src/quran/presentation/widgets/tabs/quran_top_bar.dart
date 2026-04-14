@@ -56,19 +56,15 @@ class _QuranTopBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // if (defaults.showBackButton ?? false)
-            //   IconButton(
-            //     icon: SvgPicture.asset(
-            //         defaults.backIconPath ?? AssetsPath.assets.backArrow,
-            //         height: defaults.iconSize,
-            //         colorFilter: ColorFilter.mode(
-            //             defaults.iconColor ??
-            //                 Theme.of(context).colorScheme.primary,
-            //             BlendMode.srcIn)),
-            //     onPressed: () {
-            //       Navigator.pop(context);
-            //     },
-            //   ),
+            IconButton(
+              icon: Icon(
+                Icons.arrow_back_ios_rounded,
+                size: defaults.iconSize ?? 22,
+                color: defaults.iconColor ??
+                    Theme.of(context).colorScheme.primary,
+              ),
+              onPressed: () => Navigator.pop(context),
+            ),
             if (defaults.showMenuButton ?? true)
               IconButton(
                 icon: SvgPicture.asset(

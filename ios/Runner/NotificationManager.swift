@@ -22,17 +22,17 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     private func buildStatsPayload(from userInfo: [AnyHashable: Any]) -> [String: Any] {
         var payload: [String: Any] = [:]
-        if let contentType = userInfo["contentType"] as? String { payload["contentType"] = contentType }
-        if let surahId = userInfo["surahId"] as? Int { payload["surahId"] = surahId }
-        if let surahNumber = userInfo["surahId"] as? NSNumber { payload["surahId"] = surahNumber.intValue }
-        if let ayahNum = userInfo["ayahNum"] as? Int { payload["ayahNum"] = ayahNum }
-        if let ayahNumber = userInfo["ayahNum"] as? NSNumber { payload["ayahNum"] = ayahNumber.intValue }
-        if let endAyahNum = userInfo["endAyahNum"] as? Int { payload["endAyahNum"] = endAyahNum }
-        if let endAyahNumber = userInfo["endAyahNum"] as? NSNumber { payload["endAyahNum"] = endAyahNumber.intValue }
-        if let reference = userInfo["reference"] as? String { payload["reference"] = reference }
-        if let categoryName = userInfo["categoryName"] as? String { payload["categoryName"] = categoryName }
-        if let adhkarId = userInfo["adhkarId"] as? Int { payload["adhkarId"] = adhkarId }
-        if let adhkarNumber = userInfo["adhkarId"] as? NSNumber { payload["adhkarId"] = adhkarNumber.intValue }
+        if let v = userInfo["contentType"] as? String { payload["contentType"] = v }
+        if let v = userInfo["surahId"] as? Int { payload["surahId"] = v }
+        else if let v = userInfo["surahId"] as? NSNumber { payload["surahId"] = v.intValue }
+        if let v = userInfo["ayahNum"] as? Int { payload["ayahNum"] = v }
+        else if let v = userInfo["ayahNum"] as? NSNumber { payload["ayahNum"] = v.intValue }
+        if let v = userInfo["endAyahNum"] as? Int, v > 0 { payload["endAyahNum"] = v }
+        else if let v = userInfo["endAyahNum"] as? NSNumber, v.intValue > 0 { payload["endAyahNum"] = v.intValue }
+        if let v = userInfo["reference"] as? String { payload["reference"] = v }
+        if let v = userInfo["categoryName"] as? String { payload["categoryName"] = v }
+        if let v = userInfo["adhkarId"] as? Int { payload["adhkarId"] = v }
+        else if let v = userInfo["adhkarId"] as? NSNumber { payload["adhkarId"] = v.intValue }
         return payload
     }
 
@@ -150,9 +150,11 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
             DispatchQueue.main.async {
                 if response.actionIdentifier == UNNotificationDismissActionIdentifier {
-                    self.contentNotificationChannel?.invokeMethod("contentNotificationCleared", arguments: userInfo)
-                } else {
+                    // User swiped to dismiss — no navigation
                     self.contentNotificationChannel?.invokeMethod("contentNotificationDismissed", arguments: userInfo)
+                } else {
+                    // User tapped the notification — navigate to content
+                    self.contentNotificationChannel?.invokeMethod("contentNotificationTapped", arguments: userInfo)
                 }
             }
             completionHandler()

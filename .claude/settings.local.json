@@ -59,7 +59,26 @@
       "Bash(bash .specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks)",
       "Bash(sed -i 's/if \\(kDebugMode\\) {\\\\n\\\\s*print\\(/if \\(kDebugMode\\) {\\\\n      debugPrint\\(/g' lib/services/adhkar_service.dart)",
       "Bash(perl -0777 -i -pe 's/\\(if \\\\\\(kDebugMode\\\\\\) \\\\{\\\\s*\\\\n\\\\s*\\)print\\\\\\(/$1debugPrint\\\\\\(/g' lib/services/adhkar_service.dart)",
-      "Bash(echo \"exit: $?\")"
+      "Bash(echo \"exit: $?\")",
+      "Bash(rbenv --version)",
+      "Bash(ruby --version)",
+      "Bash(brew --version)",
+      "Read(//Users/m1/**)",
+      "Bash(echo '\\\\n# rbenv\\\\nexport PATH=\"$HOME/.rbenv/bin:$PATH\"\\\\neval \"$\\(rbenv init -\\)\"')",
+      "Bash(xcrun simctl:*)",
+      "Bash(python3 -c \"import sys,json; apps=json.load\\(sys.stdin\\); [print\\(v.get\\('CFBundleDisplayName','?'\\), '-', k\\) for k,v in apps.items\\(\\)]\")",
+      "Bash(grep -rn \"TODO\\\\|FIXME\\\\|HACK\\\\|BUG\" /Users/m1/hisn/ios/*.swift /Users/m1/hisn/lib/services/*.dart)",
+      "Bash(ls -la /Users/m1/hisn/ios/Runner/*.swift)",
+      "Bash(find /Users/m1/hisn/ios -name \"*.entitlements\" -exec cat {} \\\\;)",
+      "Bash(grep -l \"iOS\\\\|isIOS\" /Users/m1/hisn/test/**/*.dart)",
+      "Bash(grep -n \"return \\\\[\\\\]\\\\|return nil\\\\|return false\" /Users/m1/hisn/ios/Runner/*.swift)",
+      "Bash(grep -n \"!Platform.isAndroid\\\\|!Platform.isIOS\" /Users/m1/hisn/lib/screens/*.dart /Users/m1/hisn/lib/services/*.dart)",
+      "Bash(grep -o \"invokeMethod\\('[^']*'\" /Users/m1/hisn/lib/services/*.dart)",
+      "Bash(grep -n \"\\\\.showOverlay\\\\|\\\\.hideOverlay\" /Users/m1/hisn/lib/**/*.dart)",
+      "Bash(grep -n \"contentNotificationIntervalMinutes\" /Users/m1/hisn/lib/models/*.dart)",
+      "Bash(ls -1 /Users/m1/hisn/lib/screens/*.dart)",
+      "Bash(ls /var/folders/1x/t1dwdgrj23d1ss5b10ns2bhr0000gn/T/simulator_screenshot_*.png)",
+      "Bash(grep -r \"AyahMenuStyle\" /Users/m1/hisn/packages/quran_library/lib/quran.dart /Users/m1/hisn/packages/quran_library/lib/*.dart)"
     ]
   }
 }

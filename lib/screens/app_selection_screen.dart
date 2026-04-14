@@ -342,9 +342,22 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     });
   }
 
+  // Sentinel returned by the iOS picker when tokens are saved but bundle IDs
+  // cannot be extracted due to Apple's privacy model.
+  static const _kIOSScreenTimeSentinel = '__screen_time__';
+
   Future<void> _saveAndPop() async {
-    // Convert selected packages to BlockedApp objects
-    final blockedApps = _selectedPackages.map((pkg) {
+    // On iOS the picker may return a sentinel instead of real bundle IDs.
+    // The actual FamilyActivitySelection is already saved natively; we store
+    // an empty Flutter-side list so no fake data pollutes StorageService.
+    final isIOSScreenTimeSelection =
+        Platform.isIOS && _selectedPackages.contains(_kIOSScreenTimeSentinel);
+
+    // Convert selected packages to BlockedApp objects (skip sentinel)
+    final realPackages = isIOSScreenTimeSelection
+        ? <String>{}
+        : _selectedPackages;
+    final blockedApps = realPackages.map((pkg) {
       final appInfo = _allApps.firstWhere(
         (a) => a.packageName == pkg,
         orElse: () => AppInfo('Unknown', pkg, const Text('📱'), 'Other'),
@@ -359,7 +372,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     await StorageService.saveBlockedApps(blockedApps);
 
     // Log analytics
-    AnalyticsService().logAppsSaved(_selectedPackages.length);
+    AnalyticsService().logAppsSaved(
+      isIOSScreenTimeSelection ? 1 : _selectedPackages.length,
+    );
 
     // Update the AppMonitorService singleton so it knows about the new apps
     // This will triggers startMonitoring() if needed
@@ -367,20 +382,27 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
 
     // CRITICAL: Sync to native SharedPreferences for AccessibilityService
     await StorageService.saveBlockedAppsListForNative(
-      _selectedPackages.toList(),
+      realPackages.toList(),
     );
     print(
       '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
     );
 
-    // iOS: Apply shields immediately
+    // iOS: Always call applyShields — even with an empty list — so that any
+    // previously active DeviceActivityMonitoring and shield state is cleared
+    // when the user deselects all apps.
+    final iosShieldPayload = isIOSScreenTimeSelection
+        ? [_kIOSScreenTimeSentinel]
+        : realPackages.toList();
     if (Platform.isIOS) {
       try {
         final result = await AppMonitorService().applyShields(
-          _selectedPackages.toList(),
+          iosShieldPayload,
         );
         if (!mounted) return;
-        if (result != null && result['status'] == 'partial') {
+        if (iosShieldPayload.isNotEmpty &&
+            result != null &&
+            result['status'] == 'partial') {
           final missing =
               (result['missing'] as List?)?.cast<dynamic>() ?? const [];
           final missingCount = missing.length;
@@ -396,31 +418,35 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         }
       } on PlatformException catch (e) {
         if (!mounted) return;
-        String errorMessage = LocaleHelper.isArabic
-            ? 'حدث خطأ أثناء تفعيل الحماية'
-            : 'Error activating protection';
+        // Only show errors when apps were actually selected; an empty-list
+        // clear should never throw but guard just in case.
+        if (iosShieldPayload.isNotEmpty) {
+          String errorMessage = LocaleHelper.isArabic
+              ? 'حدث خطأ أثناء تفعيل الحماية'
+              : 'Error activating protection';
 
-        if (e.code == 'NO_SELECTION') {
-          errorMessage = LocaleHelper.isArabic
-              ? 'لا يوجد اختيار محفوظ من Screen Time. أعد اختيار التطبيقات ثم احفظ.'
-              : 'No saved Screen Time selection found. Please re-select apps and save.';
-        } else if (e.code == 'MAPPING_FAILED') {
-          final details = e.details;
-          final missingCount = details is Map && details['missing'] is List
-              ? (details['missing'] as List).length
-              : null;
-          errorMessage = LocaleHelper.isArabic
-              ? 'تعذر ربط بعض التطبيقات المحددة (${missingCount ?? 0}). أعد اختيار التطبيقات من Screen Time ثم احفظ.'
-              : 'Some selected apps could not be mapped (${missingCount ?? 0}). Re-select apps in Screen Time and save again.';
+          if (e.code == 'NO_SELECTION') {
+            errorMessage = LocaleHelper.isArabic
+                ? 'لا يوجد اختيار محفوظ من Screen Time. أعد اختيار التطبيقات ثم احفظ.'
+                : 'No saved Screen Time selection found. Please re-select apps and save.';
+          } else if (e.code == 'MAPPING_FAILED') {
+            final details = e.details;
+            final missingCount = details is Map && details['missing'] is List
+                ? (details['missing'] as List).length
+                : null;
+            errorMessage = LocaleHelper.isArabic
+                ? 'تعذر ربط بعض التطبيقات المحددة (${missingCount ?? 0}). أعد اختيار التطبيقات من Screen Time ثم احفظ.'
+                : 'Some selected apps could not be mapped (${missingCount ?? 0}). Re-select apps in Screen Time and save again.';
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMessage),
+              backgroundColor: AppConstants.error,
+            ),
+          );
+          return;
         }
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMessage),
-            backgroundColor: AppConstants.error,
-          ),
-        );
-        return;
       }
     }
 
@@ -509,27 +535,28 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           ),
         ),
         actions: [
-          Builder(
-            builder: (context) {
-              final l10n = AppLocalizations.of(context);
-              final canToggle = !_isLoading && _filteredApps.isNotEmpty;
-              return TextButton(
-                onPressed: canToggle ? _toggleSelectAll : null,
-                child: Text(
-                  _allInScopeSelected
-                      ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
-                      : (l10n?.appSelectionSelectAll ?? 'Select all'),
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    color: canToggle
-                        ? AppConstants.primaryGreen
-                        : AppConstants.textSecondary,
-                    fontWeight: FontWeight.w600,
+          if (!Platform.isIOS)
+            Builder(
+              builder: (context) {
+                final l10n = AppLocalizations.of(context);
+                final canToggle = !_isLoading && _filteredApps.isNotEmpty;
+                return TextButton(
+                  onPressed: canToggle ? _toggleSelectAll : null,
+                  child: Text(
+                    _allInScopeSelected
+                        ? (l10n?.appSelectionDeselectAll ?? 'Deselect all')
+                        : (l10n?.appSelectionSelectAll ?? 'Select all'),
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                      color: canToggle
+                          ? AppConstants.primaryGreen
+                          : AppConstants.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           if (!widget.isOnboarding && _hasChanges)
             TextButton(
               onPressed: _saveAndPop,
@@ -814,9 +841,13 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             const SizedBox(height: 48),
             // Selected count
             Text(
-              LocaleHelper.isArabic
-                  ? 'تم اختيار ${_selectedPackages.length} تطبيق'
-                  : '${_selectedPackages.length} apps selected',
+              _selectedPackages.contains('__screen_time__')
+                  ? (LocaleHelper.isArabic
+                      ? 'تم حفظ الاختيار عبر Screen Time ✓'
+                      : 'Selection saved via Screen Time ✓')
+                  : (LocaleHelper.isArabic
+                      ? 'تم اختيار ${_selectedPackages.length} تطبيق'
+                      : '${_selectedPackages.length} apps selected'),
               style: const TextStyle(
                 color: AppConstants.primaryGreen,
                 fontWeight: FontWeight.w600,
@@ -903,9 +934,11 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     // 3. Present Picker
     try {
       final selected = await AppMonitorService().presentAppPicker();
-      // Picker returns the NEW complete selection
       if (mounted) {
         setState(() {
+          // The native side returns ["__screen_time__"] when the user made a
+          // selection but Apple's privacy model prevents extracting bundle IDs.
+          // We store the sentinel so _saveAndPop knows to use the saved tokens.
           _selectedPackages = selected.toSet();
           _hasChanges = true;
         });

@@ -944,10 +944,12 @@ class AppMonitorService extends ChangeNotifier {
       }
       return null;
     } on PlatformException catch (e) {
-      ErrorHandler.logError(
-        '[AppMonitorService] Error applying shields: $e',
-        error: e,
-      );
+      if (e.code != 'NO_SELECTION') {
+        ErrorHandler.logError(
+          '[AppMonitorService] Error applying shields: $e',
+          error: e,
+        );
+      }
       rethrow;
     }
   }
