@@ -42,18 +42,20 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   }
 
   Future<void> _loadApps() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
 
     // Load already blocked apps
     final blockedApps = StorageService.loadBlockedApps();
-    _selectedPackages = blockedApps.map((a) => a.packageName).toSet();
+    final selectedPackages = blockedApps.map((a) => a.packageName).toSet();
+    var allApps = <AppInfo>[];
 
     // Load real installed apps
     if (!Platform.isIOS) {
       try {
         final apps = await AppMonitorService().getInstalledApps();
 
-        _allApps = apps.map((app) {
+        allApps = apps.map((app) {
           // Create icon widget
           Widget iconWidget;
           if (app is ApplicationWithIcon) {
@@ -78,9 +80,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         }).toList();
 
         // Sort: high-priority social apps first, then other apps
-        _allApps.sort((a, b) {
-          final aSelected = _selectedPackages.contains(a.packageName);
-          final bSelected = _selectedPackages.contains(b.packageName);
+        allApps.sort((a, b) {
+          final aSelected = selectedPackages.contains(a.packageName);
+          final bSelected = selectedPackages.contains(b.packageName);
           final aIsSocial = _isSocialApp(a);
           final bIsSocial = _isSocialApp(b);
           final aIsHighPriority = _isHighPrioritySocialApp(a);
@@ -114,14 +116,23 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
           // Same priority: sort alphabetically
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
-        _filteredApps = _allApps;
-      } catch (e) {
-        ErrorHandler.logError('Error loading apps: $e', error: e);
+      } catch (e, stackTrace) {
+        ErrorHandler.logError(
+          'Error loading apps: $e',
+          error: e,
+          stackTrace: stackTrace,
+        );
         // Fallback or show error? For now, empty list is fine as we handle empty state
       }
     } // End platform check
 
-    setState(() => _isLoading = false);
+    if (!mounted) return;
+    setState(() {
+      _selectedPackages = selectedPackages;
+      _allApps = allApps;
+      _filteredApps = allApps;
+      _isLoading = false;
+    });
   }
 
   bool _isHighPrioritySocialApp(AppInfo app) {
@@ -381,9 +392,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
     AppMonitorService().updateBlockedApps(blockedApps);
 
     // CRITICAL: Sync to native SharedPreferences for AccessibilityService
-    await StorageService.saveBlockedAppsListForNative(
-      realPackages.toList(),
-    );
+    await StorageService.saveBlockedAppsListForNative(realPackages.toList());
     print(
       '[AppSelectionScreen] Synced ${_selectedPackages.length} apps to native',
     );
@@ -396,9 +405,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         : realPackages.toList();
     if (Platform.isIOS) {
       try {
-        final result = await AppMonitorService().applyShields(
-          iosShieldPayload,
-        );
+        final result = await AppMonitorService().applyShields(iosShieldPayload);
         if (!mounted) return;
         if (iosShieldPayload.isNotEmpty &&
             result != null &&
@@ -843,11 +850,11 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             Text(
               _selectedPackages.contains('__screen_time__')
                   ? (LocaleHelper.isArabic
-                      ? 'تم حفظ الاختيار عبر Screen Time ✓'
-                      : 'Selection saved via Screen Time ✓')
+                        ? 'تم حفظ الاختيار عبر Screen Time ✓'
+                        : 'Selection saved via Screen Time ✓')
                   : (LocaleHelper.isArabic
-                      ? 'تم اختيار ${_selectedPackages.length} تطبيق'
-                      : '${_selectedPackages.length} apps selected'),
+                        ? 'تم اختيار ${_selectedPackages.length} تطبيق'
+                        : '${_selectedPackages.length} apps selected'),
               style: const TextStyle(
                 color: AppConstants.primaryGreen,
                 fontWeight: FontWeight.w600,

@@ -16,7 +16,7 @@
     <!-- Theme applied after process has started.
          Edge-to-edge is automatic on Android 15 - no color APIs needed -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowBackground">#0A1128</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 </resources>

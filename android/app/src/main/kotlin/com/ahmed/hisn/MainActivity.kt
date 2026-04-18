@@ -290,6 +290,49 @@ class MainActivity: AudioServiceActivity() {
 
         // ── LAUNCHER / NULL / EMPTY ─────────────────────────────────
         if (i == null || action == Intent.ACTION_MAIN || action.isNullOrEmpty()) {
+
+            // ── Announcement deepLink fast-path ──────────────────────
+            // FCM sends announcement data fields as Intent extras when the user
+            // taps the notification. Intercept here — before Flutter draws a
+            // single frame — so the external URL opens directly without the
+            // user ever seeing the app UI.
+            val announcementType = i?.getStringExtra("type")
+            val announcementDeepLink = i?.getStringExtra("deepLink")
+            val announcementTypes = setOf("review_request", "event", "general")
+            if (announcementType != null
+                && announcementTypes.contains(announcementType)
+                && !announcementDeepLink.isNullOrEmpty()) {
+                android.util.Log.d(
+                    "MainActivity",
+                    "[Announcements] deepLink tap: type=$announcementType url=$announcementDeepLink"
+                )
+                try {
+                    val uri = android.net.Uri.parse(announcementDeepLink)
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    // Write a flag into Flutter's SharedPreferences file so the
+                    // Dart-side getInitialMessage() handler skips the duplicate launch.
+                    try {
+                        getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("flutter.announcement_deeplink_handled", true)
+                            .apply()
+                    } catch (prefEx: Exception) {
+                        android.util.Log.w("MainActivity", "[Announcements] Could not write deeplink_handled flag", prefEx)
+                    }
+                    moveTaskToBack(true) // Send Hisn to background; browser comes to front
+                    setIntent(launcherIntent()) // Clear FCM extras to prevent re-handling on resume
+                    android.util.Log.d("MainActivity", "[Announcements] deepLink launched, app backgrounded")
+                    return
+                } catch (e: Exception) {
+                    android.util.Log.e("MainActivity", "[Announcements] Failed to launch deepLink: $announcementDeepLink", e)
+                    // Fall through to normal launcher handling
+                    setIntent(launcherIntent())
+                }
+            }
+            // ─────────────────────────────────────────────────────────
+
             clearPotentialStaleOverlay("launcher_open")
             queuePendingNavigation(
                 args = mapOf("contentType" to "home"),
@@ -1030,7 +1073,7 @@ class MainActivity: AudioServiceActivity() {
             } else {
                 startService(intent)
             }
-            android.util.Log.d("MainActivity", "Started HesnMonitorService")
+            android.util.Log.d("MainActivity", "Started HesnMonitorService (specialUse on Android 14+)")
         } catch (e: Exception) {
             android.util.Log.e("MainActivity", "Failed to start HesnMonitorService", e)
             // If we can't start from background (Android 12+), set flag for retry when app comes to foreground
@@ -1044,10 +1087,8 @@ class MainActivity: AudioServiceActivity() {
     }
     
     private fun stopMonitorService() {
-        HesnMonitorService.markManualStopRequested()
-        val intent = Intent(this, HesnMonitorService::class.java)
-        stopService(intent)
-        android.util.Log.d("MainActivity", "Stopped HesnMonitorService")
+        HesnMonitorService.requestStop(this, "main_activity_stop")
+        android.util.Log.d("MainActivity", "Requested HesnMonitorService stop")
     }
     
     private fun requestIgnoreBatteryOptimizations() {

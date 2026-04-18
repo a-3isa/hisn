@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // announcements collection: admin-write only via Admin SDK (Firebase Console)
+    // Client SDK access is denied to prevent unauthorized broadcasts
+    match /announcements/{announcementId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // ⚠️ EMULATOR-ONLY: Open wildcard for all other paths.
+    // MUST NOT be deployed to production — see T017 for production verification.
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

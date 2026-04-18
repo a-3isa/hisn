@@ -238,9 +238,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         /** Channel v2: DEFAULT importance so reminders play the system notification sound (LOW was silent). */
         const val CONTENT_NOTIFICATION_CHANNEL_ID = "hesn_content_reminder_channel_v2"
         const val CONTENT_NOTIFICATION_ID = 1002
+        const val ACTION_STOP_SERVICE = "com.ahmed.hisn.STOP_MONITOR_SERVICE"
         const val ACTION_CONTENT_NOTIFICATION_TAPPED = "com.ahmed.hisn.CONTENT_NOTIFICATION_TAPPED"
         const val ACTION_CONTENT_NOTIFICATION_CONSUMED = "com.ahmed.hisn.CONTENT_NOTIFICATION_CONSUMED"
         const val ACTION_QURAN_POSITION_MANUALLY_SET = "com.ahmed.hisn.QURAN_POSITION_MANUALLY_SET"
+        private const val EXTRA_STOP_REASON = "stop_reason"
         
         /** Refill flag: set to true when native content is used so Flutter refills on next open. */
         const val KEY_CONTENT_NEEDS_REFILL = "flutter.content_needs_refill"
@@ -260,6 +262,19 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
         fun markManualStopRequested() {
             manualStopRequested = true
+        }
+
+        fun requestStop(context: Context, reason: String = "manual_stop_request") {
+            val intent = Intent(context, HesnMonitorService::class.java).apply {
+                action = ACTION_STOP_SERVICE
+                putExtra(EXTRA_STOP_REASON, reason)
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.e("HesnMonitorService", "Failed to request service stop via intent", e)
+                context.stopService(Intent(context, HesnMonitorService::class.java))
+            }
         }
 
         fun markHealthy(now: Long = System.currentTimeMillis()) {
@@ -397,6 +412,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "onCreate - initializing monitor service")
         isCurrentlyRunning = true
         markHealthy()
         
@@ -438,6 +454,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        Log.i(TAG, "onStartCommand action=$action startId=$startId isRunning=$isRunning")
+
+        if (action == ACTION_STOP_SERVICE) {
+            val reason = intent.getStringExtra(EXTRA_STOP_REASON) ?: "manual_stop_request"
+            stopMonitoringService(reason = reason, requestRestart = false)
+            return START_NOT_STICKY
+        }
+
         // Ensure handler thread is initialized (in case service was killed and restarted)
         if (serviceThread == null || serviceHandler == null) {
             Log.w(TAG, "Handler thread missing, reinitializing...")
@@ -468,23 +493,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         }
 
         if (!shouldKeepRunning(applicationContext)) {
-            Log.d(TAG, "No active monitoring workload; stopping service")
-            markManualStopRequested()
-            getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean("service_needs_restart", false)
-                .putBoolean("health_notification_showing", false)
-                .apply()
-            ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
-            ServiceHealthWorker.cancelPeriodic(applicationContext)
-            ContentReminderWorker.schedulePeriodic(applicationContext)
-            stopSelf()
+            stopMonitoringService(reason = "no_monitoring_workload", requestRestart = false)
             return START_NOT_STICKY
         }
         markHealthy()
         
         // If monitoring loop is already running, refresh notification and heartbeat
         if (isRunning && serviceHandler != null) {
+            Log.d(TAG, "Service already active - refreshing notification and heartbeat")
             // Update notification to keep it fresh (prevents Android from killing stale notifications)
             try {
                 val notification = createNotification()
@@ -499,41 +515,24 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         // Service was restarted or first start - initialize everything
         try {
-            val notification = createNotification()
-            // Use ServiceCompat for better Android 14+ compatibility and service persistence
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14 (API 34)
-                // Android 14+ requires proper foreground service type (already declared in manifest)
-                // ServiceCompat provides better compatibility and handles edge cases
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else if (Build.VERSION.SDK_INT >= 29) {
-                // Android 10+ (API 29+) requires foreground service type
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                // Pre-Android 10: standard foreground service
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, 0)
-            }
+            startInForeground()
         } catch (e: Exception) {
              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                  e is android.app.ForegroundServiceStartNotAllowedException) {
-                 Log.e(TAG, "Cannot start foreground service from background", e)
-                 val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-                 prefs.edit().putBoolean("service_needs_restart", true).apply()
-             } else {
-                 Log.e(TAG, "Error starting foreground service", e)
-             }
-             stopSelf()
-             return START_NOT_STICKY
-        }
+                 Log.e(TAG, "Cannot start specialUse foreground service from background", e)
+                 stopMonitoringService(
+                     reason = "foreground_start_blocked",
+                     requestRestart = true
+                 )
+              } else {
+                  Log.e(TAG, "Error starting foreground service", e)
+                  stopMonitoringService(
+                      reason = "foreground_start_failed",
+                      requestRestart = false
+                  )
+              }
+              return START_NOT_STICKY
+         }
         
         // Ensure monitoring loop starts (even if isRunning was stale)
         isRunning = false // Reset to ensure clean start
@@ -544,6 +543,65 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
         lastHealthCheckTime = System.currentTimeMillis()
         return START_STICKY // Use START_STICKY for better auto-restart if killed by system
+    }
+
+    private fun startInForeground() {
+        val notification = createNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+            Log.i(TAG, "Promoted to foreground with specialUse type")
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+            Log.i(TAG, "Promoted to foreground with compatibility startForeground path")
+        }
+    }
+
+    private fun stopMonitoringService(
+        reason: String,
+        requestRestart: Boolean
+    ) {
+        Log.i(TAG, "Stopping monitor service: reason=$reason requestRestart=$requestRestart")
+        markManualStopRequested()
+        isRunning = false
+        overlayShowing = false
+        serviceHandler?.removeCallbacks(overlayRecoveryRunnable)
+        serviceHandler?.removeCallbacks(prefetchRunnable)
+        serviceHandler?.removeCallbacksAndMessages(null)
+
+        val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        val shouldRestart = requestRestart && shouldKeepRunning(applicationContext)
+        if (shouldRestart) {
+            prefs.edit().putBoolean("service_needs_restart", true).apply()
+            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+            ServiceHealthWorker.schedulePeriodic(applicationContext)
+            Log.w(TAG, "Deferred restart requested after stop: $reason")
+        } else {
+            prefs.edit()
+                .putBoolean("service_needs_restart", false)
+                .putBoolean("health_notification_showing", false)
+                .apply()
+            ServiceRestartReceiver.cancelScheduledAlarms(applicationContext)
+            ServiceHealthWorker.cancelPeriodic(applicationContext)
+            ContentReminderWorker.schedulePeriodic(applicationContext)
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "stopForeground failed during $reason", e)
+        }
+
+        stopSelf()
     }
     
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -574,6 +632,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         manualStopRequested = false
 
         super.onDestroy()
+        Log.i(TAG, "onDestroy - wasManualStop=$wasManualStop")
         isCurrentlyRunning = false
         clearHealthCache()
         isRunning = false
@@ -595,15 +654,20 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             Log.e(TAG, "Error unregistering overlay event receiver", e)
         }
 
-        if (!wasManualStop && shouldKeepRunning(applicationContext)) {
-            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("service_needs_restart", true).apply()
+        val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        val needsRestart = shouldKeepRunning(applicationContext) &&
+            prefs.getBoolean("service_needs_restart", false)
 
+        if (!wasManualStop && shouldKeepRunning(applicationContext)) {
+            prefs.edit().putBoolean("service_needs_restart", true).apply()
             ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
             ServiceHealthWorker.schedulePeriodic(applicationContext)
             Log.w(TAG, "Service destroyed unexpectedly - restart deferred to health chain")
+        } else if (needsRestart) {
+            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
+            ServiceHealthWorker.schedulePeriodic(applicationContext)
+            Log.w(TAG, "Service destroyed after controlled stop; restart remains deferred")
         } else {
-            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
                 .putBoolean("service_needs_restart", false)
                 .putBoolean("health_notification_showing", false)
@@ -617,14 +681,11 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.w(TAG, "dataSync foreground service timeout reached (startId=$startId, type=$fgsType) - stopping to avoid ForegroundServiceDidNotStopInTimeException")
-        if (shouldKeepRunning(applicationContext)) {
-            val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("service_needs_restart", true).apply()
-            ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
-            ServiceHealthWorker.schedulePeriodic(applicationContext)
-        }
-        stopSelf()
+        Log.w(TAG, "Foreground service timeout reached (startId=$startId, type=$fgsType)")
+        stopMonitoringService(
+            reason = "fgs_timeout",
+            requestRestart = shouldKeepRunning(applicationContext)
+        )
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: android.content.SharedPreferences?, key: String?) {
@@ -668,9 +729,10 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             loadBlockedApps()
             refreshRuntimeConfig(prefs)
             if (!runtimeHasMonitoringWorkload) {
-                ContentReminderWorker.schedulePeriodic(applicationContext)
-                markManualStopRequested()
-                stopSelf()
+                stopMonitoringService(
+                    reason = "runtime_config_no_workload",
+                    requestRestart = false
+                )
             } else if (!isRunning) {
                 startMonitoring()
                 ServiceRestartReceiver.scheduleHeartbeatAlarm(applicationContext)
@@ -805,8 +867,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private fun startMonitoring() {
         refreshRuntimeConfig()
         if (!runtimeHasMonitoringWorkload && !shouldKeepRunning(applicationContext)) {
-            markManualStopRequested()
-            stopSelf()
+            stopMonitoringService(reason = "start_monitoring_without_workload", requestRestart = false)
             return
         }
         if (isRunning) {

@@ -248,3 +248,6 @@ export const reviveMonthlySloAggregation = functions.pubsub
       sampleSizes: report.sample_sizes,
     };
   });
+
+// 014-admin-announcements: Firestore-triggered broadcast function
+export {sendAnnouncement} from "./announcements";
