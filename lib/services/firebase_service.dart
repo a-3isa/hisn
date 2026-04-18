@@ -19,8 +19,18 @@ class FirebaseService {
   FirebaseService._internal();
 
   bool _isInitialized = false;
+  final Completer<void> _initCompleter = Completer<void>();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _lastConnectivityState = false;
+
+  /// Whether Firebase has been successfully initialized.
+  bool get isInitialized => _isInitialized;
+
+  /// Completes when Firebase.initializeApp() finishes successfully.
+  /// If initialization has already completed, returns immediately.
+  /// If initialization fails, this future will never complete — callers
+  /// should use a timeout.
+  Future<void> get initialized => _initCompleter.future;
 
   /// Initialize Firebase without blocking the main thread indefinitely.
   /// Calls Firebase.initializeApp and sets up FCM.
@@ -41,6 +51,7 @@ class FirebaseService {
       );
 
       _isInitialized = true;
+      if (!_initCompleter.isCompleted) _initCompleter.complete();
 
       if (kDebugMode) {
         debugPrint('[FirebaseService] Firebase Core initialized');
