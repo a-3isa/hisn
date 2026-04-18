@@ -722,6 +722,14 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
   /// - If no deep link is present, the app opens to its home screen (default
   ///   Flutter behavior — no additional navigation needed).
   void _setupAnnouncementTapHandlers() {
+    FirebaseService().initialized.timeout(const Duration(seconds: 15)).then((_) {
+      _setupAnnouncementTapHandlersAfterFirebase();
+    }).catchError((Object e) {
+      ErrorHandler.logError('[Main][Announcements] Firebase not ready for tap handlers', error: e);
+    });
+  }
+
+  void _setupAnnouncementTapHandlersAfterFirebase() {
     // Handle taps when app is in background or closed (cold start)
     FirebaseMessaging.instance.getInitialMessage().then((message) {
       if (message != null) {

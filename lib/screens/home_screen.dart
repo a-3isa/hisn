@@ -413,11 +413,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           color: theme.textTheme.bodySmall?.color,
           onPressed: () => _navigateTo(const SettingsScreen()),
         ),
-        IconButton(
-          icon: const Icon(Icons.bar_chart_sharp),
-          color: theme.textTheme.bodySmall?.color,
-          onPressed: () => _navigateTo(const StatisticsScreen()),
-        ),
+        // IconButton(
+        //   icon: const Icon(Icons.bar_chart_sharp),
+        //   color: theme.textTheme.bodySmall?.color,
+        //   onPressed: () => _navigateTo(const StatisticsScreen()),
+        // ),
       ],
     );
   }
@@ -916,7 +916,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: () => _navigateTo(const AppSelectionScreen()),
+        onPressed: () async {
+          bool allGranted =
+              await Permission.notification.status.isGranted &&
+              await Permission.location.status.isGranted;
+          if (Platform.isAndroid) {
+            final overlayGranted =
+                await Permission.systemAlertWindow.status.isGranted;
+            final usageGranted = await AppMonitorService()
+                .hasUsageStatsPermission();
+            final batteryGranted =
+                await Permission.ignoreBatteryOptimizations.status.isGranted;
+            final showBatteryRow = StorageService.getAppLaunchCount() >= 2;
+            allGranted =
+                allGranted &&
+                overlayGranted &&
+                usageGranted &&
+                (batteryGranted || !showBatteryRow);
+          }
+
+          if (!allGranted) {
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  LocaleHelper.isArabic
+                      ? 'يرجى إكمال الصلاحيات المطلوبة أولاً'
+                      : 'Please complete the required permissions first',
+                  style: TextStyle(
+                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  ),
+                ),
+                backgroundColor: AppConstants.error,
+              ),
+            );
+            return;
+          }
+          _navigateTo(const AppSelectionScreen());
+        },
         icon: const Icon(Icons.add),
         label: Text(
           LocaleHelper.isArabic ? 'إضافة المزيد من التطبيقات' : 'Add More Apps',

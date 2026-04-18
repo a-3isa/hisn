@@ -982,9 +982,9 @@ class OverlayService : Service() {
                 topMargin = dp(12)
                 bottomMargin = dp(4)
             }
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        markReadRow.addView(android.widget.CheckBox(applicationContext).apply {
+        val pCheckBox = android.widget.CheckBox(applicationContext).apply {
             text = localizedContext.getString(R.string.overlay_mark_chunk_read)
             setTextColor(android.graphics.Color.parseColor("#E8FFFFFF"))
             textSize = 13f * textScaleFactor
@@ -1000,7 +1000,16 @@ class OverlayService : Service() {
                 chunkReadChecked = isChecked
                 applyReadVisuals(isChecked)
             }
-        })
+        }
+        markReadRow.addView(pCheckBox) // Added checkpoint
+        
+        // Make the entire row clickable to toggle the checkbox
+        markReadRow.isClickable = true
+        markReadRow.isFocusable = true
+        markReadRow.setOnClickListener {
+            pCheckBox.isChecked = !pCheckBox.isChecked
+        }
+        
         cardContainer.addView(markReadRow)
         
         // T005: Content body (Arabic, reference, transliteration) tappable for navigation
