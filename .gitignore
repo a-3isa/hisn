@@ -51,7 +51,12 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-
+/specs
+/my-project
+/docs
+/.claude
+/.codex
+/.specify
 # Node/Firebase Functions artifacts
 node_modules/
 dist/
