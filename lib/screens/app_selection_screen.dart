@@ -587,13 +587,15 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               onPressed: _saveAndPop,
               backgroundColor: AppConstants.primaryGreen,
               label: Text(
-                LocaleHelper.isArabic ? 'إكمال الإعداد' : 'Complete Setup',
+                _selectedPackages.isEmpty
+                    ? (LocaleHelper.isArabic ? 'تخطي' : 'Skip')
+                    : (LocaleHelper.isArabic ? 'إكمال الإعداد' : 'Complete Setup'),
                 style: TextStyle(
                   fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              icon: const Icon(Icons.check),
+              icon: Icon(_selectedPackages.isEmpty ? Icons.skip_next : Icons.check),
             )
           : null,
     );

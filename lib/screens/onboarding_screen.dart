@@ -222,8 +222,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     AnalyticsService().logOnboardingComplete();
 
     if (mounted) {
-      // Without Family Controls (iOS notification-only build), skip app selection and go home
-      if (!AppConstants.useFamilyControls) {
+      final allPermissionsGranted = Platform.isAndroid
+          ? (_overlayGranted && _usageGranted && _notificationGranted && _locationGranted)
+          : (_notificationGranted && _locationGranted);
+
+      // Without Family Controls (iOS notification-only build), or if permissions missing, skip app selection and go home
+      if (!AppConstants.useFamilyControls || !allPermissionsGranted) {
         unawaited(
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const HomeScreen()),
