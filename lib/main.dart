@@ -1297,6 +1297,32 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       navigator: navigator,
       contextForSnackBar: _navigatorKey.currentContext,
     );
+
+    // Overlay tap signals the user is about to read the chunk — mark it as read
+    // so the home card and native progress advance immediately.
+    if (args['markAsRead'] == true &&
+        (args['contentType'] as String?) == 'quran') {
+      final rawEndSurah = args['endSurahNum'] as int?;
+      final rawEndAyah = args['endAyahNum'] as int?;
+      final endSurah = (rawEndSurah != null && rawEndSurah > 0)
+          ? rawEndSurah
+          : (args['surahId'] as int?);
+      final endAyah = (rawEndAyah != null && rawEndAyah > 0)
+          ? rawEndAyah
+          : (args['ayahNum'] as int?);
+      if (endSurah != null && endSurah > 0 && endAyah != null && endAyah > 0) {
+        await StorageService.setLastReadFromVerse(
+          surah: endSurah,
+          ayah: endAyah,
+        );
+        if (kDebugMode) {
+          debugPrint(
+            '[Main] overlay tap → marked as read: $endSurah:$endAyah',
+          );
+        }
+      }
+      ref.invalidate(lastReadCardProvider);
+    }
   }
 
   PageRoute<void> _buildInstantRoute(Widget child) {

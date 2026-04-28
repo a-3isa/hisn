@@ -502,6 +502,9 @@ class OverlayService : Service() {
                 if (currentContentType == "quran") {
                     putExtra("surahId", currentSurahId)
                     putExtra("ayahNum", currentAyahNum)
+                    putExtra("endSurahNum", currentEndSurahId)
+                    putExtra("endAyahNum", currentEndAyahNum)
+                    putExtra("markAsRead", true)
                 } else {
                     putExtra("categoryName", currentCategoryName)
                     putExtra("adhkarId", currentAdhkarId)
@@ -996,14 +999,31 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             )
             textDirection = if (isArabic) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
+            // Extra padding grows the touch target without changing the visual size.
+            setPadding(dp(4), dp(10), dp(16), dp(10))
             setOnCheckedChangeListener { _, isChecked ->
                 chunkReadChecked = isChecked
                 applyReadVisuals(isChecked)
             }
         }
-        markReadRow.addView(pCheckBox) // Added checkpoint
-        
-        // Make the entire row clickable to toggle the checkbox
+        markReadRow.addView(pCheckBox)
+
+        // Expand the checkbox touch target further via TouchDelegate after layout.
+        markReadRow.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                markReadRow.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                val extra = dp(12)
+                val rect = android.graphics.Rect()
+                pCheckBox.getHitRect(rect)
+                rect.left   -= extra
+                rect.top    -= extra
+                rect.right  += extra
+                rect.bottom += extra
+                markReadRow.touchDelegate = android.view.TouchDelegate(rect, pCheckBox)
+            }
+        })
+
+        // Keep the entire row clickable as a fallback for taps outside the delegate zone.
         markReadRow.isClickable = true
         markReadRow.isFocusable = true
         markReadRow.setOnClickListener {
@@ -1357,21 +1377,23 @@ class OverlayService : Service() {
                     )
                     
                     setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) {
-                            try {
-                                val completedKey = if (isPrayerItem) {
-                                    Constants.PrayerKeys.getCompletedKey(today, itemName)
-                                } else {
-                                    Constants.DailyCheckKeys.getCompletedKey(today, itemName)
-                                }
-                                debugLog { "[Checkbox] Marking as complete: key=$completedKey, item=$itemName, isPrayer=$isPrayerItem" }
-                                prefs.edit().putBoolean(completedKey, true).apply()
-                                debugLog { "[Checkbox] Saved to SharedPreferences: $completedKey = true" }
+                        try {
+                            val completedKey = if (isPrayerItem) {
+                                Constants.PrayerKeys.getCompletedKey(today, itemName)
+                            } else {
+                                Constants.DailyCheckKeys.getCompletedKey(today, itemName)
+                            }
+                            prefs.edit().putBoolean(completedKey, isChecked).apply()
+                            debugLog { "[Checkbox] Saved to SharedPreferences: $completedKey = $isChecked" }
+                            if (isChecked) {
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error marking check complete", e)
+                            } else {
+                                paintFlags = paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                                setTextColor(android.graphics.Color.WHITE)
                             }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error toggling check item", e)
                         }
                     }
                 }

@@ -143,9 +143,12 @@ class _QuranPageTextState extends State<QuranPageText>
       _selectedVerse = verse;
     });
 
+    // Capture the messenger before the async gap so we use the parent
+    // Scaffold's ScaffoldMessenger, not the bottom sheet's (which unmounts on pop).
+    final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet(
       context: context,
-      builder: (context) => Container(
+      builder: (sheetContext) => Container(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -175,26 +178,26 @@ class _QuranPageTextState extends State<QuranPageText>
                         }
                       } catch (_) {}
                     }
-                    if (context.mounted) {
-                      final l10n = AppLocalizations.of(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            l10n?.markedAsLastRead ??
-                                (LocaleHelper.isArabic
-                                    ? 'تم التحديد كآخر موضع قراءة'
-                                    : 'Marked as last read'),
-                          ),
+                    if (!sheetContext.mounted) return;
+                    Navigator.pop(sheetContext);
+                    if (!mounted) return;
+                    final l10n = AppLocalizations.of(context);
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          l10n?.markedAsLastRead ??
+                              (LocaleHelper.isArabic
+                                  ? 'تم التحديد كآخر موضع قراءة'
+                                  : 'Marked as last read'),
                         ),
-                      );
-                      Navigator.pop(context);
-                      setState(() {});
-                    }
+                      ),
+                    );
+                    setState(() {});
                   },
                   color: AppConstants.secondaryGold,
                 ),
                 StatefulBuilder(
-                  builder: (context, setState) {
+                  builder: (_, setSheetState) {
                     final isBookmarked = StorageService.isBookmarked(verse);
                     return _buildActionButton(
                       isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -207,7 +210,7 @@ class _QuranPageTextState extends State<QuranPageText>
                         } else {
                           await StorageService.addBookmark(verse);
                         }
-                        setState(() {});
+                        setSheetState(() {});
                       },
                       color: isBookmarked ? AppConstants.primaryGreen : null,
                     );
@@ -220,14 +223,14 @@ class _QuranPageTextState extends State<QuranPageText>
                     Share.share(
                       '${verse.text} [${verse.surahName}:${verse.ayaNumber}]',
                     );
-                    Navigator.pop(context);
+                    Navigator.pop(sheetContext);
                   },
                 ),
                 _buildActionButton(
                   Icons.menu_book,
                   LocaleHelper.isArabic ? 'التفسير' : 'Tafseer',
                   () {
-                    Navigator.pop(context);
+                    Navigator.pop(sheetContext);
                     _showTafseer(context, verse);
                   },
                 ),

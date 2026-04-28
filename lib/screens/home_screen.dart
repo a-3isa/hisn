@@ -67,6 +67,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _isLoading = true;
   bool _isAppsExpanded = false; // Track foldable state for apps section
   double spaceConstant = 0.018;
+  LastReadCardData? _lastGoodLastReadCard;
   // Cache for app icons to prevent repeated fetching
   final Map<String, ApplicationWithIcon> _appIconCache = {};
 
@@ -451,28 +452,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             Consumer(
               builder: (context, ref, _) {
                 final lastReadAsync = ref.watch(lastReadCardProvider);
+
+                Widget cardFor(LastReadCardData? d) {
+                  if (d == null || d.chunk == null || d.verse == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLastReadCard(chunk: d.chunk!, verse: d.verse!),
+                      SizedBox(
+                        height: MediaQuery.of(context).size.height * spaceConstant,
+                      ),
+                    ],
+                  );
+                }
+
                 return lastReadAsync.when(
                   data: (data) {
-                    if (data.chunk == null || data.verse == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLastReadCard(
-                          chunk: data.chunk!,
-                          verse: data.verse!,
-                        ),
-                        SizedBox(
-                          height:
-                              MediaQuery.of(context).size.height *
-                              spaceConstant,
-                        ),
-                      ],
-                    );
+                    final valid = data.chunk != null && data.verse != null;
+                    if (valid) _lastGoodLastReadCard = data;
+                    return cardFor(valid ? data : _lastGoodLastReadCard);
                   },
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
+                  loading: () => cardFor(_lastGoodLastReadCard),
+                  error: (_, _) => cardFor(_lastGoodLastReadCard),
                 );
               },
             ),

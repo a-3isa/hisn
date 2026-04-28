@@ -231,6 +231,9 @@ class MainActivity: AudioServiceActivity() {
         inferredType?.let { args["contentType"] = it }
         if (i.hasExtra("surahId")) args["surahId"] = i.getIntExtra("surahId", 0)
         if (i.hasExtra("ayahNum")) args["ayahNum"] = i.getIntExtra("ayahNum", 0)
+        if (i.hasExtra("endSurahNum")) args["endSurahNum"] = i.getIntExtra("endSurahNum", 0)
+        if (i.hasExtra("endAyahNum")) args["endAyahNum"] = i.getIntExtra("endAyahNum", 0)
+        if (i.getBooleanExtra("markAsRead", false)) args["markAsRead"] = true
         if (i.hasExtra("adhkarId")) args["adhkarId"] = i.getIntExtra("adhkarId", 0)
         i.getStringExtra("categoryName")?.let { args["categoryName"] = it }
         return args
@@ -438,11 +441,11 @@ class MainActivity: AudioServiceActivity() {
                 val payload = if (navArgs.isNotEmpty()) navArgs else null
                 val delayMs = if (isNewIntent) 0L else 120L
                 if (delayMs == 0L) {
-                    contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                    contentNotificationMethodChannel?.invokeMethod("contentNotificationTapped", payload)
                     setIntent(launcherIntent())
                 } else {
                     mainHandler.postDelayed({
-                        contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                        contentNotificationMethodChannel?.invokeMethod("contentNotificationTapped", payload)
                         setIntent(launcherIntent())
                     }, delayMs)
                 }

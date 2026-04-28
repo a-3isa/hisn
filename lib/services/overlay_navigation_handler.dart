@@ -72,8 +72,21 @@ class OverlayNavigationHandler {
     NavigatorState navigator,
     BuildContext? contextForSnackBar,
   ) async {
-    final surahId = args['surahId'] as int?;
-    final ayahNum = args['ayahNum'] as int?;
+    final rawSurahId = args['surahId'] as int?;
+    final rawAyahNum = args['ayahNum'] as int?;
+    final endSurahNum = args['endSurahNum'] as int?;
+    final endAyahNum = args['endAyahNum'] as int?;
+
+    // Prefer end-of-chunk anchor so cross-surah chunks resolve to the correct page.
+    final surahId = (endSurahNum != null && endSurahNum > 0) ? endSurahNum : rawSurahId;
+    final ayahNum = (endAyahNum != null && endAyahNum > 0) ? endAyahNum : rawAyahNum;
+
+    if (kDebugMode) {
+      debugPrint(
+        '[OverlayNav] anchor: surah=$surahId ayah=$ayahNum '
+        '(raw=$rawSurahId:$rawAyahNum end=$endSurahNum:$endAyahNum)',
+      );
+    }
 
     if (surahId == null || surahId <= 0) {
       _navigateToHome(navigator);

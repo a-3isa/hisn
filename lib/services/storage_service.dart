@@ -2204,6 +2204,17 @@ class StorageService {
     return loadLastReadPosition();
   }
 
+  /// Read the last-read position from the local Hive cache only — no native reload.
+  /// Used as a fallback when the fresh native lookup fails to resolve a valid chunk.
+  static Map<String, int>? loadLastReadPositionCached() {
+    _ensureInitialized();
+    final surah = _getInt(_keyLastReadSurah);
+    final ayah = _getInt(_keyLastReadAyah);
+    final page = _getInt(_keyLastReadPage);
+    if (surah == null || ayah == null || page == null) return null;
+    return {'surah': surah, 'ayah': ayah, 'page': page};
+  }
+
   // ================== Clear Data ==================
 
   /// Clear all stored data (for debugging/reset)
