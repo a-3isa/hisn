@@ -493,8 +493,8 @@ object ContentManager {
         db.close()
         
         prefs.edit()
-            .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, justShownIndex.toLong())
-            .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex.toLong())
+            .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, justShownIndex)
+            .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex)
             .commit()  // Use commit() for synchronous write so Flutter can read immediately
             
          try {
@@ -599,8 +599,8 @@ object ContentManager {
             val nextPrefetchIndex = if (totalVerses > 0) (lastDisplayedIndex + 1) % totalVerses else 0
             
             val editSuccess = prefs.edit()
-                .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex.toLong())
-                .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex.toLong())
+                .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex)
+                .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex)
                 .commit()
             Log.d(TAG, "📝 onQuranChunkDisplayed: JustShown=$lastDisplayedIndex -> NextPrefetch=$nextPrefetchIndex (verified: $verifiedSura:$verifiedAya, commit=$editSuccess)")
             Log.d(TAG, "   [DEBUG] Keys Updated: ${Constants.PrefKeys.CONTENT_INDEX_QURAN} and ${Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX}")

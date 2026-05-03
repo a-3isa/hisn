@@ -99,8 +99,8 @@ object ContentProgressCoordinator {
         }
 
         val success = prefs.edit()
-            .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex.toLong())
-            .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex.toLong())
+            .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex)
+            .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex)
             .remove(Constants.PrefKeys.SCHEDULED_CONTENT)
             .remove(eventKey(CHANNEL_OVERLAY_RENDERED))
             .remove(eventKey(CHANNEL_NOTIFICATION_POSTED))

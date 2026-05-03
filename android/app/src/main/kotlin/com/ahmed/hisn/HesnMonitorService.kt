@@ -193,8 +193,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     if (explicitLastDisplayed >= 0 && explicitPrefetch >= 0) {
                         getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
                             .edit()
-                            .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, explicitLastDisplayed.toLong())
-                            .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, explicitPrefetch.toLong())
+                            .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, explicitLastDisplayed)
+                            .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, explicitPrefetch)
                             .commit()
                         Log.d(
                             TAG,

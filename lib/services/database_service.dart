@@ -189,6 +189,16 @@ class DatabaseService {
     return _hisnDbFuture!;
   }
 
+  /// Ensure only the Hisn database is ready.
+  /// Use this instead of initialize() when Quran DB is not needed (e.g. adhkar screens).
+  Future<void> ensureHisnReady() => hisnDatabase;
+
+  /// Reset only the Hisn database future so ensureHisnReady() retries from scratch.
+  /// Does NOT touch the Quran database or the global initialized flag.
+  void resetHisnDatabase() {
+    _hisnDbFuture = null;
+  }
+
   /// Wait for initialization to complete
   /// Only needed if you want to ensure BOTH are ready,
   /// otherwise just accessing quranDatabase/hisnDatabase is sufficient.

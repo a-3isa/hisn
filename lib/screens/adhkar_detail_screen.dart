@@ -63,67 +63,15 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     try {
       while (retryCount < maxRetries) {
         try {
-          // CRITICAL: Ensure database is ready before loading adhkar.
-          // User may navigate here before main app's background init completes.
-          // With the Completer guard in DatabaseService, this will piggyback
-          // on any in-flight initialization instead of creating a second one.
-          await DatabaseService().initialize().timeout(
+          // Single 12-second budget covering Hisn DB init, service init, and queries.
+          // Only the Hisn database is awaited — the Quran DB is unrelated to adhkar
+          // and can block for several seconds on first asset copy.
+          await _fetchAdhkar().timeout(
             const Duration(seconds: 12),
             onTimeout: () {
-              throw TimeoutException('Database initialization timed out');
+              throw TimeoutException('Adhkar loading timed out after 12s');
             },
           );
-
-          await _adhkarService.initialize().timeout(
-            const Duration(seconds: 5),
-            onTimeout: () {
-              throw TimeoutException('Adhkar service initialization timed out');
-            },
-          );
-
-          final adhkar = await _adhkarService
-              .getAdhkarForCategory(widget.category.id)
-              .timeout(
-                const Duration(seconds: 8),
-                onTimeout: () {
-                  throw TimeoutException('Loading adhkar timed out');
-                },
-              );
-
-          final list = adhkar.isEmpty
-              ? await _adhkarService
-                    .getAdhkarForCategoryName(widget.category.nameAr)
-                    .timeout(
-                      const Duration(seconds: 8),
-                      onTimeout: () {
-                        throw TimeoutException(
-                          'Loading adhkar by name timed out',
-                        );
-                      },
-                    )
-              : adhkar;
-
-          if (mounted) {
-            final savedIndex = StorageService.getAdhkarCategoryLastIndex(
-              widget.category.id,
-            );
-            final initialIndex = list.isEmpty
-                ? 0
-                : savedIndex.clamp(0, list.length - 1);
-            setState(() {
-              _adhkarList = list;
-              _currentIndex = initialIndex;
-              _isLoading = false;
-              _error = null;
-            });
-            if (list.isNotEmpty) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                _pageController.jumpToPage(initialIndex);
-              });
-            }
-          }
-          _isFetching = false;
           return;
         } on TimeoutException catch (e) {
           debugPrint(
@@ -140,7 +88,8 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
         if (retryCount < maxRetries) {
           final delayMs = 800 * retryCount;
           await Future.delayed(Duration(milliseconds: delayMs));
-          DatabaseService().retryInitialization();
+          DatabaseService().resetHisnDatabase();
+          _adhkarService.resetForRetry();
           _adhkarService.clearCache();
         }
       }
@@ -163,6 +112,33 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
       }
     } finally {
       _isFetching = false;
+    }
+  }
+
+  Future<void> _fetchAdhkar() async {
+    await DatabaseService().ensureHisnReady();
+    await _adhkarService.initialize();
+
+    final adhkar = await _adhkarService.getAdhkarForCategory(widget.category.id);
+    final list = adhkar.isEmpty
+        ? await _adhkarService.getAdhkarForCategoryName(widget.category.nameAr)
+        : adhkar;
+
+    if (!mounted) return;
+
+    final savedIndex = StorageService.getAdhkarCategoryLastIndex(widget.category.id);
+    final initialIndex = list.isEmpty ? 0 : savedIndex.clamp(0, list.length - 1);
+    setState(() {
+      _adhkarList = list;
+      _currentIndex = initialIndex;
+      _isLoading = false;
+      _error = null;
+    });
+    if (list.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _pageController.jumpToPage(initialIndex);
+      });
     }
   }
 
