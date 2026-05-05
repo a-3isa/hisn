@@ -22,7 +22,7 @@ import '../models/prayer_record.dart';
 
 import '../models/quran_verse.dart';
 import '../utils/error_handler.dart';
-import 'database_service.dart';
+import '../repositories/quran_index_repository.dart';
 
 /// StorageService handles all local data persistence for the app.
 ///
@@ -1906,24 +1906,13 @@ class StorageService {
     return null;
   }
 
-  /// Calculate Surah and Ayah from global linear index (0-based) using database query
+  /// Calculate Surah and Ayah from global linear index (0-based) using the JSON index.
   /// Native uses ORDER BY id (id 1-based); 0-based index n = row at OFFSET n.
   static Future<Map<String, int>?> _getSurahAyahFromLinearIndexDb(
     int linearIndex,
   ) async {
     try {
-      final db = await DatabaseService().quranDatabase;
-      final result = await db.rawQuery(
-        'SELECT SURA_num, AYA_num, page FROM `ALL` ORDER BY id ASC LIMIT 1 OFFSET ?',
-        [linearIndex],
-      );
-
-      if (result.isNotEmpty) {
-        final surah = result.first['SURA_num'] as int;
-        final ayah = result.first['AYA_num'] as int;
-        final page = result.first['page'] as int? ?? 1;
-        return {'surah': surah, 'ayah': ayah, 'page': page};
-      }
+      return await QuranIndexRepository().resolveVerseFromLinearIndex(linearIndex);
     } catch (e) {
       ErrorHandler.logError(
         '[StorageService] _getSurahAyahFromLinearIndexDb failed: $e',
@@ -2014,7 +2003,7 @@ class StorageService {
   }) async {
     _ensureInitialized();
     try {
-      final chunk = await DatabaseService().getChunk(surah, ayah);
+      final chunk = await QuranIndexRepository().getChunk(surah, ayah);
       if (chunk == null) {
         if (kDebugMode) {
           print(

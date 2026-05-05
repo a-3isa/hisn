@@ -10,6 +10,7 @@ import 'package:injectable/injectable.dart';
 import '../models/content_item.dart';
 import 'storage_service.dart';
 import 'database_service.dart';
+import '../repositories/quran_index_repository.dart';
 
 import 'content_manager.dart';
 import 'adhkar_service.dart';
@@ -369,7 +370,7 @@ class ContentScheduler {
     try {
       const surah = 1;
       const ayah = 1;
-      final verse = await DatabaseService().getAyah(surah, ayah);
+      final verse = await QuranIndexRepository().getAyah(surah, ayah);
       if (verse == null) return null;
 
       if (kDebugMode) {
@@ -557,7 +558,7 @@ class ContentScheduler {
       }
 
       // Fetch the specific chunk from database
-      final contentItem = await DatabaseService().getChunk(surah, ayah);
+      final contentItem = await QuranIndexRepository().getChunk(surah, ayah);
       if (contentItem == null) {
         if (kDebugMode) {
           ErrorHandler.logWarning(

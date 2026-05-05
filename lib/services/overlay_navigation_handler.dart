@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../utils/error_handler.dart';
 
 import 'database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../models/adhkar_category.dart';
 import '../screens/adhkar_detail_screen.dart';
 import '../screens/home_screen.dart';
@@ -99,7 +100,7 @@ class OverlayNavigationHandler {
       int? ayahUniqueId;
 
       if (ayahNum != null && ayahNum > 0) {
-        final chunk = await DatabaseService().getChunk(surahId, ayahNum);
+        final chunk = await QuranIndexRepository().getChunk(surahId, ayahNum);
         if (chunk != null && chunk.page != null && chunk.ayahUQnumber != null) {
           targetPage = chunk.page!;
           ayahUniqueId = chunk.ayahUQnumber;
@@ -109,7 +110,7 @@ class OverlayNavigationHandler {
             );
           }
         } else {
-          final verse = await DatabaseService().getAyah(surahId, ayahNum);
+          final verse = await QuranIndexRepository().getAyah(surahId, ayahNum);
           if (verse != null) {
             targetPage = verse.page;
             ayahUniqueId = verse.id;

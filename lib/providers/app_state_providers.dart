@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_settings.dart';
 import '../models/content_item.dart';
 import '../models/quran_verse.dart';
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../services/storage_service.dart';
 
 /// Provider for the settings ValueNotifier.
@@ -37,8 +37,8 @@ final lastReadCardProvider =
     final surah = pos['surah']!;
     final ayah = pos['ayah']!;
     final results = await Future.wait([
-      DatabaseService().getChunk(surah, ayah),
-      DatabaseService().getAyah(surah, ayah),
+      QuranIndexRepository().getChunk(surah, ayah),
+      QuranIndexRepository().getAyah(surah, ayah),
     ]);
     return (
       chunk: results[0] as ContentItem?,

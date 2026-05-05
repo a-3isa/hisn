@@ -10,6 +10,7 @@ import '../models/content_item.dart';
 import 'storage_service.dart';
 import 'api_service.dart';
 import 'database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import 'content_manager.dart';
 
 /// ContentInitializer handles loading content from storage/database.
@@ -122,7 +123,7 @@ class ContentInitializer {
 
     // Use batched query to load all essential Surahs in one database call
     // Surah Al-Fatiha (1), Al-Ikhlas (112), Al-Falaq (113), An-Nas (114)
-    return await DatabaseService().getVersesForMultipleSurahs([
+    return await QuranIndexRepository().getVersesForMultipleSurahs([
       1,
       112,
       113,

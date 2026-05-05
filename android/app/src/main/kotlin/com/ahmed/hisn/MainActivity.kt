@@ -604,7 +604,7 @@ class MainActivity: AudioServiceActivity() {
                     val ayah = (args["ayah"] as? Number)?.toInt() ?: 0
 
                     val resolvedFromVerse = if (explicitLastDisplayed == null) {
-                        resolveQuranLinearIndex(surah, ayah)
+                        ContentManager.resolveQuranLinearIndex(this, surah, ayah)
                     } else {
                         null
                     }
@@ -990,50 +990,6 @@ class MainActivity: AudioServiceActivity() {
         handleIntent(intent, true)
     }
 
-    private fun resolveQuranLinearIndex(surah: Int, ayah: Int): Int? {
-        if (surah <= 0 || ayah <= 0) return null
-        return try {
-            val quranDb = getDatabasePath("Quraan.sqlite")
-            if (!quranDb.exists()) return null
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                quranDb.path,
-                null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
-            )
-            try {
-                val rowCursor = db.rawQuery(
-                    "SELECT id FROM `ALL` WHERE SURA_num = ? AND AYA_num = ? LIMIT 1",
-                    arrayOf(surah.toString(), ayah.toString())
-                )
-                var rowId: Int? = null
-                if (rowCursor.moveToFirst()) {
-                    rowId = rowCursor.getInt(0)
-                }
-                rowCursor.close()
-                if (rowId == null) return null
-
-                val linearCursor = db.rawQuery(
-                    "SELECT COUNT(*) FROM `ALL` WHERE id < ?",
-                    arrayOf(rowId.toString())
-                )
-                var linearIndex: Int? = null
-                if (linearCursor.moveToFirst()) {
-                    linearIndex = linearCursor.getInt(0)
-                }
-                linearCursor.close()
-                linearIndex
-            } finally {
-                db.close()
-            }
-        } catch (e: Exception) {
-            android.util.Log.w(
-                "MainActivity",
-                "Failed to resolve Quran linear index for $surah:$ayah",
-                e
-            )
-            null
-        }
-    }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
         // Service removed, always return false

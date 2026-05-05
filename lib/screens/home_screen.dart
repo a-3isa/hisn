@@ -40,7 +40,7 @@ import 'statistics_screen.dart';
 import 'quran_screen.dart';
 import 'sebha_screen.dart';
 
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../providers/app_state_providers.dart';
 import '../widgets/review_request_dialog.dart';
 
@@ -1049,7 +1049,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     if (lastRead != null) {
       try {
-        final verse = await DatabaseService().getAyahByPage(
+        final verse = await QuranIndexRepository().getAyahByPage(
           lastRead['page']!,
           lastRead['ayah']!,
         );
@@ -1068,7 +1068,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         } else {
           print("rowId is null");
           // Fallback: If specific verse ID is missing, usage first verse of the page
-          final pageVerses = await DatabaseService().getVersesForPage(page);
+          final pageVerses = await QuranIndexRepository().getVersesForPage(page);
 
           if (!mounted) return;
 

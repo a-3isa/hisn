@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../models/quran_verse.dart';
 import 'package:share_plus/share_plus.dart';
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../services/app_monitor_service.dart';
 import '../services/content_scheduler.dart';
 import '../services/storage_service.dart';
@@ -662,7 +662,7 @@ class _QuranPageTextState extends State<QuranPageText>
                   // Content
                   Expanded(
                     child: FutureBuilder<String?>(
-                      future: DatabaseService().getTafseer(
+                      future: QuranIndexRepository().getTafseer(
                         verse.surahNumber,
                         verse.ayaNumber,
                       ),
