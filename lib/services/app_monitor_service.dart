@@ -655,7 +655,10 @@ class AppMonitorService extends ChangeNotifier {
 
   /// Sync blocked packages list to storage for native service
   Future<void> _syncToNative() async {
-    final packageNames = _blockedApps.map((a) => a.packageName).toList();
+    final packageNames = _blockedApps
+        .where((app) => app.isEnabled)
+        .map((app) => app.packageName)
+        .toList();
     await StorageService.saveBlockedAppsListForNative(packageNames);
   }
 

@@ -14,7 +14,7 @@
     <string name="prayer_isha">العشاء</string>
     <string name="prayer_generic">الصلاة</string>
     <string name="notification_adhan_title">حان وقت صلاة %1$s</string>
-    <string name="notification_action_stop">إيقاف الصوت</string>
+    <string name="notification_action_stop">إيقاف</string>
     <string name="notification_action_dismiss">إغلاق</string>
     <string name="hisn_ul_muslim">حصن المسلم</string>
     <string name="quran_kareem">القرآن الكريم</string>

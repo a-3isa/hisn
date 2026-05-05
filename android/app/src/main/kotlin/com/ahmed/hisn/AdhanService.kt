@@ -108,9 +108,7 @@ class AdhanService : Service() {
     }
 
     private val stopAudioRunnable = Runnable {
-        Log.d(TAG, "Audio timeout reached, stopping audio but keeping notification")
-        stopAudio()
-        updateNotificationToPersistent()
+        stopAdhanAndRemoveNotification("audio_timeout")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -140,9 +138,7 @@ class AdhanService : Service() {
             when (intent.action) {
                 ACTION_DISMISS -> {
                     Log.d(TAG, "Received dismiss action")
-                    stopAudio()
-                    stopForeground(true)
-                    stopSelf()
+                    stopAdhanAndRemoveNotification("notification_action")
                     return START_NOT_STICKY
                 }
                 else -> {
@@ -191,7 +187,7 @@ class AdhanService : Service() {
             if (muted) {
                 Log.d(TAG, "Adhan muted - showing notification only")
                 handler.postDelayed({
-                    updateNotificationToPersistent()
+                    stopAdhanAndRemoveNotification("muted_notification_complete")
                 }, 1500)
             } else {
                 // Add small delay to ensure service is fully initialized
@@ -233,7 +229,9 @@ class AdhanService : Service() {
                 stopAudio()
             }
 
-            mediaPlayer = MediaPlayer().apply {
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.apply {
                 // Use ALARM usage for prayer time audio - this ensures it plays even in DND mode
                 // and respects alarm volume settings
                 setAudioAttributes(
@@ -257,11 +255,9 @@ class AdhanService : Service() {
                 for (path in possiblePaths) {
                     try {
                         afd = assetManager.openFd(path)
-                        if (afd != null) {
-                            foundPath = path
-                            Log.d(TAG, "Found audio at: $path")
-                            break
-                        }
+                        foundPath = path
+                        Log.d(TAG, "Found audio at: $path")
+                        break
                     } catch (e: Exception) {
                         Log.d(TAG, "Failed to open path: $path - ${e.message}")
                     }
@@ -276,7 +272,7 @@ class AdhanService : Service() {
                     } catch (e: Exception) {
                         Log.e(TAG, "Could not list assets", e)
                     }
-                    updateNotificationToPersistent()
+                    stopAdhanAndRemoveNotification("audio_asset_missing")
                     return@apply 
                 }
                 
@@ -315,8 +311,7 @@ class AdhanService : Service() {
                 }
                 setOnCompletionListener {
                     Log.d(TAG, "Adhan playback completed")
-                    stopAudio()
-                    updateNotificationToPersistent()
+                    stopAdhanAndRemoveNotification("playback_completed")
                 }
                 setOnErrorListener { _, what, extra ->
                     Log.e(TAG, "MediaPlayer error: what=$what, extra=$extra")
@@ -327,13 +322,11 @@ class AdhanService : Service() {
                             mediaPlayer?.reset()
                             retryPlayback()
                         } else {
-                            stopAudio()
-                            updateNotificationToPersistent()
+                            stopAdhanAndRemoveNotification("media_player_error_$what")
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Error handling MediaPlayer error", e)
-                        stopAudio()
-                        updateNotificationToPersistent()
+                        stopAdhanAndRemoveNotification("media_player_error_handler_failed")
                     }
                     true // Error handled
                 }
@@ -351,8 +344,7 @@ class AdhanService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in playAdhan", e)
-            stopAudio()
-            updateNotificationToPersistent()
+            stopAdhanAndRemoveNotification("playback_exception")
         }
     }
 
@@ -372,46 +364,27 @@ class AdhanService : Service() {
         }
     }
 
-    private fun updateNotificationToPersistent() {
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, createNotification(isPlaying = false))
-        
-        // Setup a timer to stop foreground state but keep notification? 
-        // Actually, for "Persistent until dismissed", we can just stay in foreground 
-        // OR switch to a standard notification. 
-        // Staying in foreground is safer for process limits, but might show "App is running in background".
-        // Let's degrade to background service or just stopForeground(STOP_FOREGROUND_DETACH) if API 24+.
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-             stopForeground(STOP_FOREGROUND_DETACH) 
-        } else {
-             stopForeground(false)
+    private fun stopAdhanAndRemoveNotification(reason: String) {
+        Log.d(TAG, "Stopping adhan and removing notification: $reason")
+        handler.removeCallbacks(stopAudioRunnable)
+        stopAudio()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to stop foreground cleanly", e)
         }
-        // Notification remains because we passed false/DETACH.
-        // Service continues running (until system kills it), but we don't need it running anymore.
-        // Ideally we show a standard notification and stop the service.
-        
-        // BETTER APPROACH: Issue standard notification, then stop service.
-        // The standard notification will stay until user clicks it.
-        // We use same ID so it replaces the foreground one.
-        
-        // RE-NOTIFY with standard non-ongoing (or ongoing if desired) notification
-        // notificationManager.notify(NOTIFICATION_ID, createNotification(isPlaying = false))
-        // stopSelf() 
-        // BUT: if we stopSelf(), the process might die. 
-        // If we want it to stay until user interacts, standard notification is fine.
-        
-        // HOWEVER, user asked "stay if the user doesnt dismissed it". 
-        // Standard notification does exactly that.
-        
-        // stopForeground(false) keeps the notification.
-        // stopSelf() removes it usually unless... wait.
-        // stopForeground(false) -> Service runs, Notif stays.
-        // If I call stopSelf() now, the notification is removed by system because it was associated with the service?
-        // No, if I detached it, it might stay.
-        
-        // Let's try: Update notification -> Stop Service.
-        // To ensure it stays, we re-issue it as a normal notification just before stopping.
+        try {
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(NOTIFICATION_ID)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to cancel adhan notification", e)
+        }
+        stopSelf()
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -521,6 +494,13 @@ class AdhanService : Service() {
             this, 0, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val deleteIntent = Intent(this, AdhanNotificationDismissReceiver::class.java).apply {
+            action = ACTION_DISMISS
+        }
+        val deletePendingIntent = PendingIntent.getBroadcast(
+            this, 1, deleteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val localizedContext = ContentManager.getLocalizedContext(this)
         
@@ -540,7 +520,13 @@ class AdhanService : Service() {
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(stopPendingIntent)
-            .setAutoCancel(true)
+            .setDeleteIntent(deletePendingIntent)
+            .setAutoCancel(false)
+            .addAction(
+                R.drawable.ic_notification_shield,
+                localizedContext.getString(R.string.notification_action_stop),
+                stopPendingIntent
+            )
             
         if (isPlaying) {
             builder.setOngoing(true)

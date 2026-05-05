@@ -346,6 +346,13 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             context, 0, dismissIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val deleteIntent = Intent(context, AdhanNotificationDismissReceiver::class.java).apply {
+            action = AdhanService.ACTION_DISMISS
+        }
+        val deletePendingIntent = PendingIntent.getBroadcast(
+            context, 1, deleteIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
 
         val localizedContext = ContentManager.getLocalizedContext(context)
 
@@ -366,8 +373,14 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(dismissPendingIntent)
+            .setDeleteIntent(deletePendingIntent)
             .setOngoing(false) 
-            .setAutoCancel(true)
+            .setAutoCancel(false)
+            .addAction(
+                R.drawable.ic_notification_shield,
+                localizedContext.getString(R.string.notification_action_stop),
+                dismissPendingIntent
+            )
             .build()
         
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -16,7 +16,7 @@
     <string name="prayer_isha">Isha</string>
     <string name="prayer_generic">Prayer</string>
     <string name="notification_adhan_title">Time for %1$s</string>
-    <string name="notification_action_stop">Stop Audio</string>
+    <string name="notification_action_stop">Stop</string>
     <string name="notification_action_dismiss">Dismiss</string>
     <string name="hisn_ul_muslim">Hisn ul-Muslim</string>
     <string name="quran_kareem">The Noble Quran</string>

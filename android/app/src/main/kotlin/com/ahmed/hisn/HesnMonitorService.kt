@@ -745,6 +745,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         try {
             val prefs = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
             val jsonString = prefs.getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
+            debugLog { "Loading native blocked apps from $KEY_BLOCKED_APPS: $jsonString" }
             val list = mutableListOf<String>()
             try {
                 val arr = org.json.JSONArray(jsonString)
@@ -756,18 +757,32 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                 // Fallback for malformed JSON: treat as empty
                 Log.w(TAG, "Blocked apps JSON invalid, using empty list")
             }
-            if (blockedPackages.size != list.size || !blockedPackages.containsAll(list)) {
-                blockedPackages = list.toSet()
-                Log.d(TAG, "Loaded ${blockedPackages.size} blocked apps")
+            val parsedPackages = list.toSet()
+            if (blockedPackages != parsedPackages) {
+                blockedPackages = parsedPackages
+                Log.d(TAG, "Loaded ${blockedPackages.size} blocked apps: $blockedPackages")
+
+                if (lastBlockedPackageName != null && !blockedPackages.contains(lastBlockedPackageName)) {
+                    Log.d(TAG, "Clearing stale lastBlockedPackageName=$lastBlockedPackageName")
+                    lastBlockedPackageName = null
+                    overlayShownThisSession = false
+                }
+                lastTimeBlockedWentToBackground.keys.retainAll(blockedPackages)
             }
             if (blockedPackages.isEmpty()) {
                 lastBlockedOpenPackage = null
                 lastBlockedOpenWriteAt = 0L
+                lastBlockedPackageName = null
+                overlayShownThisSession = false
+                lastTimeBlockedWentToBackground.clear()
             }
             val persistedPackage = prefs.getString("last_session_package", null)
-            if (persistedPackage != null) {
+            if (persistedPackage != null && blockedPackages.contains(persistedPackage)) {
                 lastBlockedPackageName = persistedPackage
                 overlayShownThisSession = true
+            } else if (persistedPackage != null) {
+                Log.d(TAG, "Removing stale persisted session package: $persistedPackage")
+                persistLastSessionPackage(null)
             }
             refreshRuntimeConfig(prefs)
         } catch (e: Exception) {
@@ -936,6 +951,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
 
                     // Case 1: User is in a blocked app
                     if (hasBlockedTargets && foregroundApp != null && blockedPackages.contains(foregroundApp)) {
+                        debugLog { "Foreground package detected: $foregroundApp selected=true" }
                         nonBlockedForegroundStreak = 0
                         nextDelayMs = FAST_POLL_INTERVAL_MS
                         markBlockedAppOpen(now, foregroundApp)
@@ -963,7 +979,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                                 persistLastSessionPackage(foregroundApp)
                             } else {
                                 debugLog { "Triggering overlay for: $foregroundApp" }
-                                showOverlay(isNewAppTransition = true)
+                                showOverlay(foregroundApp, isNewAppTransition = true)
                                 lastBlockedPackageName = foregroundApp
                                 persistLastSessionPackage(foregroundApp)
                             }
@@ -972,7 +988,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                                 debugLog { "Triggering overlay during usage for: $foregroundApp" }
                                 // Reset session flag so dismissal can set it again, enabling next cycle
                                 overlayShownThisSession = false
-                                showOverlay(isNewAppTransition = false)
+                                showOverlay(foregroundApp, isNewAppTransition = false)
                             }
                         }
                     }
@@ -986,6 +1002,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
                     }
                     // Case 3: User left blocked apps - reset session flag
                     else if (hasBlockedTargets && foregroundApp != null && !blockedPackages.contains(foregroundApp)) {
+                        debugLog { "Foreground package detected: $foregroundApp selected=false" }
                         nonBlockedForegroundStreak = (nonBlockedForegroundStreak + 1).coerceAtMost(100)
                         nextDelayMs = nextNonBlockedDelay(nonBlockedForegroundStreak)
                         if (overlayShownThisSession || lastBlockedPackageName != null) {
@@ -1229,10 +1246,15 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     // Log throttling helper
     private var lastThrottleLogTime = 0L
 
-    private fun showOverlay(isNewAppTransition: Boolean = false) {
+    private fun showOverlay(targetPackageName: String, isNewAppTransition: Boolean = false) {
         // [GUARD] Immediate re-entry guard for visibility
         if (overlayShowing) {
             Log.d(TAG, "Overlay already showing, ignoring request")
+            return
+        }
+
+        if (!blockedPackages.contains(targetPackageName)) {
+            Log.w(TAG, "Overlay rejected for unselected package: $targetPackageName")
             return
         }
         
@@ -1255,7 +1277,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         
         // Removed Accessibility suppression check
         
-        Log.d(TAG, "Showing overlay now! (Permission OK, Throttle OK)")
+        Log.d(TAG, "Showing overlay now for $targetPackageName! (Permission OK, Throttle OK)")
         
         // [FIX] Save the current time as last shown time IMPERATIVELY BEFORE showing
         // This prevents retry loops if the show fails or process dies, enforcing the cooldown

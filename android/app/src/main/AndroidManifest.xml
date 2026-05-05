@@ -141,6 +141,12 @@
             android:name=".PrayerAlarmReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Adhan notification dismiss (swipe away) -->
+        <receiver
+            android:name=".AdhanNotificationDismissReceiver"
+            android:enabled="true"
+            android:exported="false" />
         
         <!-- Service Restart Receiver (Heartbeat) -->
         <receiver
