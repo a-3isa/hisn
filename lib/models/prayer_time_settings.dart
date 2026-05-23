@@ -13,7 +13,8 @@ class PrayerTimeSettings {
   /// User's longitude coordinate
   final double longitude;
 
-  /// Calculation method: 'egyptian', 'north_america', 'muslim_world_league', 'karachi', 'dubai', 'kuwait'
+  /// Calculation method: 'egyptian', 'north_america', 'muslim_world_league', 'karachi', 'dubai', 'kuwait',
+  /// 'umm_al_qura', 'qatar', 'singapore', 'moon_sighting_committee', 'turkey', 'tehran'
   final String calculationMethod;
 
   /// Madhab for Asr calculation: 'shafi' or 'hanafi'
@@ -25,6 +26,15 @@ class PrayerTimeSettings {
   /// Last time settings were updated
   final DateTime? lastUpdated;
 
+  /// Source of the saved coordinates: 'device' (GPS) or 'ipEstimate' (IP-based).
+  /// Defaults to 'device' for backward-compatible persisted JSON.
+  final String locationSource;
+
+  /// High latitude rule for Fajr/Isha twilight calculation.
+  /// Values: 'middle_of_the_night', 'seventh_of_the_night', 'twilight_angle'.
+  /// Critical for users above ~48°N (Europe, Canada, Russia, etc.).
+  final String highLatitudeRule;
+
   const PrayerTimeSettings({
     required this.latitude,
     required this.longitude,
@@ -32,6 +42,8 @@ class PrayerTimeSettings {
     this.madhab = 'shafi',
     this.enabled = true,
     this.lastUpdated,
+    this.locationSource = 'device',
+    this.highLatitudeRule = 'middle_of_the_night',
   });
 
   /// Creates default settings (Cairo, Egypt location as example)
@@ -57,6 +69,8 @@ class PrayerTimeSettings {
       lastUpdated: json['lastUpdated'] != null
           ? DateTime.tryParse(json['lastUpdated'] as String)
           : null,
+      locationSource: json['locationSource'] as String? ?? 'device',
+      highLatitudeRule: json['highLatitudeRule'] as String? ?? 'middle_of_the_night',
     );
   }
 
@@ -76,6 +90,8 @@ class PrayerTimeSettings {
       'madhab': madhab,
       'enabled': enabled,
       'lastUpdated': lastUpdated?.toIso8601String(),
+      'locationSource': locationSource,
+      'highLatitudeRule': highLatitudeRule,
     };
   }
 
@@ -90,6 +106,8 @@ class PrayerTimeSettings {
     String? madhab,
     bool? enabled,
     DateTime? lastUpdated,
+    String? locationSource,
+    String? highLatitudeRule,
   }) {
     return PrayerTimeSettings(
       latitude: latitude ?? this.latitude,
@@ -98,6 +116,8 @@ class PrayerTimeSettings {
       madhab: madhab ?? this.madhab,
       enabled: enabled ?? this.enabled,
       lastUpdated: lastUpdated ?? DateTime.now(),
+      locationSource: locationSource ?? this.locationSource,
+      highLatitudeRule: highLatitudeRule ?? this.highLatitudeRule,
     );
   }
 
@@ -107,7 +127,7 @@ class PrayerTimeSettings {
       case 'egyptian':
         return 'Egyptian General Authority of Survey';
       case 'north_america':
-        return 'Islamic Society of North America';
+        return 'Islamic Society of North America (ISNA)';
       case 'muslim_world_league':
         return 'Muslim World League';
       case 'karachi':
@@ -116,6 +136,18 @@ class PrayerTimeSettings {
         return 'Dubai';
       case 'kuwait':
         return 'Kuwait';
+      case 'umm_al_qura':
+        return 'Umm al-Qura, Makkah';
+      case 'qatar':
+        return 'Qatar';
+      case 'singapore':
+        return 'Majlis Ugama Islam Singapura';
+      case 'moon_sighting_committee':
+        return 'Moonsighting Committee (Khalid Shawkat)';
+      case 'turkey':
+        return 'Diyanet İşleri Başkanlığı, Turkey';
+      case 'tehran':
+        return 'Institute of Geophysics, Tehran';
       default:
         return 'Egyptian General Authority of Survey';
     }
@@ -125,11 +157,25 @@ class PrayerTimeSettings {
   String get madhabDisplayName {
     switch (madhab) {
       case 'shafi':
-        return 'Shafi';
+        return 'Shafi\'i / Maliki / Hanbali';
       case 'hanafi':
         return 'Hanafi';
       default:
-        return 'Shafi';
+        return 'Shafi\'i / Maliki / Hanbali';
+    }
+  }
+
+  /// High latitude rule display name
+  String get highLatitudeRuleDisplayName {
+    switch (highLatitudeRule) {
+      case 'middle_of_the_night':
+        return 'Middle of the Night';
+      case 'seventh_of_the_night':
+        return 'Seventh of the Night';
+      case 'twilight_angle':
+        return 'Twilight Angle';
+      default:
+        return 'Middle of the Night';
     }
   }
 
@@ -146,11 +192,13 @@ class PrayerTimeSettings {
         other.longitude == longitude &&
         other.calculationMethod == calculationMethod &&
         other.madhab == madhab &&
-        other.enabled == enabled;
+        other.enabled == enabled &&
+        other.locationSource == locationSource &&
+        other.highLatitudeRule == highLatitudeRule;
   }
 
   @override
   int get hashCode {
-    return Object.hash(latitude, longitude, calculationMethod, madhab, enabled);
+    return Object.hash(latitude, longitude, calculationMethod, madhab, enabled, locationSource, highLatitudeRule);
   }
 }

@@ -31,14 +31,14 @@ class AudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> play() async {
     log('Surah is playing');
     surahCtrl.state.isPlaying.value = true;
-    await surahCtrl.state.audioPlayer.play();
+    await surahCtrl.safeAudioPlay('audio handler play');
   }
 
   @override
   Future<void> pause() async {
     log('Surah is paused');
     surahCtrl.state.isPlaying.value = false;
-    await surahCtrl.state.audioPlayer.pause();
+    await surahCtrl.safeAudioPause('audio handler pause');
   }
 
   @override
@@ -61,7 +61,7 @@ class AudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> stop() async {
-    await surahCtrl.state.audioPlayer.stop();
+    await surahCtrl.safeAudioStop('audio handler stop');
   }
 
   /// تحويل حدث just_audio إلى حالة audio_service

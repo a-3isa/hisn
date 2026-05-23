@@ -78,7 +78,8 @@ class SurahOnlinePlayButton extends StatelessWidget {
                 ),
                 onPressed: () {
                   surahAudioCtrl.state.isPlaying.value = false;
-                  surahAudioCtrl.state.audioPlayer.pause();
+                  unawaited(
+                      surahAudioCtrl.safeAudioPause('surah pause button'));
                 },
               );
             } else {

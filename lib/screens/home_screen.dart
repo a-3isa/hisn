@@ -35,7 +35,6 @@ import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'adhkar_screen.dart';
-import 'statistics_screen.dart';
 
 import 'quran_screen.dart';
 import 'sebha_screen.dart';
@@ -938,24 +937,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 (batteryGranted || !showBatteryRow);
           }
 
-          if (!allGranted) {
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  LocaleHelper.isArabic
-                      ? 'يرجى إكمال الصلاحيات المطلوبة أولاً'
-                      : 'Please complete the required permissions first',
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+          if (mounted) {
+            if (!allGranted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    LocaleHelper.isArabic
+                        ? 'يرجى إكمال الصلاحيات المطلوبة أولاً'
+                        : 'Please complete the required permissions first',
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    ),
                   ),
+                  backgroundColor: AppConstants.error,
                 ),
-                backgroundColor: AppConstants.error,
-              ),
-            );
-            return;
+              );
+              return;
+            }
+            _navigateTo(const AppSelectionScreen());
           }
-          _navigateTo(const AppSelectionScreen());
         },
         icon: const Icon(Icons.add),
         label: Text(

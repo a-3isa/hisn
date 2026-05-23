@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +29,7 @@ class MainActivity: AudioServiceActivity() {
         // isolate) from engine-reuse starts (Dart already running).
         private var enginePreviouslyConfigured = false
         const val ENGINE_ID = "hisn_main_engine"
+        private const val LOCATION_PERMISSION_REQUEST_CODE = 9001
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +71,9 @@ class MainActivity: AudioServiceActivity() {
     private var startupTraceToken: String = "unset"
     
     private var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient? = null
-    
+    // Holds the Flutter result callback while awaiting the OS permission dialog.
+    private var pendingLocationPermissionResult: MethodChannel.Result? = null
+
     // BroadcastReceiver for statistics updates from OverlayService
     private val statsUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -473,10 +478,8 @@ class MainActivity: AudioServiceActivity() {
         setIntent(launcherIntent())
     }
 
-    // Return the already-initialized engine so AudioServiceActivity reuses it
-    // instead of creating a second FlutterEngine (which re-triggers native lib
-    // loading via ReLinker and crashes on tampered/XPosed devices where APK
-    // introspection returns empty ABI directories).
+    // Reuse a known cached engine when one exists. Otherwise defer to
+    // AudioServiceActivity so Flutter can create and attach a normal engine.
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         return FlutterEngineCache.getInstance().get(ENGINE_ID) ?: super.provideFlutterEngine(context)
     }
@@ -649,7 +652,20 @@ class MainActivity: AudioServiceActivity() {
                     result.success(true)
                 }
                 "requestLocationPermission" -> {
-                    result.success(checkLocationPermission())
+                    if (checkLocationPermission()) {
+                        result.success(true)
+                    } else {
+                        // Store result — resolved in onRequestPermissionsResult.
+                        pendingLocationPermissionResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(
+                                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                            LOCATION_PERMISSION_REQUEST_CODE,
+                        )
+                    }
                 }
                 "getCurrentLocation" -> {
                     getCurrentLocation { latitude, longitude ->
@@ -1068,31 +1084,69 @@ class MainActivity: AudioServiceActivity() {
         return blockedAppsCount > 0
     }
     
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            pendingLocationPermissionResult?.success(granted)
+            pendingLocationPermissionResult = null
+        }
+    }
+
     private fun checkLocationPermission(): Boolean {
-        return checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == 
+        return ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == 
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
-    
+
     private fun getCurrentLocation(callback: (Double?, Double?) -> Unit) {
         if (!checkLocationPermission()) {
             android.util.Log.e("MainActivity", "Location permission not granted")
             callback(null, null)
             return
         }
-        
+
+        val client = fusedLocationClient
+        if (client == null) {
+            android.util.Log.e("MainActivity", "FusedLocationClient not initialised")
+            callback(null, null)
+            return
+        }
+
         try {
-            fusedLocationClient?.lastLocation?.addOnSuccessListener { location ->
+            // Try a fresh fix first (API 21+); fall back to cached lastLocation.
+            val cancellationSource = com.google.android.gms.tasks.CancellationTokenSource()
+            client.getCurrentLocation(
+                com.google.android.gms.location.Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                cancellationSource.token,
+            ).addOnSuccessListener { location ->
                 if (location != null) {
-                    android.util.Log.d("MainActivity", "Location: ${location.latitude}, ${location.longitude}")
+                    android.util.Log.d("MainActivity", "Fresh location: ${location.latitude}, ${location.longitude}")
                     callback(location.latitude, location.longitude)
                 } else {
-                    android.util.Log.e("MainActivity", "Location is null")
-                    callback(null, null)
+                    // Fresh fix unavailable — fall back to last known position.
+                    android.util.Log.w("MainActivity", "Fresh location null, trying lastLocation")
+                    client.lastLocation.addOnSuccessListener { last ->
+                        if (last != null) {
+                            android.util.Log.d("MainActivity", "LastLocation: ${last.latitude}, ${last.longitude}")
+                            callback(last.latitude, last.longitude)
+                        } else {
+                            android.util.Log.e("MainActivity", "Both fresh and last location are null")
+                            callback(null, null)
+                        }
+                    }.addOnFailureListener { e ->
+                        android.util.Log.e("MainActivity", "lastLocation failed: ${e.message}")
+                        callback(null, null)
+                    }
                 }
-            }?.addOnFailureListener { e ->
-                android.util.Log.e("MainActivity", "Failed to get location: ${e.message}")
+            }.addOnFailureListener { e ->
+                android.util.Log.e("MainActivity", "getCurrentLocation failed: ${e.message}")
                 callback(null, null)
             }
         } catch (e: SecurityException) {

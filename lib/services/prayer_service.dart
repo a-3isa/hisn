@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:adhan/adhan.dart';
+import 'package:hijri/hijri_calendar.dart';
 
 import '../models/prayer_time_settings.dart';
 import '../models/prayer_record.dart';
@@ -102,36 +103,65 @@ class PrayerService {
     }
   }
 
-  /// Get calculation parameters based on user settings
+  /// Get calculation parameters based on user settings.
+  ///
+  /// Supports all 12 adhan library methods and applies highLatitudeRule.
+  /// For umm_al_qura during Ramadan, adds the standard +30 min Isha offset
+  /// used by the Saudi authority.
   CalculationParameters _getCalculationParameters(PrayerTimeSettings settings) {
     CalculationParameters params;
 
     switch (settings.calculationMethod) {
       case 'north_america':
         params = CalculationMethod.north_america.getParameters();
-        break;
       case 'muslim_world_league':
         params = CalculationMethod.muslim_world_league.getParameters();
-        break;
       case 'karachi':
         params = CalculationMethod.karachi.getParameters();
-        break;
       case 'dubai':
         params = CalculationMethod.dubai.getParameters();
-        break;
       case 'kuwait':
         params = CalculationMethod.kuwait.getParameters();
-        break;
+      case 'umm_al_qura':
+        params = CalculationMethod.umm_al_qura.getParameters();
+        // During Ramadan, Umm al-Qura extends Isha by 30 minutes.
+        if (_isRamadan()) {
+          params.adjustments.isha = 30;
+        }
+      case 'qatar':
+        params = CalculationMethod.qatar.getParameters();
+      case 'singapore':
+        params = CalculationMethod.singapore.getParameters();
+      case 'moon_sighting_committee':
+        params = CalculationMethod.moon_sighting_committee.getParameters();
+      case 'turkey':
+        params = CalculationMethod.turkey.getParameters();
+      case 'tehran':
+        params = CalculationMethod.tehran.getParameters();
       case 'egyptian':
       default:
         params = CalculationMethod.egyptian.getParameters();
-        break;
     }
 
-    // Set madhab
     params.madhab = settings.madhab == 'hanafi' ? Madhab.hanafi : Madhab.shafi;
 
+    // Apply high-latitude rule — critical for users above ~48°N.
+    switch (settings.highLatitudeRule) {
+      case 'seventh_of_the_night':
+        params.highLatitudeRule = HighLatitudeRule.seventh_of_the_night;
+      case 'twilight_angle':
+        params.highLatitudeRule = HighLatitudeRule.twilight_angle;
+      case 'middle_of_the_night':
+      default:
+        params.highLatitudeRule = HighLatitudeRule.middle_of_the_night;
+    }
+
     return params;
+  }
+
+  bool _isRamadan() {
+    final hijri = HijriCalendar.now();
+    return hijri.hMonth == 9;
   }
 
   /// Get the next upcoming prayer

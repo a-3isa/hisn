@@ -73,6 +73,11 @@ class OverlayService : Service() {
     private var overlayRenderTimeoutRunnable: Runnable? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val OVERLAY_RENDER_TIMEOUT_MS = 10_000L
+    // Timestamp (elapsedRealtime) when the overlay card became visible.
+    // Navigation taps within the first second are ignored to prevent accidental
+    // navigation when the overlay suddenly appears over an active app.
+    private var overlayShownAtMs = 0L
+    private val OVERLAY_TAP_GUARD_MS = 1_000L
 
     private inline fun debugLog(message: () -> String) {
         if (Log.isLoggable(TAG, Log.DEBUG)) {
@@ -450,6 +455,7 @@ class OverlayService : Service() {
                         pendingOverlayEventId = eventId
                         renderOverlayContent(container, contentData)
                         overlayRenderCompleted = true
+                        overlayShownAtMs = android.os.SystemClock.elapsedRealtime()
                         cancelOverlayRenderTimeout()
 
                         container.post {
@@ -1036,6 +1042,11 @@ class OverlayService : Service() {
         cardContainer.isClickable = true
         cardContainer.isFocusable = true
         cardContainer.setOnClickListener {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - overlayShownAtMs
+            if (elapsed < OVERLAY_TAP_GUARD_MS) {
+                Log.d(TAG, "Overlay tap ignored (within guard period: ${elapsed}ms < ${OVERLAY_TAP_GUARD_MS}ms)")
+                return@setOnClickListener
+            }
             Thread { recordInteraction(closedApp = true) }.start()
             Log.d(TAG, "Overlay content tapped: Navigating to content")
             navigateToContent()

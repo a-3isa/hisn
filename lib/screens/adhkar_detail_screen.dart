@@ -31,6 +31,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
   String? _error;
   int _currentIndex = 0;
   bool _isAutoAdvancing = false;
+  DateTime? _lastTapTime;
 
   Future<void> _saveCurrentCategoryPosition(int index) async {
     await StorageService.saveAdhkarCategoryLastIndex(widget.category.id, index);
@@ -719,6 +720,13 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
   }
 
   Future<void> _incrementCounter(AdhkarItem adhkar) async {
+    final now = DateTime.now();
+    if (_lastTapTime != null &&
+        now.difference(_lastTapTime!) < const Duration(milliseconds: 500)) {
+      return;
+    }
+    _lastTapTime = now;
+
     if (adhkar.isComplete) return;
 
     await HapticFeedback.lightImpact();

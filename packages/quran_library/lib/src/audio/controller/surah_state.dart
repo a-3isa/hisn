@@ -32,7 +32,9 @@ class SurahState {
   String get surahReaderNamePath => ReadersConstants
       .activeSurahReaders[surahReaderIndex.value].readerNamePath;
   // RxString ayahReaderNameValue = "abdul_basit_murattal/".obs;
-  final bool isDisposed = false;
+  bool isDisposed = false;
+  int audioOperationToken = 0;
+  Future<void> audioOperationQueue = Future<void>.value();
   List<AudioSource>? surahsPlayList;
   List<Map<int, AudioSource>> downloadSurahsPlayList = [];
   double? lastTime;

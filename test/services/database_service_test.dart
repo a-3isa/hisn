@@ -13,11 +13,14 @@ void main() {
       final db = DatabaseService();
       final stats = db.getCacheStats();
       expect(stats, isA<Map<String, dynamic>>());
-      expect(stats, contains('pageCache'));
-      expect(stats, contains('surahCache'));
       expect(stats, contains('adhkarCache'));
-      expect(stats['pageCache'], isA<Map>());
-      expect((stats['pageCache'] as Map).keys, containsAll(['size', 'maxSize', 'hits', 'misses', 'hitRate']));
+      expect(stats, isNot(contains('pageCache')));
+      expect(stats, isNot(contains('surahCache')));
+      expect(stats['adhkarCache'], isA<Map>());
+      expect(
+        (stats['adhkarCache'] as Map).keys,
+        containsAll(['size', 'maxSize', 'hits', 'misses', 'hitRate']),
+      );
     });
 
     test('retryInitialization does not throw', () {
@@ -29,8 +32,6 @@ void main() {
       final db = DatabaseService();
       db.clearCache();
       final stats = db.getCacheStats();
-      expect((stats['pageCache'] as Map)['size'], 0);
-      expect((stats['surahCache'] as Map)['size'], 0);
       expect((stats['adhkarCache'] as Map)['size'], 0);
     });
   });

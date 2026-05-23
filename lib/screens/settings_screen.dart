@@ -19,6 +19,8 @@ import '../utils/locale_helper.dart';
 import '../services/content_scheduler.dart';
 import '../providers/app_state_providers.dart';
 import '../utils/error_handler.dart';
+import '../services/estimated_location_service.dart';
+import '../services/prayer_defaults_for_region.dart';
 import '../widgets/review_request_dialog.dart';
 // import 'help_screen.dart';
 
@@ -531,6 +533,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final showLocationHelper =
         !_settings.prayerTrackingEnabled && !prayerSettings.enabled;
 
+    final calcMethods = [
+      ('egyptian', 'Egyptian General Authority of Survey'),
+      ('north_america', 'Islamic Society of North America (ISNA)'),
+      ('muslim_world_league', 'Muslim World League'),
+      ('karachi', 'University of Islamic Sciences, Karachi'),
+      ('dubai', 'Dubai'),
+      ('kuwait', 'Kuwait'),
+      ('umm_al_qura', 'Umm al-Qura, Makkah'),
+      ('qatar', 'Qatar'),
+      ('singapore', 'Majlis Ugama Islam Singapura'),
+      ('moon_sighting_committee', 'Moonsighting Committee (Khalid Shawkat)'),
+      ('turkey', 'Diyanet İşleri Başkanlığı, Turkey'),
+      ('tehran', 'Institute of Geophysics, Tehran'),
+    ];
+
+    final madhabOptions = [
+      ('shafi', 'Shafi\'i / Maliki / Hanbali'),
+      ('hanafi', 'Hanafi'),
+    ];
+
+    final highLatOptions = [
+      ('middle_of_the_night', 'Middle of the Night'),
+      ('seventh_of_the_night', 'Seventh of the Night'),
+      ('twilight_angle', 'Twilight Angle'),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -582,10 +610,184 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 l10n,
                 showLocationHelper: showLocationHelper,
               ),
+              _buildPrayerSettingSelector(
+                label: l10n.prayerCalcMethodLabel,
+                hint: l10n.prayerCalcMethodHint,
+                currentValue: prayerSettings.calculationMethod,
+                options: calcMethods,
+                onChanged: (value) async {
+                  final updated = prayerSettings.copyWith(calculationMethod: value);
+                  await PrayerServiceHelper.updatePrayerSettings(updated);
+                  if (mounted) setState(() {});
+                },
+              ),
+              _buildPrayerSettingSelector(
+                label: l10n.prayerMadhabLabel,
+                hint: l10n.prayerMadhabHint,
+                currentValue: prayerSettings.madhab,
+                options: madhabOptions,
+                onChanged: (value) async {
+                  final updated = prayerSettings.copyWith(madhab: value);
+                  await PrayerServiceHelper.updatePrayerSettings(updated);
+                  if (mounted) setState(() {});
+                },
+              ),
+              _buildPrayerSettingSelector(
+                label: l10n.prayerHighLatRuleLabel,
+                hint: l10n.prayerHighLatRuleHint,
+                currentValue: prayerSettings.highLatitudeRule,
+                options: highLatOptions,
+                onChanged: (value) async {
+                  final updated = prayerSettings.copyWith(highLatitudeRule: value);
+                  await PrayerServiceHelper.updatePrayerSettings(updated);
+                  if (mounted) setState(() {});
+                },
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPrayerSettingSelector({
+    required String label,
+    required String hint,
+    required String currentValue,
+    required List<(String, String)> options,
+    required Future<void> Function(String) onChanged,
+  }) {
+    final currentLabel = options
+        .firstWhere(
+          (o) => o.$1 == currentValue,
+          orElse: () => options.first,
+        )
+        .$2;
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(
+        label,
+        style: TextStyle(
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+          fontSize: 15,
+        ),
+      ),
+      subtitle: Text(
+        currentLabel,
+        style: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          color: AppConstants.primaryGreen,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: () => _showOptionSheet(
+        label: label,
+        hint: hint,
+        currentValue: currentValue,
+        options: options,
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Future<void> _showOptionSheet({
+    required String label,
+    required String hint,
+    required String currentValue,
+    required List<(String, String)> options,
+    required Future<void> Function(String) onChanged,
+  }) async {
+    String selected = currentValue;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20, 12, 20,
+                  20 + MediaQuery.of(sheetContext).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(ctx).dividerColor,
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      hint,
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 12,
+                        color: Theme.of(ctx).textTheme.bodySmall?.color,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(sheetContext).size.height * 0.55,
+                      ),
+                      child: SingleChildScrollView(
+                        child: RadioGroup<String>(
+                          groupValue: selected,
+                          onChanged: (v) async {
+                            if (v == null) return;
+                            setSheetState(() => selected = v);
+                            Navigator.of(sheetContext).pop();
+                            await onChanged(v);
+                          },
+                          child: Column(
+                            children: options.map((opt) {
+                              return RadioListTile<String>(
+                                contentPadding: EdgeInsets.zero,
+                                value: opt.$1,
+                                activeColor: AppConstants.primaryGreen,
+                                title: Text(
+                                  opt.$2,
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -689,52 +891,80 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         return StatefulBuilder(
           builder: (context, setSheetState) {
             Future<void> handleEnableLocation() async {
-              if (isResolvingLocation) {
-                return;
-              }
+              if (isResolvingLocation) return;
+              setSheetState(() => isResolvingLocation = true);
 
-              setSheetState(() {
-                isResolvingLocation = true;
-              });
+              // Capture locale before any async gap (lint: use_build_context_synchronously).
+              final localeCountryCode =
+                  Localizations.localeOf(sheetContext).countryCode;
 
+              // Start IP estimation immediately — runs concurrently with GPS.
+              // IP gives reliable country code (actual geography vs. device locale setting).
+              final ipFuture = EstimatedLocationService.fetchEstimatedLocation();
+
+              double? lat;
+              double? lng;
+              String locationSource = 'device';
+              String? countryCode;
+
+              // 1. Try GPS (request permission → get location).
               final permissionGranted =
                   await PrayerServiceHelper.requestLocationPermission();
-              if (!permissionGranted) {
-                if (sheetContext.mounted) {
-                  Navigator.of(sheetContext).pop();
+              if (permissionGranted) {
+                final location =
+                    await PrayerServiceHelper.getCurrentLocation();
+                if (location != null &&
+                    location.containsKey('latitude') &&
+                    location.containsKey('longitude')) {
+                  lat = location['latitude'];
+                  lng = location['longitude'];
                 }
+              }
+
+              // 2. Await IP estimate (already running). Use its coordinates if GPS
+              //    failed, and always prefer its country code over device locale.
+              final estimate = await ipFuture;
+              if (estimate != null) {
+                if (lat == null || lng == null) {
+                  lat = estimate.latitude;
+                  lng = estimate.longitude;
+                  locationSource = estimate.source;
+                }
+                countryCode = estimate.countryCode;
+              }
+
+              // Fall back to device locale country only when IP returned none.
+              countryCode ??= localeCountryCode;
+
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+
+              if (lat == null || lng == null) {
                 if (mounted) {
                   ScaffoldMessenger.of(this.context).showSnackBar(
                     SnackBar(
-                      content: Text(l10n.prayerTrackingPermissionDenied),
+                      content: Text(l10n.prayerTrackingEstimatedFailed),
                     ),
                   );
                 }
                 return;
               }
 
-              final location = await PrayerServiceHelper.getCurrentLocation();
-              if (location == null ||
-                  !location.containsKey('latitude') ||
-                  !location.containsKey('longitude')) {
-                if (sheetContext.mounted) {
-                  Navigator.of(sheetContext).pop();
-                }
-                if (mounted) {
-                  ScaffoldMessenger.of(this.context).showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.prayerTrackingLocationFetchFailed),
-                    ),
-                  );
-                }
-                return;
-              }
+              // Auto-select calculation method, madhab, and high-latitude rule
+              // based on country + latitude. User can override in settings.
+              final regionDefaults = PrayerDefaultsForRegion.forLocation(
+                latitude: lat,
+                countryCode: countryCode,
+              );
 
               final updatedPrayerSettings = StorageService.loadPrayerSettings()
                   .copyWith(
                     enabled: true,
-                    latitude: location['latitude']!,
-                    longitude: location['longitude']!,
+                    latitude: lat,
+                    longitude: lng,
+                    locationSource: locationSource,
+                    calculationMethod: regionDefaults.calculationMethod,
+                    madhab: regionDefaults.madhab,
+                    highLatitudeRule: regionDefaults.highLatitudeRule,
                   );
 
               await _updateSettings(
@@ -744,8 +974,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 updatedPrayerSettings,
               );
 
-              if (sheetContext.mounted) {
-                Navigator.of(sheetContext).pop();
+              if (mounted && locationSource == 'ipEstimate') {
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text(l10n.prayerTrackingEstimatedEnabled),
+                  ),
+                );
               }
             }
 
@@ -789,6 +1023,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         fontSize: 13,
                         color: Theme.of(context).textTheme.bodySmall?.color,
                         height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.prayerTrackingLocationHint,
+                      style: TextStyle(
+                        fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodySmall?.color?.withAlpha(180),
+                        height: 1.4,
+                        fontStyle: FontStyle.italic,
                       ),
                     ),
                     const SizedBox(height: 20),

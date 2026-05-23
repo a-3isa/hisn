@@ -233,6 +233,42 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t determine your location. Prayer tracking remains off.';
 
   @override
+  String get prayerTrackingLocationHint =>
+      'Exact GPS is preferred. If unavailable, an approximate internet-based location will be used.';
+
+  @override
+  String get prayerTrackingEstimatedEnabled =>
+      'Prayer tracking enabled using approximate location.';
+
+  @override
+  String get prayerTrackingEstimatedFailed =>
+      'Couldn\'t get any location. Prayer tracking remains off.';
+
+  @override
+  String get prayerTrackingEstimatedBadge => 'Approximate location';
+
+  @override
+  String get prayerCalcMethodLabel => 'Calculation Method';
+
+  @override
+  String get prayerCalcMethodHint =>
+      'Select the method used to calculate prayer times for your region';
+
+  @override
+  String get prayerMadhabLabel => 'Asr Calculation (Madhab)';
+
+  @override
+  String get prayerMadhabHint =>
+      'Shafi\'i/Maliki/Hanbali: earlier Asr. Hanafi: later Asr.';
+
+  @override
+  String get prayerHighLatRuleLabel => 'High Latitude Rule';
+
+  @override
+  String get prayerHighLatRuleHint =>
+      'Applies to regions above ~48°N (Europe, Canada, Russia, etc.)';
+
+  @override
   String get prayerWidgetRefreshFailed =>
       'Could not update prayer times. Check location in settings.';
 

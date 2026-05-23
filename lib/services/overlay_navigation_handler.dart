@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../utils/error_handler.dart';
 
 import 'database_service.dart';
+import '../data/surah_static_data.dart';
 import '../repositories/quran_index_repository.dart';
 import '../models/adhkar_category.dart';
 import '../screens/adhkar_detail_screen.dart';
@@ -51,6 +52,14 @@ class OverlayNavigationHandler {
     }
     ErrorHandler.setKey('current_screen', 'home');
     _navigateToHome(navigator);
+  }
+
+  static int _surahStartPage(int surahId) {
+    final entry = surahStaticData.firstWhere(
+      (s) => s['id'] == surahId,
+      orElse: () => const {},
+    );
+    return (entry['page'] as int?) ?? 0;
   }
 
   /// FR-005: Navigate to home when content is invalid/unavailable (no crash, no SnackBar).
@@ -115,20 +124,19 @@ class OverlayNavigationHandler {
             targetPage = verse.page;
             ayahUniqueId = verse.id;
           } else {
-            final surahInfo = await DatabaseService().getSurahInfo(surahId);
-            targetPage = surahInfo?.startPage ?? 1;
+            targetPage = _surahStartPage(surahId);
           }
         }
       } else {
-        final surahInfo = await DatabaseService().getSurahInfo(surahId);
-        if (surahInfo == null) {
+        final startPage = _surahStartPage(surahId);
+        if (startPage == 0) {
           if (kDebugMode) {
             debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
           }
           _navigateToHome(navigator);
           return;
         }
-        targetPage = surahInfo.startPage;
+        targetPage = startPage;
       }
 
       if (kDebugMode) {

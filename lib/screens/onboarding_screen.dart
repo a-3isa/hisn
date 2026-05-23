@@ -15,6 +15,8 @@ import '../services/app_monitor_service.dart';
 import '../services/analytics_service.dart';
 import '../services/prayer_service.dart';
 import '../services/prayer_service_helper.dart';
+import '../services/estimated_location_service.dart';
+import '../services/prayer_defaults_for_region.dart';
 import '../services/storage_service.dart';
 import '../models/prayer_time_settings.dart';
 import 'app_selection_screen.dart';
@@ -27,7 +29,10 @@ import '../utils/error_handler.dart';
 /// T052: Permission request flow: notification, usage (Android), overlay (Android), location.
 /// Automatically follows system language (English/Arabic).
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({super.key, this.onStandardPermissionRequestStarted});
+
+  @visibleForTesting
+  final FutureOr<void> Function()? onStandardPermissionRequestStarted;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -52,6 +57,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _usageGranted = false;
   bool _notificationGranted = false;
   bool _locationGranted = false;
+  bool _standardPermissionRequestInFlight = false;
+  Timer? _permissionAutoRequestTimer;
 
   // Page-specific gradient colors (one per screen for visual variety)
   static const List<List<Color>> _pageGradients = [
@@ -124,40 +131,52 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Future<void> _requestStandardPermissions() async {
-    // Request Notification with explanation dialog
-    if (!_notificationGranted) {
-      await PermissionExplanationDialog.showNotification(context, () async {
-        // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
-        if (Platform.isIOS) {
-          await Future.delayed(const Duration(milliseconds: 400));
-        }
-        if (!mounted) return;
-        final status = await Permission.notification.request();
-        if (mounted) {
+    if (_standardPermissionRequestInFlight) return;
+    _standardPermissionRequestInFlight = true;
+    try {
+      await widget.onStandardPermissionRequestStarted?.call();
+      if (!mounted) return;
+      await _checkPermissions();
+      if (!mounted) return;
+
+      // Request Notification with explanation dialog
+      if (!_notificationGranted) {
+        await PermissionExplanationDialog.showNotification(context, () async {
+          // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
+          if (Platform.isIOS) {
+            await Future.delayed(const Duration(milliseconds: 400));
+          }
+          if (!mounted) return;
+          final status = await Permission.notification.request();
+          if (!mounted) return;
           setState(() => _notificationGranted = status.isGranted);
-        }
-      });
-    }
+        });
+      }
 
-    // Brief pause between permission dialogs
-    await Future.delayed(const Duration(milliseconds: 1000));
+      if (!mounted) return;
 
-    // Request Location with explanation dialog
-    if (!_locationGranted) {
-      // ignore: use_build_context_synchronously - callback only uses mounted/setState after await
-      await PermissionExplanationDialog.showLocation(context, () async {
-        // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
-        if (Platform.isIOS) {
-          await Future.delayed(const Duration(milliseconds: 400));
-        }
-        if (!mounted) return;
-        final status = await Permission.location.request();
-        if (!mounted) return;
-        setState(() => _locationGranted = status.isGranted);
-        if (status.isGranted) {
-          _syncLocationInBackground();
-        }
-      });
+      // Brief pause between permission dialogs
+      await Future.delayed(const Duration(milliseconds: 1000));
+      if (!mounted) return;
+
+      // Request Location with explanation dialog
+      if (!_locationGranted) {
+        await PermissionExplanationDialog.showLocation(context, () async {
+          // iOS: defer request so system prompt isn't suppressed by dialog dismiss animation
+          if (Platform.isIOS) {
+            await Future.delayed(const Duration(milliseconds: 400));
+          }
+          if (!mounted) return;
+          final status = await Permission.location.request();
+          if (!mounted) return;
+          setState(() => _locationGranted = status.isGranted);
+          if (status.isGranted) {
+            _syncLocationInBackground();
+          }
+        });
+      }
+    } finally {
+      _standardPermissionRequestInFlight = false;
     }
   }
 
@@ -223,7 +242,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
     if (mounted) {
       final allPermissionsGranted = Platform.isAndroid
-          ? (_overlayGranted && _usageGranted && _notificationGranted && _locationGranted)
+          ? (_overlayGranted &&
+                _usageGranted &&
+                _notificationGranted &&
+                _locationGranted)
           : (_notificationGranted && _locationGranted);
 
       // Without Family Controls (iOS notification-only build), or if permissions missing, skip app selection and go home
@@ -266,6 +288,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _permissionAutoRequestTimer?.cancel();
     _pageController.dispose();
     _breathingController.dispose();
     _glowController.dispose();
@@ -303,12 +326,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     itemCount: pages.length,
                     onPageChanged: (index) {
                       setState(() => _currentPage = index);
+                      _permissionAutoRequestTimer?.cancel();
                       // Auto-request permissions when landing on the permission page
                       if (pages[index].isPermissionPage) {
                         // Small delay to let the page transition finish
-                        Future.delayed(const Duration(milliseconds: 100), () {
-                          if (mounted) _requestStandardPermissions();
-                        });
+                        _permissionAutoRequestTimer = Timer(
+                          const Duration(milliseconds: 100),
+                          () {
+                            if (mounted) _requestStandardPermissions();
+                          },
+                        );
                       }
                     },
                     itemBuilder: (context, index) {
@@ -482,6 +509,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               () async {
                                 await AppMonitorService()
                                     .requestOverlayPermission();
+                                if (!context.mounted) return;
                                 // Status will be updated via didChangeAppLifecycleState
                               },
                             );
@@ -590,6 +618,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       const channel = MethodChannel('com.ahmed.app/monitor');
       try {
         await channel.invokeMethod('requestUsageStatsPermission');
+        if (!mounted) return;
         await _checkPermissions();
       } catch (e) {
         ErrorHandler.logError(
@@ -600,16 +629,68 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     });
   }
 
-  /// Sync location settings in background without blocking UI
+  /// Sync location settings in background without blocking UI.
+  /// Tries GPS first; falls back to IP-based estimate if unavailable.
+  /// Auto-selects calculation method, madhab, and high-latitude rule from
+  /// country + latitude so the user gets correct times immediately.
   void _syncLocationInBackground() {
     Future.microtask(() async {
       try {
+        double? lat;
+        double? lng;
+        String locationSource = 'device';
+        String? countryCode;
+
+        // Start IP estimation concurrently — runs while GPS is resolving.
+        // IP gives reliable country code (actual geography vs. device locale setting).
+        final ipFuture = EstimatedLocationService.fetchEstimatedLocation();
+
         final location = await PrayerServiceHelper.getCurrentLocation();
-        if (location != null) {
+        if (location != null &&
+            location.containsKey('latitude') &&
+            location.containsKey('longitude')) {
+          lat = location['latitude'];
+          lng = location['longitude'];
+        }
+
+        // Await IP estimate (already running). Use its coordinates if GPS
+        // failed, and always prefer its country code over device locale.
+        final estimate = await ipFuture;
+        if (estimate != null) {
+          if (lat == null || lng == null) {
+            lat = estimate.latitude;
+            lng = estimate.longitude;
+            locationSource = estimate.source;
+          }
+          countryCode = estimate.countryCode;
+        }
+
+        // Fall back to Platform locale country only when IP returned none.
+        // Handles formats: "en_US", "zh_Hans_CN", "zh-Hans-CN", "ar_SA".
+        if (countryCode == null) {
+          try {
+            final parts = Platform.localeName.split(RegExp(r'[-_.]'));
+            countryCode = parts
+                .skip(1)
+                .firstWhere((p) => p.length == 2, orElse: () => '')
+                .toUpperCase();
+            if (countryCode.isEmpty) countryCode = null;
+          } catch (_) {}
+        }
+
+        if (lat != null && lng != null) {
+          final regionDefaults = PrayerDefaultsForRegion.forLocation(
+            latitude: lat,
+            countryCode: countryCode,
+          );
           final settings = PrayerTimeSettings(
-            latitude: location['latitude']!,
-            longitude: location['longitude']!,
+            latitude: lat,
+            longitude: lng,
             enabled: true,
+            locationSource: locationSource,
+            calculationMethod: regionDefaults.calculationMethod,
+            madhab: regionDefaults.madhab,
+            highLatitudeRule: regionDefaults.highLatitudeRule,
           );
           await StorageService.savePrayerSettings(settings);
           final prayerService = PrayerService();
