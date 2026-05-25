@@ -249,14 +249,14 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
             val triggerAt = System.currentTimeMillis() + 60_000L
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 } else {
-                    am.set(AlarmManager.RTC, triggerAt, pi)
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 }
             } catch (e: SecurityException) {
-                // SCHEDULE_EXACT_ALARM revoked on Android 12+ — fall back to inexact
-                Log.w(TAG, "Exact alarm permission denied, using inexact alarm", e)
-                am.set(AlarmManager.RTC, triggerAt, pi)
+                // SCHEDULE_EXACT_ALARM revoked on Android 12+ — fall back to inexact wakeup alarm
+                Log.w(TAG, "Exact alarm permission denied, using inexact wakeup alarm", e)
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
         }
 
