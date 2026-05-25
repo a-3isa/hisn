@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +29,7 @@ class MainActivity: AudioServiceActivity() {
         // isolate) from engine-reuse starts (Dart already running).
         private var enginePreviouslyConfigured = false
         const val ENGINE_ID = "hisn_main_engine"
+        private const val LOCATION_PERMISSION_REQUEST_CODE = 9001
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +71,9 @@ class MainActivity: AudioServiceActivity() {
     private var startupTraceToken: String = "unset"
     
     private var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient? = null
-    
+    // Holds the Flutter result callback while awaiting the OS permission dialog.
+    private var pendingLocationPermissionResult: MethodChannel.Result? = null
+
     // BroadcastReceiver for statistics updates from OverlayService
     private val statsUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -231,6 +236,9 @@ class MainActivity: AudioServiceActivity() {
         inferredType?.let { args["contentType"] = it }
         if (i.hasExtra("surahId")) args["surahId"] = i.getIntExtra("surahId", 0)
         if (i.hasExtra("ayahNum")) args["ayahNum"] = i.getIntExtra("ayahNum", 0)
+        if (i.hasExtra("endSurahNum")) args["endSurahNum"] = i.getIntExtra("endSurahNum", 0)
+        if (i.hasExtra("endAyahNum")) args["endAyahNum"] = i.getIntExtra("endAyahNum", 0)
+        if (i.getBooleanExtra("markAsRead", false)) args["markAsRead"] = true
         if (i.hasExtra("adhkarId")) args["adhkarId"] = i.getIntExtra("adhkarId", 0)
         i.getStringExtra("categoryName")?.let { args["categoryName"] = it }
         return args
@@ -290,6 +298,49 @@ class MainActivity: AudioServiceActivity() {
 
         // ── LAUNCHER / NULL / EMPTY ─────────────────────────────────
         if (i == null || action == Intent.ACTION_MAIN || action.isNullOrEmpty()) {
+
+            // ── Announcement deepLink fast-path ──────────────────────
+            // FCM sends announcement data fields as Intent extras when the user
+            // taps the notification. Intercept here — before Flutter draws a
+            // single frame — so the external URL opens directly without the
+            // user ever seeing the app UI.
+            val announcementType = i?.getStringExtra("type")
+            val announcementDeepLink = i?.getStringExtra("deepLink")
+            val announcementTypes = setOf("review_request", "event", "general")
+            if (announcementType != null
+                && announcementTypes.contains(announcementType)
+                && !announcementDeepLink.isNullOrEmpty()) {
+                android.util.Log.d(
+                    "MainActivity",
+                    "[Announcements] deepLink tap: type=$announcementType url=$announcementDeepLink"
+                )
+                try {
+                    val uri = android.net.Uri.parse(announcementDeepLink)
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    // Write a flag into Flutter's SharedPreferences file so the
+                    // Dart-side getInitialMessage() handler skips the duplicate launch.
+                    try {
+                        getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("flutter.announcement_deeplink_handled", true)
+                            .apply()
+                    } catch (prefEx: Exception) {
+                        android.util.Log.w("MainActivity", "[Announcements] Could not write deeplink_handled flag", prefEx)
+                    }
+                    moveTaskToBack(true) // Send Hisn to background; browser comes to front
+                    setIntent(launcherIntent()) // Clear FCM extras to prevent re-handling on resume
+                    android.util.Log.d("MainActivity", "[Announcements] deepLink launched, app backgrounded")
+                    return
+                } catch (e: Exception) {
+                    android.util.Log.e("MainActivity", "[Announcements] Failed to launch deepLink: $announcementDeepLink", e)
+                    // Fall through to normal launcher handling
+                    setIntent(launcherIntent())
+                }
+            }
+            // ─────────────────────────────────────────────────────────
+
             clearPotentialStaleOverlay("launcher_open")
             queuePendingNavigation(
                 args = mapOf("contentType" to "home"),
@@ -395,11 +446,11 @@ class MainActivity: AudioServiceActivity() {
                 val payload = if (navArgs.isNotEmpty()) navArgs else null
                 val delayMs = if (isNewIntent) 0L else 120L
                 if (delayMs == 0L) {
-                    contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                    contentNotificationMethodChannel?.invokeMethod("contentNotificationTapped", payload)
                     setIntent(launcherIntent())
                 } else {
                     mainHandler.postDelayed({
-                        contentNotificationMethodChannel?.invokeMethod("contentNotificationDismissed", payload)
+                        contentNotificationMethodChannel?.invokeMethod("contentNotificationTapped", payload)
                         setIntent(launcherIntent())
                     }, delayMs)
                 }
@@ -427,10 +478,8 @@ class MainActivity: AudioServiceActivity() {
         setIntent(launcherIntent())
     }
 
-    // Return the already-initialized engine so AudioServiceActivity reuses it
-    // instead of creating a second FlutterEngine (which re-triggers native lib
-    // loading via ReLinker and crashes on tampered/XPosed devices where APK
-    // introspection returns empty ABI directories).
+    // Reuse a known cached engine when one exists. Otherwise defer to
+    // AudioServiceActivity so Flutter can create and attach a normal engine.
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         return FlutterEngineCache.getInstance().get(ENGINE_ID) ?: super.provideFlutterEngine(context)
     }
@@ -558,7 +607,7 @@ class MainActivity: AudioServiceActivity() {
                     val ayah = (args["ayah"] as? Number)?.toInt() ?: 0
 
                     val resolvedFromVerse = if (explicitLastDisplayed == null) {
-                        resolveQuranLinearIndex(surah, ayah)
+                        ContentManager.resolveQuranLinearIndex(this, surah, ayah)
                     } else {
                         null
                     }
@@ -603,7 +652,20 @@ class MainActivity: AudioServiceActivity() {
                     result.success(true)
                 }
                 "requestLocationPermission" -> {
-                    result.success(checkLocationPermission())
+                    if (checkLocationPermission()) {
+                        result.success(true)
+                    } else {
+                        // Store result — resolved in onRequestPermissionsResult.
+                        pendingLocationPermissionResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(
+                                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                            LOCATION_PERMISSION_REQUEST_CODE,
+                        )
+                    }
                 }
                 "getCurrentLocation" -> {
                     getCurrentLocation { latitude, longitude ->
@@ -944,50 +1006,6 @@ class MainActivity: AudioServiceActivity() {
         handleIntent(intent, true)
     }
 
-    private fun resolveQuranLinearIndex(surah: Int, ayah: Int): Int? {
-        if (surah <= 0 || ayah <= 0) return null
-        return try {
-            val quranDb = getDatabasePath("Quraan.sqlite")
-            if (!quranDb.exists()) return null
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                quranDb.path,
-                null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
-            )
-            try {
-                val rowCursor = db.rawQuery(
-                    "SELECT id FROM `ALL` WHERE SURA_num = ? AND AYA_num = ? LIMIT 1",
-                    arrayOf(surah.toString(), ayah.toString())
-                )
-                var rowId: Int? = null
-                if (rowCursor.moveToFirst()) {
-                    rowId = rowCursor.getInt(0)
-                }
-                rowCursor.close()
-                if (rowId == null) return null
-
-                val linearCursor = db.rawQuery(
-                    "SELECT COUNT(*) FROM `ALL` WHERE id < ?",
-                    arrayOf(rowId.toString())
-                )
-                var linearIndex: Int? = null
-                if (linearCursor.moveToFirst()) {
-                    linearIndex = linearCursor.getInt(0)
-                }
-                linearCursor.close()
-                linearIndex
-            } finally {
-                db.close()
-            }
-        } catch (e: Exception) {
-            android.util.Log.w(
-                "MainActivity",
-                "Failed to resolve Quran linear index for $surah:$ayah",
-                e
-            )
-            null
-        }
-    }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
         // Service removed, always return false
@@ -1030,7 +1048,7 @@ class MainActivity: AudioServiceActivity() {
             } else {
                 startService(intent)
             }
-            android.util.Log.d("MainActivity", "Started HesnMonitorService")
+            android.util.Log.d("MainActivity", "Started HesnMonitorService (specialUse on Android 14+)")
         } catch (e: Exception) {
             android.util.Log.e("MainActivity", "Failed to start HesnMonitorService", e)
             // If we can't start from background (Android 12+), set flag for retry when app comes to foreground
@@ -1044,10 +1062,8 @@ class MainActivity: AudioServiceActivity() {
     }
     
     private fun stopMonitorService() {
-        HesnMonitorService.markManualStopRequested()
-        val intent = Intent(this, HesnMonitorService::class.java)
-        stopService(intent)
-        android.util.Log.d("MainActivity", "Stopped HesnMonitorService")
+        HesnMonitorService.requestStop(this, "main_activity_stop")
+        android.util.Log.d("MainActivity", "Requested HesnMonitorService stop")
     }
     
     private fun requestIgnoreBatteryOptimizations() {
@@ -1068,31 +1084,69 @@ class MainActivity: AudioServiceActivity() {
         return blockedAppsCount > 0
     }
     
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            pendingLocationPermissionResult?.success(granted)
+            pendingLocationPermissionResult = null
+        }
+    }
+
     private fun checkLocationPermission(): Boolean {
-        return checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == 
+        return ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == 
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
-    
+
     private fun getCurrentLocation(callback: (Double?, Double?) -> Unit) {
         if (!checkLocationPermission()) {
             android.util.Log.e("MainActivity", "Location permission not granted")
             callback(null, null)
             return
         }
-        
+
+        val client = fusedLocationClient
+        if (client == null) {
+            android.util.Log.e("MainActivity", "FusedLocationClient not initialised")
+            callback(null, null)
+            return
+        }
+
         try {
-            fusedLocationClient?.lastLocation?.addOnSuccessListener { location ->
+            // Try a fresh fix first (API 21+); fall back to cached lastLocation.
+            val cancellationSource = com.google.android.gms.tasks.CancellationTokenSource()
+            client.getCurrentLocation(
+                com.google.android.gms.location.Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                cancellationSource.token,
+            ).addOnSuccessListener { location ->
                 if (location != null) {
-                    android.util.Log.d("MainActivity", "Location: ${location.latitude}, ${location.longitude}")
+                    android.util.Log.d("MainActivity", "Fresh location: ${location.latitude}, ${location.longitude}")
                     callback(location.latitude, location.longitude)
                 } else {
-                    android.util.Log.e("MainActivity", "Location is null")
-                    callback(null, null)
+                    // Fresh fix unavailable — fall back to last known position.
+                    android.util.Log.w("MainActivity", "Fresh location null, trying lastLocation")
+                    client.lastLocation.addOnSuccessListener { last ->
+                        if (last != null) {
+                            android.util.Log.d("MainActivity", "LastLocation: ${last.latitude}, ${last.longitude}")
+                            callback(last.latitude, last.longitude)
+                        } else {
+                            android.util.Log.e("MainActivity", "Both fresh and last location are null")
+                            callback(null, null)
+                        }
+                    }.addOnFailureListener { e ->
+                        android.util.Log.e("MainActivity", "lastLocation failed: ${e.message}")
+                        callback(null, null)
+                    }
                 }
-            }?.addOnFailureListener { e ->
-                android.util.Log.e("MainActivity", "Failed to get location: ${e.message}")
+            }.addOnFailureListener { e ->
+                android.util.Log.e("MainActivity", "getCurrentLocation failed: ${e.message}")
                 callback(null, null)
             }
         } catch (e: SecurityException) {

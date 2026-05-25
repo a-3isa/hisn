@@ -60,8 +60,8 @@ class _QuranTopBar extends StatelessWidget {
               icon: Icon(
                 Icons.arrow_back_ios_rounded,
                 size: defaults.iconSize ?? 22,
-                color: defaults.iconColor ??
-                    Theme.of(context).colorScheme.primary,
+                color:
+                    defaults.iconColor ?? Theme.of(context).colorScheme.primary,
               ),
               onPressed: () => Navigator.pop(context),
             ),
@@ -119,7 +119,8 @@ class _QuranTopBar extends StatelessWidget {
                                 Theme.of(context).colorScheme.primary,
                             BlendMode.srcIn)),
                     onPressed: () async {
-                      await AudioCtrl.instance.state.audioPlayer.stop();
+                      await AudioCtrl.instance
+                          .safeAudioStop('open audio screen');
                       QuranCtrl.instance.state.isShowMenu.value = false;
                       // await AudioCtrl.instance.lastAudioSource();
                       if (context.mounted) {

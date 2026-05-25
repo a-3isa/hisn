@@ -37,6 +37,13 @@ class AdhkarService with WidgetsBindingObserver {
   // background init chain (Tier 3) and AdhkarDetailScreen._loadAdhkar().
   Completer<void>? _initCompleter;
 
+  /// Reset initialization state so initialize() can be retried.
+  /// Call this ONLY from the user-triggered Retry path — never mid-session.
+  void resetForRetry() {
+    _initCompleter = null;
+    _isInitialized = false;
+  }
+
   /// Initialize the service
   Future<void> initialize() async {
     if (_isInitialized) return;

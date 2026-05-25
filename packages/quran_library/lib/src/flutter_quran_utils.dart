@@ -213,8 +213,8 @@ class QuranLibrary {
     }
     // Fallback when quranStops is not populated: find first ayah of this hizb
     // Hizb number 1..60 corresponds to quarters: 1-4 -> hizb 1, 5-8 -> hizb 2, etc.
-    final firstAyah = quranCtrl.state.allAyahs.firstWhereOrNull((a) =>
-        a.hizb != null && ((a.hizb! - 1) ~/ 4) + 1 == hizb);
+    final firstAyah = quranCtrl.state.allAyahs.firstWhereOrNull(
+        (a) => a.hizb != null && ((a.hizb! - 1) ~/ 4) + 1 == hizb);
     if (firstAyah != null) jumpToPage(firstAyah.page);
   }
 
@@ -1139,9 +1139,10 @@ class QuranLibrary {
   ///   child: Text('متابعة من حيث توقفت'),
   /// ),
   /// ```
-  Future<void> playLastPosition() async => await AudioCtrl.instance
-      .lastAudioSource()
-      .then((_) => AudioCtrl.instance.state.audioPlayer.play());
+  Future<void> playLastPosition() async {
+    await AudioCtrl.instance.lastAudioSource();
+    await AudioCtrl.instance.safeAudioPlay('playLastPosition');
+  }
 
   /// [hafsStyle] هو النمط الافتراضي للقرآن، مما يضمن عرض جميع الأحرف الخاصة بشكل صحيح.
   ///

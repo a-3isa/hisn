@@ -78,7 +78,18 @@
       "Bash(grep -n \"contentNotificationIntervalMinutes\" /Users/m1/hisn/lib/models/*.dart)",
       "Bash(ls -1 /Users/m1/hisn/lib/screens/*.dart)",
       "Bash(ls /var/folders/1x/t1dwdgrj23d1ss5b10ns2bhr0000gn/T/simulator_screenshot_*.png)",
-      "Bash(grep -r \"AyahMenuStyle\" /Users/m1/hisn/packages/quran_library/lib/quran.dart /Users/m1/hisn/packages/quran_library/lib/*.dart)"
+      "Bash(grep -r \"AyahMenuStyle\" /Users/m1/hisn/packages/quran_library/lib/quran.dart /Users/m1/hisn/packages/quran_library/lib/*.dart)",
+      "Bash(.specify/scripts/bash/create-new-feature.sh \"Admin announcement notifications system allowing app owner to send push notifications to all users for events like app reviews, announcements, and promotions\" --json --short-name \"admin-announcements\")",
+      "Bash(.specify/scripts/bash/check-prerequisites.sh --json --paths-only)",
+      "Bash(.specify/scripts/bash/setup-plan.sh --json)",
+      "Bash(grep -E \"launch|url|Uri\" D:/hisn/lib/services/*.dart)",
+      "Bash(grep -n \"launchUrl\\\\|url_launcher\" D:/hisn/lib/screens/*.dart D:/hisn/lib/services/*.dart)",
+      "Bash(npm --prefix functions run build)",
+      "Bash(xargs cat:*)",
+      "Bash(grep -r \"SharedPreferences\\\\|getInstance\\\\|\\\\.init\\(\\)\\\\|runZoned\\\\|Completer\" /d/hisn/lib/services/*.dart)",
+      "Bash(grep -n \"Completer\\\\|\\\\.complete\\\\|\\\\.completeError\" /d/hisn/lib/services/*.dart)",
+      "Bash(grep -n \"runZonedGuarded\\\\|\\\\.timeout\\\\|Future\\\\.wait\\\\|never completes\" /d/hisn/android/app/src/main/kotlin/com/ahmed/hisn/*.kt)",
+      "Bash(grep -l \"MethodChannel\\\\|invokeMethod\\\\|setMethodCallHandler\" /d/hisn/android/app/src/main/kotlin/com/ahmed/hisn/*.kt)"
     ]
   }
 }

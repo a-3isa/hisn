@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_settings.dart';
 import '../models/content_item.dart';
 import '../models/quran_verse.dart';
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../services/storage_service.dart';
 
 /// Provider for the settings ValueNotifier.
@@ -33,18 +33,46 @@ typedef LastReadCardData = ({ContentItem? chunk, QuranVerse? verse});
 /// Fetches both in one call. Invalidates when progress changes (e.g. didPopNext).
 final lastReadCardProvider =
     FutureProvider.autoDispose<LastReadCardData>((ref) async {
-  final lastRead = await StorageService.loadLastReadPositionFresh();
-  if (lastRead == null) {
-    return (chunk: null, verse: null);
+  Future<LastReadCardData> lookup(Map<String, int> pos) async {
+    final surah = pos['surah']!;
+    final ayah = pos['ayah']!;
+    final results = await Future.wait([
+      QuranIndexRepository().getChunk(surah, ayah),
+      QuranIndexRepository().getAyah(surah, ayah),
+    ]);
+    return (
+      chunk: results[0] as ContentItem?,
+      verse: results[1] as QuranVerse?,
+    );
   }
-  final surah = lastRead['surah']!;
-  final ayah = lastRead['ayah']!;
-  final results = await Future.wait([
-    DatabaseService().getChunk(surah, ayah),
-    DatabaseService().getAyah(surah, ayah),
-  ]);
-  return (
-    chunk: results[0] as ContentItem?,
-    verse: results[1] as QuranVerse?,
-  );
+
+  // 1. Try native-fresh position.
+  final freshPos = await StorageService.loadLastReadPositionFresh();
+  if (freshPos != null) {
+    final data = await lookup(freshPos);
+    if (data.chunk != null && data.verse != null) return data;
+    if (kDebugMode) {
+      debugPrint(
+        '[lastReadCardProvider] fresh lookup surah=${freshPos['surah']} ayah=${freshPos['ayah']} '
+        'resolved chunk=${data.chunk != null} verse=${data.verse != null} — trying cache fallback',
+      );
+    }
+  } else if (kDebugMode) {
+    debugPrint('[lastReadCardProvider] fresh native position null — trying cache fallback');
+  }
+
+  // 2. Fall back to locally cached Hive values (written whenever user reads or overlay advances).
+  final cachedPos = StorageService.loadLastReadPositionCached();
+  if (cachedPos != null) {
+    final data = await lookup(cachedPos);
+    if (kDebugMode) {
+      debugPrint(
+        '[lastReadCardProvider] cache fallback surah=${cachedPos['surah']} ayah=${cachedPos['ayah']} '
+        'resolved chunk=${data.chunk != null} verse=${data.verse != null}',
+      );
+    }
+    return data;
+  }
+
+  return (chunk: null, verse: null);
 });

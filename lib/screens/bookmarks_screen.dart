@@ -6,7 +6,7 @@ import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
 import '../l10n/generated/app_localizations.dart';
 
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import 'surah_screen_new.dart';
 
 class BookmarksScreen extends StatefulWidget {
@@ -328,7 +328,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               // Content
               Expanded(
                 child: FutureBuilder<String?>(
-                  future: DatabaseService().getTafseer(
+                  future: QuranIndexRepository().getTafseer(
                     verse.surahNumber,
                     verse.ayaNumber,
                   ),

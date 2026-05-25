@@ -1,6 +1,10 @@
 package com.ahmed.hisn
 
-import android.app.*
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,39 +18,25 @@ class PrayerSchedulerService : Service() {
 
     companion object {
         private const val TAG = "PrayerSchedulerService"
-        private const val CHANNEL_ID = "prayer_scheduler_channel"
-        private const val NOTIFICATION_ID = 3002
-        
         private const val ACTION_PRAYER_TIME = "com.ahmed.hisn.ACTION_PRAYER_TIME"
         private const val EXTRA_PRAYER_NAME = "prayer_name"
         private const val EXTRA_PRAYER_TIME = "prayer_time"
-        
+
         fun start(context: Context) {
-            val intent = Intent(context, PrayerSchedulerService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                try {
-                    context.startForegroundService(intent)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to start foreground service", e)
-                    try {
-                         context.startService(intent)
-                    } catch (e2: Exception) {
-                         Log.e(TAG, "Failed to start service (fallback)", e2)
-                    }
-                }
-            } else {
-                context.startService(intent)
-            }
+            Log.d(TAG, "start() invoked - scheduling prayer alarms directly")
+            scheduleAlarms(context.applicationContext)
         }
-        
+
         fun stop(context: Context) {
-            context.stopService(Intent(context, PrayerSchedulerService::class.java))
+            Log.d(TAG, "stop() invoked - cancelling prayer alarms directly")
+            cancelAlarms(context.applicationContext)
         }
 
         fun scheduleAlarms(context: Context) {
             Log.d(TAG, "Scheduling prayer alarms...")
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             try {
+                cancelAlarms(context)
                 val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
                 val prayerTimes = mapOf(
                     "Fajr" to prefs.getLong(Constants.PrayerKeys.FAJR, 0L),
@@ -74,6 +64,30 @@ class PrayerSchedulerService : Service() {
             }
         }
 
+        fun cancelAlarms(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            for (prayerName in listOf("fajr", "dhuhr", "asr", "maghrib", "isha")) {
+                try {
+                    val requestCode = requestCodeForPrayerName(prayerName)
+                    val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                        action = ACTION_PRAYER_TIME
+                    }
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        requestCode,
+                        intent,
+                        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    if (pendingIntent != null) {
+                        alarmManager.cancel(pendingIntent)
+                        pendingIntent.cancel()
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to cancel alarm for $prayerName", e)
+                }
+            }
+        }
+
         private fun scheduleAlarm(context: Context, alarmManager: AlarmManager, prayerName: String, time: Long) {
             try {
                 val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
@@ -81,15 +95,8 @@ class PrayerSchedulerService : Service() {
                     putExtra(EXTRA_PRAYER_NAME, prayerName)
                     putExtra(EXTRA_PRAYER_TIME, time)
                 }
-                
-                val requestCode = when (prayerName.lowercase()) {
-                    "fajr" -> 1001
-                    "dhuhr" -> 1002
-                    "asr" -> 1003
-                    "maghrib" -> 1004
-                    "isha" -> 1005
-                    else -> 1000
-                }
+
+                val requestCode = requestCodeForPrayerName(prayerName)
 
                 val pendingIntent = PendingIntent.getBroadcast(
                     context,
@@ -128,75 +135,29 @@ class PrayerSchedulerService : Service() {
                 Log.e(TAG, "Failed to schedule alarm for $prayerName", e)
             }
         }
-    }
 
-    private lateinit var alarmManager: AlarmManager
-
-    override fun onCreate() {
-        super.onCreate()
-        alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        createNotificationChannel()
+        private fun requestCodeForPrayerName(prayerName: String): Int {
+            return when (prayerName.lowercase()) {
+                "fajr" -> 1001
+                "dhuhr" -> 1002
+                "asr" -> 1003
+                "maghrib" -> 1004
+                "isha" -> 1005
+                else -> 1000
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d(TAG, "onStartCommand called")
-        // Must start foreground to execute while app is in background/starting
-        // Must start foreground to execute while app is in background/starting
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                 startForeground(NOTIFICATION_ID, createNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            } else {
-                 startForeground(NOTIFICATION_ID, createNotification())
-            }
-        } catch (e: Exception) {
-             Log.e(TAG, "Error starting PrayerSchedulerService foreground", e)
-             stopSelf()
-             return START_NOT_STICKY
-        }
-        
-        // Schedule prayer alarms using static helper
-        scheduleAlarms(this)
-        
-        // Service's job is done.
-        stopForeground(true) 
+        Log.w(TAG, "PrayerSchedulerService started unexpectedly; scheduling alarms without foreground promotion")
+        scheduleAlarms(applicationContext)
         stopSelf()
-        
         return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? {
         return null
     }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val serviceChannel = NotificationChannel(
-                CHANNEL_ID,
-                "Prayer Scheduler",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(serviceChannel)
-        }
-    }
-
-    private fun createNotification(): Notification {
-        val notificationIntent = Intent(this, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            notificationIntent,
-            PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Synching Prayer Times")
-            .setSmallIcon(R.drawable.ic_notification_shield)
-            .setContentIntent(pendingIntent)
-            .build()
-    }
-
-    // ... (rest of class) ...
 }
 
 /**

@@ -22,7 +22,7 @@ import '../models/prayer_record.dart';
 
 import '../models/quran_verse.dart';
 import '../utils/error_handler.dart';
-import 'database_service.dart';
+import '../repositories/quran_index_repository.dart';
 
 /// StorageService handles all local data persistence for the app.
 ///
@@ -1876,24 +1876,43 @@ class StorageService {
   // T022: Progress writes use SharedPreferences directly (no heavy async chains). Native ContentManager.kt
   // uses commit() for synchronous persistence. Flutter platform channel calls typically complete in <100ms.
 
-  /// Calculate Surah and Ayah from global linear index (0-based) using database query
+  /// Read an int value from SharedPreferences, tolerating native Kotlin `Long` writes.
+  ///
+  /// Native Android code (ContentProgressCoordinator, ContentManager, HesnMonitorService)
+  /// writes quran_last_displayed_index and quran_content_index via `putLong()`.
+  /// Flutter's SharedPreferences plugin maps `getInt()` to Android's `getInt()`,
+  /// which throws ClassCastException for Long-typed values, returning null.
+  /// This helper reads via the generic `get()` accessor which returns the raw
+  /// Object? and handles both int and Long (mapped to int in Dart) transparently.
+  static int? _getIntOrLong(String key) {
+    if (_nativePrefs == null) return null;
+    // Try getInt first (fast path for Flutter-written values)
+    try {
+      final asInt = _nativePrefs!.getInt(key);
+      if (asInt != null) return asInt;
+    } catch (_) {
+      // getInt can throw if the underlying type is incompatible
+    }
+    // Fallback: read via generic get() which returns the raw value.
+    // When native writes putLong(), the Flutter SharedPreferences plugin
+    // reads it as a Dart int (Dart int is 64-bit, same as Java long).
+    try {
+      final raw = _nativePrefs!.get(key);
+      if (raw is int) return raw;
+      if (raw is double) return raw.round();
+    } catch (_) {
+      // Swallow — fall through to null
+    }
+    return null;
+  }
+
+  /// Calculate Surah and Ayah from global linear index (0-based) using the JSON index.
   /// Native uses ORDER BY id (id 1-based); 0-based index n = row at OFFSET n.
   static Future<Map<String, int>?> _getSurahAyahFromLinearIndexDb(
     int linearIndex,
   ) async {
     try {
-      final db = await DatabaseService().quranDatabase;
-      final result = await db.rawQuery(
-        'SELECT SURA_num, AYA_num, page FROM `ALL` ORDER BY id ASC LIMIT 1 OFFSET ?',
-        [linearIndex],
-      );
-
-      if (result.isNotEmpty) {
-        final surah = result.first['SURA_num'] as int;
-        final ayah = result.first['AYA_num'] as int;
-        final page = result.first['page'] as int? ?? 1;
-        return {'surah': surah, 'ayah': ayah, 'page': page};
-      }
+      return await QuranIndexRepository().resolveVerseFromLinearIndex(linearIndex);
     } catch (e) {
       ErrorHandler.logError(
         '[StorageService] _getSurahAyahFromLinearIndexDb failed: $e',
@@ -1949,18 +1968,6 @@ class StorageService {
     required int nextPrefetchIndex,
   }) async {
     if (Platform.isAndroid) {
-      final existingLast = _nativePrefs?.getInt('quran_last_displayed_index');
-      final existingNext = _nativePrefs?.getInt('quran_content_index');
-      if (existingLast == lastDisplayedIndex &&
-          existingNext == nextPrefetchIndex) {
-        if (kDebugMode) {
-          print(
-            '[StorageService] set_manual_last_read skipped (no cursor change): '
-            'last=$lastDisplayedIndex prefetch=$nextPrefetchIndex',
-          );
-        }
-        return;
-      }
       try {
         const channel = MethodChannel('com.ahmed.app/monitor');
         await channel.invokeMethod<void>('set_manual_last_read', {
@@ -1996,7 +2003,7 @@ class StorageService {
   }) async {
     _ensureInitialized();
     try {
-      final chunk = await DatabaseService().getChunk(surah, ayah);
+      final chunk = await QuranIndexRepository().getChunk(surah, ayah);
       if (chunk == null) {
         if (kDebugMode) {
           print(
@@ -2132,23 +2139,14 @@ class StorageService {
     try {
       // 1. Prefer "last displayed" (last ayah in chunk shown by overlay) so home matches overlay
       final lastDisplayedKey = 'quran_last_displayed_index';
-      int? index = _nativePrefs?.getInt(lastDisplayedKey);
+      // Use _getIntOrLong to handle native Kotlin Long writes (putLong)
+      // that are incompatible with Flutter's getInt().
+      int? index = _getIntOrLong(lastDisplayedKey);
 
       if (kDebugMode) {
         print(
           '[StorageService] 🔍 Reading from SharedPreferences ($lastDisplayedKey): $index',
         );
-      }
-
-      // Native may have stored as Long; try getDouble and round so we still read it
-      if (index == null) {
-        final asDouble = _nativePrefs?.getDouble(lastDisplayedKey);
-        if (asDouble != null) {
-          index = asDouble.round();
-          if (kDebugMode) {
-            print('[StorageService] 🔍 Found as Double, rounded: $index');
-          }
-        }
       }
       // REMOVED: Fallback to content index removed to prevent drift when something is scheduled but not shown.
       // If last displayed is missing, we use Hive fallback below.
@@ -2195,13 +2193,24 @@ class StorageService {
   /// Get the current prefetch (content) index
   static int getQuranContentIndex() {
     _ensureInitialized();
-    return _nativePrefs?.getInt('quran_content_index') ?? 0;
+    return _getIntOrLong('quran_content_index') ?? 0;
   }
 
   /// Load last read position after reloading native prefs (unified with overlay/notification).
   static Future<Map<String, int>?> loadLastReadPositionFresh() async {
     await reloadNativePrefsForLastRead();
     return loadLastReadPosition();
+  }
+
+  /// Read the last-read position from the local Hive cache only — no native reload.
+  /// Used as a fallback when the fresh native lookup fails to resolve a valid chunk.
+  static Map<String, int>? loadLastReadPositionCached() {
+    _ensureInitialized();
+    final surah = _getInt(_keyLastReadSurah);
+    final ayah = _getInt(_keyLastReadAyah);
+    final page = _getInt(_keyLastReadPage);
+    if (surah == null || ayah == null || page == null) return null;
+    return {'surah': surah, 'ayah': ayah, 'page': page};
   }
 
   // ================== Clear Data ==================
@@ -2234,10 +2243,7 @@ class StorageService {
   /// This is the "truth" for resuming reading.
   static int getLastDisplayedQuranIndex() {
     _ensureInitialized();
-    if (_nativePrefs != null) {
-      return _nativePrefs!.getInt('quran_last_displayed_index') ?? 0;
-    }
-    return 0;
+    return _getIntOrLong('quran_last_displayed_index') ?? 0;
   }
 
   /// Get the next Quran prefetch index (what WILL be shown next)
@@ -2245,8 +2251,9 @@ class StorageService {
   static int getQuranPrefetchIndex() {
     _ensureInitialized();
     if (_nativePrefs != null) {
-      // Read from flutter.quran_content_index which native advances
-      final value = _nativePrefs!.getInt('quran_content_index');
+      // Read from flutter.quran_content_index which native advances.
+      // Use _getIntOrLong to handle native Long writes.
+      final value = _getIntOrLong('quran_content_index');
       if (kDebugMode) {
         print(
           '[StorageService] 🔍 getQuranPrefetchIndex: quran_content_index=$value',

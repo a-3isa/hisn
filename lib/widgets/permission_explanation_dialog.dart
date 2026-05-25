@@ -1,6 +1,8 @@
 // lib/widgets/permission_explanation_dialog.dart
 // T053: Explains why each permission is needed (notification, usage, overlay, location)
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
@@ -10,7 +12,7 @@ class PermissionExplanationDialog extends StatelessWidget {
   final String explanation;
   final String whyNeeded;
   final String privacyNote;
-  final VoidCallback onGrant;
+  final FutureOr<void> Function() onGrant;
   final IconData icon;
 
   const PermissionExplanationDialog({
@@ -63,17 +65,9 @@ class PermissionExplanationDialog extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          _buildBulletPoint(
-            context,
-            whyNeeded,
-            fontFamily,
-          ),
+          _buildBulletPoint(context, whyNeeded, fontFamily),
           const SizedBox(height: 12),
-          _buildBulletPoint(
-            context,
-            privacyNote,
-            fontFamily,
-          ),
+          _buildBulletPoint(context, privacyNote, fontFamily),
         ],
       ),
       actions: [
@@ -88,10 +82,7 @@ class PermissionExplanationDialog extends StatelessWidget {
           ),
         ),
         ElevatedButton(
-          onPressed: () {
-            Navigator.pop(context);
-            onGrant();
-          },
+          onPressed: () => Navigator.pop(context, true),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppConstants.primaryGreen,
             foregroundColor: Colors.white,
@@ -111,7 +102,11 @@ class PermissionExplanationDialog extends StatelessWidget {
     );
   }
 
-  Widget _buildBulletPoint(BuildContext context, String text, String fontFamily) {
+  Widget _buildBulletPoint(
+    BuildContext context,
+    String text,
+    String fontFamily,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -139,9 +134,12 @@ class PermissionExplanationDialog extends StatelessWidget {
   }
 
   /// Show usage stats permission explanation
-  static Future<void> showUsageStats(BuildContext context, VoidCallback onGrant) async {
+  static Future<void> showUsageStats(
+    BuildContext context,
+    FutureOr<void> Function() onGrant,
+  ) async {
     final isArabic = LocaleHelper.isArabic;
-    await showDialog(
+    final shouldGrant = await showDialog<bool>(
       context: context,
       builder: (context) => PermissionExplanationDialog(
         title: isArabic ? 'إذن الوصول للاستخدام' : 'Usage Access Permission',
@@ -158,12 +156,18 @@ class PermissionExplanationDialog extends StatelessWidget {
         onGrant: onGrant,
       ),
     );
+    if (shouldGrant == true) {
+      await onGrant();
+    }
   }
 
   /// Show overlay permission explanation
-  static Future<void> showOverlay(BuildContext context, VoidCallback onGrant) async {
+  static Future<void> showOverlay(
+    BuildContext context,
+    FutureOr<void> Function() onGrant,
+  ) async {
     final isArabic = LocaleHelper.isArabic;
-    await showDialog(
+    final shouldGrant = await showDialog<bool>(
       context: context,
       builder: (context) => PermissionExplanationDialog(
         title: isArabic ? 'إذن العرض فوق التطبيقات' : 'Overlay Permission',
@@ -180,12 +184,18 @@ class PermissionExplanationDialog extends StatelessWidget {
         onGrant: onGrant,
       ),
     );
+    if (shouldGrant == true) {
+      await onGrant();
+    }
   }
 
   /// Show location permission explanation
-  static Future<void> showLocation(BuildContext context, VoidCallback onGrant) async {
+  static Future<void> showLocation(
+    BuildContext context,
+    FutureOr<void> Function() onGrant,
+  ) async {
     final isArabic = LocaleHelper.isArabic;
-    await showDialog(
+    final shouldGrant = await showDialog<bool>(
       context: context,
       builder: (context) => PermissionExplanationDialog(
         title: isArabic ? 'إذن الموقع' : 'Location Permission',
@@ -202,12 +212,18 @@ class PermissionExplanationDialog extends StatelessWidget {
         onGrant: onGrant,
       ),
     );
+    if (shouldGrant == true) {
+      await onGrant();
+    }
   }
 
   /// Show notification permission explanation
-  static Future<void> showNotification(BuildContext context, VoidCallback onGrant) async {
+  static Future<void> showNotification(
+    BuildContext context,
+    FutureOr<void> Function() onGrant,
+  ) async {
     final isArabic = LocaleHelper.isArabic;
-    await showDialog(
+    final shouldGrant = await showDialog<bool>(
       context: context,
       builder: (context) => PermissionExplanationDialog(
         title: isArabic ? 'إذن الإشعارات' : 'Notification Permission',
@@ -224,5 +240,8 @@ class PermissionExplanationDialog extends StatelessWidget {
         onGrant: onGrant,
       ),
     );
+    if (shouldGrant == true) {
+      await onGrant();
+    }
   }
 }

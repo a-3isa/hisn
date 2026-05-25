@@ -42,20 +42,20 @@ extension AyahCtrlExtension on AudioCtrl {
       }
       state.isAudioPreparing.value = false;
       state.isPlaying.value = true;
-      await state.audioPlayer.play();
+      await safeAudioPlay('ayah file play');
       // log('تحميل $currentAyahFileName تم بنجاح.');
       state._playerStateSubscription ??=
           state.audioPlayer.playerStateStream.listen((d) async {
         if (d.processingState == ProcessingState.completed) {
           state.isPlaying.value = false;
-          await state.audioPlayer.stop();
+          await safeAudioStop('ayah completion');
         }
       });
       return;
     } catch (e) {
       state.isAudioPreparing.value = false;
       state.isPlaying.value = false;
-      await state.audioPlayer.stop();
+      await safeAudioStop('ayah file error');
       log('Error in playFile: $e', name: 'AudioController');
     }
   }
@@ -110,7 +110,7 @@ extension AyahCtrlExtension on AudioCtrl {
     // عند هذه النقطة كل الآيات محمّلة بالكامل، يمكن إنشاء المصادر وتشغيلها
     try {
       // أوقف أي تشغيل قائم، وألغِ جميع الاشتراكات القديمة قبل إعداد قائمة جديدة
-      await state.audioPlayer.stop();
+      await safeAudioStop('ayah playlist prepare');
       state.cancelAllSubscriptions();
 
       // احسب فهرس البداية اعتمادًا على ترتيب آيات السورة الحالية لضمان الدقة
@@ -271,7 +271,7 @@ extension AyahCtrlExtension on AudioCtrl {
       state.isPlaying.value = true;
       // انتهت مرحلة تجهيز القائمة قبل البدء الفعلي
       state.isAudioPreparing.value = false;
-      await state.audioPlayer.play();
+      await safeAudioPlay('ayah playlist play');
 
       log('TIMER: after play() for surah $currentSurahNumber: ${sw.elapsedMilliseconds} ms',
           name: 'AudioTimer');
@@ -284,13 +284,13 @@ extension AyahCtrlExtension on AudioCtrl {
           log('Surah playlist completed. Stopping playback.',
               name: 'AudioController');
           state.isPlaying.value = false;
-          await state.audioPlayer.stop();
+          await safeAudioStop('ayah playlist completion');
         }
       });
     } catch (e) {
       state.isAudioPreparing.value = false;
       state.isPlaying.value = false;
-      await state.audioPlayer.stop();
+      await safeAudioStop('ayah playlist error');
       log('Error in ayahs playFile: $e', name: 'AudioController');
 
       // إظهار رسالة خطأ للمستخدم / Show error message to user
@@ -520,7 +520,7 @@ extension AyahCtrlExtension on AudioCtrl {
       return;
     }
     // منع تشغيل صوت أثناء التحميل لتجنّب إلغاء التحميل
-    await state.audioPlayer.pause();
+    await safeAudioPause('ayah surah download');
 
     try {
       // علّم أن هناك تحميل جارٍ لهذه السورة تحديدًا

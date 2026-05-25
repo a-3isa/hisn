@@ -32,6 +32,7 @@ import 'screens/intervention_overlay_screen.dart';
 import 'providers/app_state_providers.dart';
 import 'services/overlay_navigation_handler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Background message handler (must be top-level function)
 @pragma('vm:entry-point')
@@ -105,12 +106,19 @@ Future<void> _bootstrapApp() async {
   // recreated) and would prevent runApp() from being called, keeping the native
   // splash screen alive indefinitely. It is now deferred to
   // _initializeBackgroundServices() which runs AFTER the first frame.
+  //
+  // SystemChrome calls are wrapped with a short timeout. On warm starts the
+  // Android main thread may be briefly busy (HesnMonitorService processing a
+  // broadcast/alarm), causing platform channel calls to queue. Without a
+  // timeout, either of these awaits could hang indefinitely and prevent
+  // runApp() from ever being called — keeping the native splash visible forever.
   try {
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    ]).timeout(const Duration(seconds: 2));
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)
+        .timeout(const Duration(seconds: 2));
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarIconBrightness: Brightness.light,
@@ -119,6 +127,7 @@ Future<void> _bootstrapApp() async {
     );
   } catch (e) {
     ErrorHandler.logError('SystemChrome setup failed', error: e);
+    // Will be retried inside _initializeBackgroundServices() after first frame.
   }
 
   // ── Phase 3: Dependency injection (no disk I/O) ──
@@ -163,6 +172,11 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
   bool _isClearingData = false;
   bool _didRecordMainAppOpen = false;
   bool _didRecordAppLaunch = false;
+  // True until StorageService determines the correct onboarding state (TIER 1).
+  // During this window we show a dark screen matching the native splash so
+  // Flutter's first frame is indistinguishable from the native splash — no
+  // white flash and no incorrect OnboardingScreen→HomeScreen flicker.
+  bool _isInitializing = true;
 
   @override
   void initState() {
@@ -244,6 +258,13 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         showOnboarding = false;
         settings = const AppSettings();
         blockedApps = [];
+      }
+
+      // TIER 1 complete: onboarding state is now known.
+      // Lift the dark loading screen so the correct screen (home or onboarding)
+      // renders immediately — no white flash, no wrong-screen flicker.
+      if (mounted && _isInitializing) {
+        setState(() => _isInitializing = false);
       }
 
       // ══════════════════════════════════════════════════════════════════
@@ -369,10 +390,10 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
         error: e,
         stackTrace: st,
       );
-      if (mounted) setState(() => _initError = 'startup_timeout');
+      if (mounted) setState(() { _isInitializing = false; _initError = 'startup_timeout'; });
     } catch (e, st) {
       ErrorHandler.logError('Background init failed', error: e, stackTrace: st);
-      if (mounted) setState(() => _initError = e.toString());
+      if (mounted) setState(() { _isInitializing = false; _initError = e.toString(); });
     }
   }
 
@@ -416,6 +437,17 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
 
   @override
   Widget build(BuildContext context) {
+    // Show a dark screen matching the native splash while TIER 1 init runs.
+    // This prevents two visible artifacts:
+    //   1. The white flash from NormalTheme being applied before Flutter renders.
+    //   2. The brief flicker of OnboardingScreen when onboarding is already done.
+    if (_isInitializing) {
+      return const ColoredBox(
+        color: Color(0xFF0A1128),
+        child: SizedBox.expand(),
+      );
+    }
+
     if (_initError != null && !_isRetrying) {
       return MaterialApp(
         theme: ThemeData.dark(),
@@ -461,10 +493,11 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
                             onPressed: _isRetrying || _isClearingData
                                 ? null
                                 : () async {
-                                    setState(() => _isRetrying = true);
+                                                    setState(() { _isRetrying = true; _isInitializing = true; });
                                     // Reset stale initialization states before retrying
                                     StorageService.resetForRetry();
                                     DatabaseService().retryInitialization();
+                                    AdhkarService().resetForRetry();
                                     await _initializeBackgroundServices();
                                     if (mounted) {
                                       setState(() => _isRetrying = false);
@@ -547,6 +580,7 @@ class _HesnAppLoaderState extends State<HesnAppLoader> {
     try {
       await StorageService.clearAll();
       DatabaseService().retryInitialization();
+      AdhkarService().resetForRetry();
       _showOnboarding = true;
       await _initializeBackgroundServices();
       if (mounted) setState(() => _initError = null);
@@ -624,6 +658,7 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _setupMethodChannel();
     _setupContentNotificationChannel();
+    _setupAnnouncementTapHandlers();
   }
 
   @override
@@ -675,6 +710,100 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       // Prayer scheduler (native) remains active; non-critical content scheduling paused.
       DatabaseService().trimCaches();
     }
+  }
+
+  // ── T013: Announcement deep link routing (014-admin-announcements) ──
+
+  /// Sets up FCM notification tap handlers for announcement broadcasts.
+  ///
+  /// When the user taps an announcement notification:
+  /// - If the notification carries a non-empty `deepLink` in its data payload,
+  ///   the URL is opened via the platform browser / app store.
+  /// - If no deep link is present, the app opens to its home screen (default
+  ///   Flutter behavior — no additional navigation needed).
+  void _setupAnnouncementTapHandlers() {
+    FirebaseService().initialized.timeout(const Duration(seconds: 15)).then((_) {
+      _setupAnnouncementTapHandlersAfterFirebase();
+    }).catchError((Object e) {
+      ErrorHandler.logError('[Main][Announcements] Firebase not ready for tap handlers', error: e);
+    });
+  }
+
+  void _setupAnnouncementTapHandlersAfterFirebase() {
+    // Handle taps when app is in background or closed (cold start)
+    FirebaseMessaging.instance.getInitialMessage().then((message) {
+      if (message != null) {
+        _handleAnnouncementDeepLink(message, source: 'getInitialMessage');
+      }
+    }).catchError((Object e) {
+      ErrorHandler.logError(
+        '[Main][Announcements] getInitialMessage error',
+        error: e,
+      );
+    });
+
+    // Handle taps when app is already running in the background
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      _handleAnnouncementDeepLink(message, source: 'onMessageOpenedApp');
+    });
+  }
+
+  /// Extracts `deepLink` from an FCM message data payload and launches it.
+  ///
+  /// Only processes messages from the `announcements` FCM topic
+  /// (identified by `data['type']` being a known announcement type).
+  /// Other notification types are ignored so existing navigation flows
+  /// are not affected.
+  void _handleAnnouncementDeepLink(
+    RemoteMessage message, {
+    required String source,
+  }) {
+    final data = message.data;
+    final type = data['type'];
+
+    // Only handle announcement notifications (review_request / event / general)
+    const knownTypes = {'review_request', 'event', 'general'};
+    if (!knownTypes.contains(type)) return;
+
+    // On Android, handleIntent() in MainActivity intercepts the notification tap
+    // and launches the URL natively before Flutter renders. It writes a flag to
+    // FlutterSharedPreferences so we don't double-launch the same URL here.
+    if (source == 'getInitialMessage' && Platform.isAndroid) {
+      final handled =
+          StorageService.prefsInstance?.getBool('announcement_deeplink_handled') ??
+          false;
+      if (handled) {
+        StorageService.prefsInstance?.remove('announcement_deeplink_handled');
+        if (kDebugMode) {
+          debugPrint(
+            '[Main][Announcements] deepLink already handled natively — skipping ($source)',
+          );
+        }
+        return;
+      }
+    }
+
+    final deepLink = data['deepLink'] as String?;
+    if (kDebugMode) {
+      debugPrint(
+        '[Main][Announcements] tap $source '
+        'type=$type deepLink=${deepLink ?? "(none)"}',
+      );
+    }
+
+    if (deepLink != null && deepLink.isNotEmpty) {
+      final uri = Uri.tryParse(deepLink);
+      if (uri != null) {
+        launchUrl(uri, mode: LaunchMode.externalApplication).catchError((Object e) {
+          ErrorHandler.logError(
+            '[Main][Announcements] launchUrl failed for $deepLink',
+            error: e,
+          );
+          return false;
+        });
+      }
+    }
+    // No deepLink → app opens to home (default FCM tap behavior, no extra nav needed)
   }
 
   void _setupContentNotificationChannel() {
@@ -1168,6 +1297,32 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       navigator: navigator,
       contextForSnackBar: _navigatorKey.currentContext,
     );
+
+    // Overlay tap signals the user is about to read the chunk — mark it as read
+    // so the home card and native progress advance immediately.
+    if (args['markAsRead'] == true &&
+        (args['contentType'] as String?) == 'quran') {
+      final rawEndSurah = args['endSurahNum'] as int?;
+      final rawEndAyah = args['endAyahNum'] as int?;
+      final endSurah = (rawEndSurah != null && rawEndSurah > 0)
+          ? rawEndSurah
+          : (args['surahId'] as int?);
+      final endAyah = (rawEndAyah != null && rawEndAyah > 0)
+          ? rawEndAyah
+          : (args['ayahNum'] as int?);
+      if (endSurah != null && endSurah > 0 && endAyah != null && endAyah > 0) {
+        await StorageService.setLastReadFromVerse(
+          surah: endSurah,
+          ayah: endAyah,
+        );
+        if (kDebugMode) {
+          debugPrint(
+            '[Main] overlay tap → marked as read: $endSurah:$endAyah',
+          );
+        }
+      }
+      ref.invalidate(lastReadCardProvider);
+    }
   }
 
   PageRoute<void> _buildInstantRoute(Widget child) {

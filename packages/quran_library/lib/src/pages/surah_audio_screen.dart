@@ -26,7 +26,7 @@ class SurahAudioScreen extends StatelessWidget {
         if (didPop) {
           return;
         }
-        surahCtrl.state.audioPlayer.stop();
+        unawaited(surahCtrl.safeAudioStop('audio screen system back'));
         Navigator.pop(context);
       },
       child: Scaffold(
@@ -88,7 +88,8 @@ class AppBarWidget extends StatelessWidget {
             alignment: AlignmentDirectional.bottomStart,
             child: IconButton(
               onPressed: () {
-                AudioCtrl.instance.state.audioPlayer.stop();
+                unawaited(
+                    AudioCtrl.instance.safeAudioStop('audio screen back'));
                 Navigator.pop(context);
               },
               icon: Icon(

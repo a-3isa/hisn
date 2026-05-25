@@ -73,6 +73,11 @@ class OverlayService : Service() {
     private var overlayRenderTimeoutRunnable: Runnable? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val OVERLAY_RENDER_TIMEOUT_MS = 10_000L
+    // Timestamp (elapsedRealtime) when the overlay card became visible.
+    // Navigation taps within the first second are ignored to prevent accidental
+    // navigation when the overlay suddenly appears over an active app.
+    private var overlayShownAtMs = 0L
+    private val OVERLAY_TAP_GUARD_MS = 1_000L
 
     private inline fun debugLog(message: () -> String) {
         if (Log.isLoggable(TAG, Log.DEBUG)) {
@@ -450,6 +455,7 @@ class OverlayService : Service() {
                         pendingOverlayEventId = eventId
                         renderOverlayContent(container, contentData)
                         overlayRenderCompleted = true
+                        overlayShownAtMs = android.os.SystemClock.elapsedRealtime()
                         cancelOverlayRenderTimeout()
 
                         container.post {
@@ -502,6 +508,9 @@ class OverlayService : Service() {
                 if (currentContentType == "quran") {
                     putExtra("surahId", currentSurahId)
                     putExtra("ayahNum", currentAyahNum)
+                    putExtra("endSurahNum", currentEndSurahId)
+                    putExtra("endAyahNum", currentEndAyahNum)
+                    putExtra("markAsRead", true)
                 } else {
                     putExtra("categoryName", currentCategoryName)
                     putExtra("adhkarId", currentAdhkarId)
@@ -982,9 +991,9 @@ class OverlayService : Service() {
                 topMargin = dp(12)
                 bottomMargin = dp(4)
             }
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        markReadRow.addView(android.widget.CheckBox(applicationContext).apply {
+        val pCheckBox = android.widget.CheckBox(applicationContext).apply {
             text = localizedContext.getString(R.string.overlay_mark_chunk_read)
             setTextColor(android.graphics.Color.parseColor("#E8FFFFFF"))
             textSize = 13f * textScaleFactor
@@ -996,17 +1005,48 @@ class OverlayService : Service() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             )
             textDirection = if (isArabic) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_LTR
+            // Extra padding grows the touch target without changing the visual size.
+            setPadding(dp(4), dp(10), dp(16), dp(10))
             setOnCheckedChangeListener { _, isChecked ->
                 chunkReadChecked = isChecked
                 applyReadVisuals(isChecked)
             }
+        }
+        markReadRow.addView(pCheckBox)
+
+        // Expand the checkbox touch target further via TouchDelegate after layout.
+        markReadRow.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                markReadRow.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                val extra = dp(12)
+                val rect = android.graphics.Rect()
+                pCheckBox.getHitRect(rect)
+                rect.left   -= extra
+                rect.top    -= extra
+                rect.right  += extra
+                rect.bottom += extra
+                markReadRow.touchDelegate = android.view.TouchDelegate(rect, pCheckBox)
+            }
         })
+
+        // Keep the entire row clickable as a fallback for taps outside the delegate zone.
+        markReadRow.isClickable = true
+        markReadRow.isFocusable = true
+        markReadRow.setOnClickListener {
+            pCheckBox.isChecked = !pCheckBox.isChecked
+        }
+        
         cardContainer.addView(markReadRow)
         
         // T005: Content body (Arabic, reference, transliteration) tappable for navigation
         cardContainer.isClickable = true
         cardContainer.isFocusable = true
         cardContainer.setOnClickListener {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - overlayShownAtMs
+            if (elapsed < OVERLAY_TAP_GUARD_MS) {
+                Log.d(TAG, "Overlay tap ignored (within guard period: ${elapsed}ms < ${OVERLAY_TAP_GUARD_MS}ms)")
+                return@setOnClickListener
+            }
             Thread { recordInteraction(closedApp = true) }.start()
             Log.d(TAG, "Overlay content tapped: Navigating to content")
             navigateToContent()
@@ -1348,21 +1388,23 @@ class OverlayService : Service() {
                     )
                     
                     setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) {
-                            try {
-                                val completedKey = if (isPrayerItem) {
-                                    Constants.PrayerKeys.getCompletedKey(today, itemName)
-                                } else {
-                                    Constants.DailyCheckKeys.getCompletedKey(today, itemName)
-                                }
-                                debugLog { "[Checkbox] Marking as complete: key=$completedKey, item=$itemName, isPrayer=$isPrayerItem" }
-                                prefs.edit().putBoolean(completedKey, true).apply()
-                                debugLog { "[Checkbox] Saved to SharedPreferences: $completedKey = true" }
+                        try {
+                            val completedKey = if (isPrayerItem) {
+                                Constants.PrayerKeys.getCompletedKey(today, itemName)
+                            } else {
+                                Constants.DailyCheckKeys.getCompletedKey(today, itemName)
+                            }
+                            prefs.edit().putBoolean(completedKey, isChecked).apply()
+                            debugLog { "[Checkbox] Saved to SharedPreferences: $completedKey = $isChecked" }
+                            if (isChecked) {
                                 paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                                 setTextColor(android.graphics.Color.parseColor("#70FFFFFF"))
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error marking check complete", e)
+                            } else {
+                                paintFlags = paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                                setTextColor(android.graphics.Color.WHITE)
                             }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error toggling check item", e)
                         }
                     }
                 }

@@ -518,6 +518,66 @@ abstract class AppLocalizations {
   /// **'Couldn\'t determine your location. Prayer tracking remains off.'**
   String get prayerTrackingLocationFetchFailed;
 
+  /// No description provided for @prayerTrackingLocationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact GPS is preferred. If unavailable, an approximate internet-based location will be used.'**
+  String get prayerTrackingLocationHint;
+
+  /// No description provided for @prayerTrackingEstimatedEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Prayer tracking enabled using approximate location.'**
+  String get prayerTrackingEstimatedEnabled;
+
+  /// No description provided for @prayerTrackingEstimatedFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t get any location. Prayer tracking remains off.'**
+  String get prayerTrackingEstimatedFailed;
+
+  /// No description provided for @prayerTrackingEstimatedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate location'**
+  String get prayerTrackingEstimatedBadge;
+
+  /// No description provided for @prayerCalcMethodLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculation Method'**
+  String get prayerCalcMethodLabel;
+
+  /// No description provided for @prayerCalcMethodHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select the method used to calculate prayer times for your region'**
+  String get prayerCalcMethodHint;
+
+  /// No description provided for @prayerMadhabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Asr Calculation (Madhab)'**
+  String get prayerMadhabLabel;
+
+  /// No description provided for @prayerMadhabHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shafi\'i/Maliki/Hanbali: earlier Asr. Hanafi: later Asr.'**
+  String get prayerMadhabHint;
+
+  /// No description provided for @prayerHighLatRuleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'High Latitude Rule'**
+  String get prayerHighLatRuleLabel;
+
+  /// No description provided for @prayerHighLatRuleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to regions above ~48°N (Europe, Canada, Russia, etc.)'**
+  String get prayerHighLatRuleHint;
+
   /// No description provided for @prayerWidgetRefreshFailed.
   ///
   /// In en, this message translates to:

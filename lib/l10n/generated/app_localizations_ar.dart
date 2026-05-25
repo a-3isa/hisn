@@ -232,6 +232,42 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذر تحديد موقعك. يبقى تتبع الصلاة متوقفًا.';
 
   @override
+  String get prayerTrackingLocationHint =>
+      'يُفضَّل استخدام GPS الدقيق. في حال عدم توفره، سيُستخدم موقع تقريبي عبر الإنترنت.';
+
+  @override
+  String get prayerTrackingEstimatedEnabled =>
+      'تم تفعيل تتبع الصلاة باستخدام موقع تقريبي.';
+
+  @override
+  String get prayerTrackingEstimatedFailed =>
+      'تعذر الحصول على أي موقع. يبقى تتبع الصلاة متوقفًا.';
+
+  @override
+  String get prayerTrackingEstimatedBadge => 'موقع تقريبي';
+
+  @override
+  String get prayerCalcMethodLabel => 'طريقة الحساب';
+
+  @override
+  String get prayerCalcMethodHint =>
+      'اختر الطريقة المستخدمة لحساب أوقات الصلاة في منطقتك';
+
+  @override
+  String get prayerMadhabLabel => 'حساب العصر (المذهب)';
+
+  @override
+  String get prayerMadhabHint =>
+      'الشافعي/المالكي/الحنبلي: عصر مبكر. الحنفي: عصر متأخر.';
+
+  @override
+  String get prayerHighLatRuleLabel => 'قاعدة خطوط العرض العالية';
+
+  @override
+  String get prayerHighLatRuleHint =>
+      'تُطبَّق للمناطق فوق ~48 درجة شمالاً (أوروبا، كندا، روسيا، إلخ)';
+
+  @override
   String get prayerWidgetRefreshFailed =>
       'تعذّر تحديث أوقات الصلاة. تحقق من الموقع في الإعدادات.';
 

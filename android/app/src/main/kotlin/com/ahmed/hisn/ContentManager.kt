@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import java.io.Serializable
 import java.util.Random
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
@@ -30,18 +31,82 @@ data class ContentWithMetadata(
 
 object ContentManager {
     private const val TAG = "ContentManager"
-    
-    private data class QuranChunkWindow(
-        val arabicText: String,
-        val firstSura: Int,
-        val firstAya: Int,
-        val lastSura: Int,
-        val lastAya: Int,
-        val targetSura: Int,
-        val targetAya: Int,
-        val chunkValue: Int
+    private data class QuranChunkData(
+        val s1: Int, val a1: Int,
+        val s2: Int, val a2: Int,
+        val i1: Int, val i2: Int,
+        val text: String
     )
-    
+
+    // Lazy-loaded in-memory Quran index (replaces runtime Quraan.sqlite access).
+    // Loaded once from flutter_assets/assets/content/quran_content_index.json.
+    private object QuranIndex {
+        private const val ASSET_PATH = "flutter_assets/assets/content/quran_content_index.json"
+        private const val FALLBACK_TOTAL = 6236
+
+        // [surah, ayah, page, chunkIdx] per verse; index = linearIndex (= DB id - 1)
+        @Volatile private var verses: Array<IntArray>? = null
+        @Volatile private var chunks: Array<QuranChunkData>? = null
+        // (surah * 10000 + ayah) -> linearIndex
+        @Volatile private var verseKeyToIndex: HashMap<Int, Int>? = null
+
+        @Synchronized
+        fun ensureLoaded(context: Context) {
+            if (verses != null) return
+            try {
+                val json = context.assets.open(ASSET_PATH).bufferedReader().use { it.readText() }
+                val root = JSONObject(json)
+                val vArr = root.getJSONArray("verses")
+                val cArr = root.getJSONArray("chunks")
+
+                val vs = Array(vArr.length()) { i ->
+                    val v = vArr.getJSONArray(i)
+                    intArrayOf(v.getInt(0), v.getInt(1), v.getInt(2), v.getInt(3))
+                }
+                val cs = Array(cArr.length()) { i ->
+                    val c = cArr.getJSONObject(i)
+                    QuranChunkData(
+                        s1 = c.getInt("s1"), a1 = c.getInt("a1"),
+                        s2 = c.getInt("s2"), a2 = c.getInt("a2"),
+                        i1 = c.getInt("i1"), i2 = c.getInt("i2"),
+                        text = c.getString("t")
+                    )
+                }
+                val keyMap = HashMap<Int, Int>(vs.size * 2)
+                for (i in vs.indices) keyMap[vs[i][0] * 10000 + vs[i][1]] = i
+
+                chunks = cs
+                verseKeyToIndex = keyMap
+                verses = vs // set last so other threads see consistent state
+                Log.d("QuranIndex", "Loaded ${vs.size} verses, ${cs.size} chunks")
+            } catch (e: Exception) {
+                Log.e("QuranIndex", "Failed to load index", e)
+            }
+        }
+
+        fun totalVerses(): Int = verses?.size ?: FALLBACK_TOTAL
+
+        fun getChunkByLinearIndex(linearIndex: Int): QuranChunkData? {
+            val vs = verses ?: return null
+            val cs = chunks ?: return null
+            val safe = if (vs.isEmpty()) return null
+                       else ((linearIndex % vs.size) + vs.size) % vs.size
+            val chunkIdx = vs[safe][3]
+            return if (chunkIdx in cs.indices) cs[chunkIdx] else null
+        }
+
+        fun getLinearIndex(surah: Int, ayah: Int): Int =
+            verseKeyToIndex?.get(surah * 10000 + ayah) ?: -1
+    }
+
+    /** Public: resolve (surah, ayah) → 0-based linear index, or null if not found. */
+    fun resolveQuranLinearIndex(context: Context, surah: Int, ayah: Int): Int? {
+        if (surah <= 0 || ayah <= 0) return null
+        QuranIndex.ensureLoaded(context)
+        val idx = QuranIndex.getLinearIndex(surah, ayah)
+        return if (idx >= 0) idx else null
+    }
+
     /**
      * Helper to convert digits to Arabic numerals
      */
@@ -76,112 +141,6 @@ object ContentManager {
             prefs.getBoolean(Constants.PrefKeys.CONTENT_ENABLED_ADHKAR, false)
         } catch (_: Exception) { false }
         return ContentTypePreference(quranEnabled, adhkarEnabled)
-    }
-
-    /**
-     * Loads a contiguous Quran chunk around [index] where chunk value stays equal.
-     * Chunk values are not globally unique in this DB, so querying by chunk value
-     * alone can return unrelated verses.
-     */
-    private fun loadQuranChunkWindowByIndex(
-        db: SQLiteDatabase,
-        index: Int,
-        totalVerses: Int
-    ): QuranChunkWindow? {
-        val offset = safeOffset(index, totalVerses)
-        val tableName = "`ALL`"
-
-        val anchorCursor = db.rawQuery(
-            "SELECT id, SURA_num, AYA_num, chunks FROM $tableName ORDER BY id ASC LIMIT 1 OFFSET ?",
-            arrayOf(offset.toString())
-        )
-
-        var anchorId = 0
-        var targetSura = 1
-        var targetAya = 1
-        var chunkValue = 1
-        if (anchorCursor.moveToFirst()) {
-            anchorId = anchorCursor.getInt(0)
-            targetSura = anchorCursor.getInt(1)
-            targetAya = anchorCursor.getInt(2)
-            chunkValue = anchorCursor.getInt(3)
-        }
-        anchorCursor.close()
-        if (anchorId <= 0) return null
-
-        val prevDifferentCursor = db.rawQuery(
-            "SELECT MAX(id) FROM $tableName WHERE id < ? AND chunks != ?",
-            arrayOf(anchorId.toString(), chunkValue.toString())
-        )
-        var prevDifferentId: Int? = null
-        if (prevDifferentCursor.moveToFirst() && !prevDifferentCursor.isNull(0)) {
-            prevDifferentId = prevDifferentCursor.getInt(0)
-        }
-        prevDifferentCursor.close()
-
-        val nextDifferentCursor = db.rawQuery(
-            "SELECT MIN(id) FROM $tableName WHERE id > ? AND chunks != ?",
-            arrayOf(anchorId.toString(), chunkValue.toString())
-        )
-        var nextDifferentId: Int? = null
-        if (nextDifferentCursor.moveToFirst() && !nextDifferentCursor.isNull(0)) {
-            nextDifferentId = nextDifferentCursor.getInt(0)
-        }
-        nextDifferentCursor.close()
-
-        val maxIdCursor = db.rawQuery("SELECT MAX(id) FROM $tableName", null)
-        var maxId = anchorId
-        if (maxIdCursor.moveToFirst() && !maxIdCursor.isNull(0)) {
-            maxId = maxIdCursor.getInt(0)
-        }
-        maxIdCursor.close()
-
-        val startId = (prevDifferentId ?: 0) + 1
-        val endId = (nextDifferentId ?: (maxId + 1)) - 1
-        if (startId > endId) return null
-
-        val contentCursor = db.rawQuery(
-            "SELECT SURA_num, AYA_num, AYA FROM $tableName WHERE id BETWEEN ? AND ? ORDER BY id ASC",
-            arrayOf(startId.toString(), endId.toString())
-        )
-
-        val sb = StringBuilder()
-        var firstSura = 0
-        var firstAya = 0
-        var lastSura = 0
-        var lastAya = 0
-        var hasContent = false
-
-        while (contentCursor.moveToNext()) {
-            val rowSura = contentCursor.getInt(0)
-            val rowAya = contentCursor.getInt(1)
-            if (!hasContent) {
-                firstSura = rowSura
-                firstAya = rowAya
-            }
-            lastSura = rowSura
-            lastAya = rowAya
-
-            val textRaw = contentCursor.getString(2)
-            val text = textRaw.replace(Regex("[\\s\\uFD3F\\uFD3E0-9\\u0660-\\u0669\\(\\)\\[\\]]+$"), "")
-            val numStr = toArabicDigits(rowAya)
-            sb.append(text).append(" \uFD3F$numStr\uFD3E ")
-            hasContent = true
-        }
-        contentCursor.close()
-
-        if (!hasContent) return null
-
-        return QuranChunkWindow(
-            arabicText = sb.toString().trim(),
-            firstSura = firstSura,
-            firstAya = firstAya,
-            lastSura = lastSura,
-            lastAya = lastAya,
-            targetSura = targetSura,
-            targetAya = targetAya,
-            chunkValue = chunkValue
-        )
     }
 
     /**
@@ -340,48 +299,31 @@ object ContentManager {
             try { prefs.getInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0) } catch (_: Exception) { 0 }
         }
 
-        val quranDb = context.getDatabasePath("Quraan.sqlite") ?: return null
-        if (!quranDb.exists()) return null
+        QuranIndex.ensureLoaded(context)
+        val chunk = QuranIndex.getChunkByLinearIndex(quranIndex) ?: return null
+        Log.d(TAG, "getQuranContentReadOnly: prefetch=$quranIndex ${chunk.s1}:${chunk.a1}-${chunk.s2}:${chunk.a2}")
 
-        val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-        try {
-            val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-            var totalVerses = 0
-            if (countCursor.moveToFirst()) totalVerses = countCursor.getInt(0)
-            countCursor.close()
-            if (totalVerses == 0) return null
-
-            val chunk = loadQuranChunkWindowByIndex(db, quranIndex, totalVerses) ?: return null
-            val nextOffset = safeOffset(quranIndex, totalVerses)
-            Log.d(
-                TAG,
-                "getQuranContentReadOnly: prefetch=$quranIndex offset=$nextOffset anchor=${chunk.targetSura}:${chunk.targetAya} chunk=${chunk.chunkValue} range=${chunk.firstSura}:${chunk.firstAya}-${chunk.lastSura}:${chunk.lastAya}"
-            )
-
-            val ctx = getLocalizedContext(context)
-            val surahName = SurahNames.getName(chunk.firstSura, true)
-            val firstAyaStr = toArabicDigits(chunk.firstAya)
-            val lastAyaStr = toArabicDigits(chunk.lastAya)
-            val reference = if (chunk.firstSura == chunk.lastSura && chunk.firstAya == chunk.lastAya) {
-                ctx.getString(R.string.quran_ref_surah_ayah, surahName, firstAyaStr)
-            } else if (chunk.firstSura == chunk.lastSura) {
-                ctx.getString(R.string.quran_ref_surah_range, surahName, firstAyaStr, lastAyaStr)
-            } else {
-                ctx.getString(R.string.quran_ref_surah_to_surah, surahName, firstAyaStr, SurahNames.getName(chunk.lastSura, true), lastAyaStr)
-            }
-
-            return ContentWithMetadata(
-                arabicText = chunk.arabicText,
-                reference = reference,
-                contentType = "quran",
-                surahId = chunk.firstSura,
-                ayahNum = chunk.firstAya,
-                lastSurahId = chunk.lastSura,
-                lastAyahNum = chunk.lastAya
-            )
-        } finally {
-            db.close()
+        val ctx = getLocalizedContext(context)
+        val surahName = SurahNames.getName(chunk.s1, true)
+        val firstAyaStr = toArabicDigits(chunk.a1)
+        val lastAyaStr = toArabicDigits(chunk.a2)
+        val reference = if (chunk.s1 == chunk.s2 && chunk.a1 == chunk.a2) {
+            ctx.getString(R.string.quran_ref_surah_ayah, surahName, firstAyaStr)
+        } else if (chunk.s1 == chunk.s2) {
+            ctx.getString(R.string.quran_ref_surah_range, surahName, firstAyaStr, lastAyaStr)
+        } else {
+            ctx.getString(R.string.quran_ref_surah_to_surah, surahName, firstAyaStr, SurahNames.getName(chunk.s2, true), lastAyaStr)
         }
+
+        return ContentWithMetadata(
+            arabicText = chunk.text,
+            reference = reference,
+            contentType = "quran",
+            surahId = chunk.s1,
+            ayahNum = chunk.a1,
+            lastSurahId = chunk.s2,
+            lastAyahNum = chunk.a2
+        )
     }
     private fun getHisnContentReadOnly(context: Context, prefs: SharedPreferences): ContentWithMetadata {
         val hisnIndex = try {
@@ -437,71 +379,38 @@ object ContentManager {
         } catch (e: Exception) {
             try { prefs.getInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0) } catch (_: Exception) { 0 }
         }
-        val quranDb = context.getDatabasePath("Quraan.sqlite") ?: return
-        if (!quranDb.exists()) return
-        val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-        val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-        var totalVerses = 6236
-        if (countCursor.moveToFirst()) totalVerses = countCursor.getInt(0)
-        countCursor.close()
-        
-        var nextPrefetchIndex = 0
+
+        QuranIndex.ensureLoaded(context)
+        val totalVerses = QuranIndex.totalVerses()
+
         var justShownIndex = quranIndex
+        var nextPrefetchIndex: Int
 
-        // If specific Last Sura/Ayah provided (from Notification), use that to resolve exact index
         if (lastSura != null && lastAya != null && lastSura > 0 && lastAya > 0) {
-            try {
-                // Find the row ID for this specific verse
-                val rowCheckCursor = db.rawQuery(
-                    "SELECT id FROM `ALL` WHERE SURA_num = ? AND AYA_num = ? LIMIT 1",
-                    arrayOf(lastSura.toString(), lastAya.toString())
-                )
-                var rowId: Int? = null
-                if (rowCheckCursor.moveToFirst()) {
-                    rowId = rowCheckCursor.getInt(0)
-                }
-                rowCheckCursor.close()
-
-                if (rowId != null) {
-                    // Calculate index based on row count before this ID
-                    val linearCursor = db.rawQuery(
-                        "SELECT COUNT(*) FROM `ALL` WHERE id < ?",
-                        arrayOf(rowId.toString())
-                    )
-                    if (linearCursor.moveToFirst()) {
-                        justShownIndex = linearCursor.getLong(0).toInt()
-                        nextPrefetchIndex = if (totalVerses > 0) (justShownIndex + 1) % totalVerses else 0
-                        Log.d(TAG, "advanceQuranIndexAfterDisplay: Smart Advance from $lastSura:$lastAya -> Index $justShownIndex -> Next $nextPrefetchIndex")
-                    }
-                    linearCursor.close()
-                } else {
-                    Log.w(TAG, "advanceQuranIndexAfterDisplay: Could not find row for $lastSura:$lastAya, falling back")
-                    nextPrefetchIndex = if (totalVerses > 0) (quranIndex + 1) % totalVerses else 0
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "advanceQuranIndexAfterDisplay: Error during smart advance", e)
+            val idx = QuranIndex.getLinearIndex(lastSura, lastAya)
+            if (idx >= 0) {
+                justShownIndex = idx
+                nextPrefetchIndex = if (totalVerses > 0) (idx + 1) % totalVerses else 0
+                Log.d(TAG, "advanceQuranIndexAfterDisplay: Smart Advance $lastSura:$lastAya -> idx=$idx -> next=$nextPrefetchIndex")
+            } else {
+                Log.w(TAG, "advanceQuranIndexAfterDisplay: $lastSura:$lastAya not found, incrementing")
                 nextPrefetchIndex = if (totalVerses > 0) (quranIndex + 1) % totalVerses else 0
             }
         } else {
-            // Default fallback: just increment current index
-            val current = quranIndex
-            justShownIndex = current
-            nextPrefetchIndex = if (totalVerses > 0) (current + 1) % totalVerses else 0
-            Log.d(TAG, "advanceQuranIndexAfterDisplay: Standard Advance $current -> $nextPrefetchIndex")
+            nextPrefetchIndex = if (totalVerses > 0) (quranIndex + 1) % totalVerses else 0
+            Log.d(TAG, "advanceQuranIndexAfterDisplay: Standard Advance $quranIndex -> $nextPrefetchIndex")
         }
-        
-        db.close()
-        
+
         prefs.edit()
-            .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, justShownIndex.toLong())
-            .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex.toLong())
-            .commit()  // Use commit() for synchronous write so Flutter can read immediately
-            
-         try {
+            .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, justShownIndex)
+            .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex)
+            .commit()
+
+        try {
             context.sendBroadcast(android.content.Intent("com.ahmed.app.LAST_READ_UPDATED"))
-         } catch (e: Exception) {
+        } catch (e: Exception) {
             Log.e(TAG, "Failed to send LAST_READ_UPDATED after notification", e)
-         }
+        }
     }
 
     /**
@@ -537,73 +446,20 @@ object ContentManager {
     fun onQuranChunkDisplayed(context: Context, lastSura: Int, lastAya: Int) {
         if (lastSura <= 0 || lastAya <= 0) return
         val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
-        val quranDb = context.getDatabasePath("Quraan.sqlite") ?: return
-        if (!quranDb.exists()) return
-        val tableName = "`ALL`"
         try {
-            val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-            // First verify the row exists
-            val rowCheckCursor = db.rawQuery(
-                "SELECT id FROM $tableName WHERE SURA_num = ? AND AYA_num = ? LIMIT 1",
-                arrayOf(lastSura.toString(), lastAya.toString())
-            )
-            var rowId: Int? = null
-            if (rowCheckCursor.moveToFirst()) {
-                rowId = rowCheckCursor.getInt(0)
-            }
-            rowCheckCursor.close()
-            
-            if (rowId == null) {
-                Log.e(TAG, "onQuranChunkDisplayed: Row Surah $lastSura:Ayah $lastAya NOT FOUND in database!")
-                db.close()
+            QuranIndex.ensureLoaded(context)
+            val totalVerses = QuranIndex.totalVerses()
+            val lastDisplayedIndex = QuranIndex.getLinearIndex(lastSura, lastAya)
+            if (lastDisplayedIndex < 0) {
+                Log.e(TAG, "onQuranChunkDisplayed: $lastSura:$lastAya not found in index!")
                 return
             }
-            
-            // 0-based index = count of rows before (lastSura, lastAya) in ORDER BY id = OFFSET that gives this row
-            val countCursor = db.rawQuery(
-                "SELECT COUNT(*) FROM $tableName WHERE id < ?",
-                arrayOf(rowId.toString())
-            )
-            var lastDisplayedIndex = 0
-            if (countCursor.moveToFirst()) {
-                lastDisplayedIndex = countCursor.getLong(0).toInt()
-            }
-            countCursor.close()
-
-            // Fetch total verses for wrap-around calculation
-            val totalCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-            var totalVerses = 6236
-            if (totalCursor.moveToFirst()) totalVerses = totalCursor.getInt(0)
-            totalCursor.close()
-            
-            // VERIFY: Query the row at this index to ensure it matches (lastSura, lastAya)
-            val verifyCursor = db.rawQuery(
-                "SELECT SURA_num, AYA_num FROM $tableName ORDER BY id ASC LIMIT 1 OFFSET ?",
-                arrayOf(lastDisplayedIndex.toString())
-            )
-            var verifiedSura = 0
-            var verifiedAya = 0
-            if (verifyCursor.moveToFirst()) {
-                verifiedSura = verifyCursor.getInt(0)
-                verifiedAya = verifyCursor.getInt(1)
-            }
-            verifyCursor.close()
-            db.close()
-            
-            if (verifiedSura != lastSura || verifiedAya != lastAya) {
-                Log.e(TAG, "MISMATCH: Stored index=$lastDisplayedIndex gives Surah $verifiedSura:Ayah $verifiedAya, but expected $lastSura:$lastAya!")
-            }
-            
-            // The verse we just rendered is lastDisplayedIndex.
-            // The NEXT prefetch should be lastDisplayedIndex + 1.
             val nextPrefetchIndex = if (totalVerses > 0) (lastDisplayedIndex + 1) % totalVerses else 0
-            
             val editSuccess = prefs.edit()
-                .putLong(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex.toLong())
-                .putLong(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex.toLong())
+                .putInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, nextPrefetchIndex)
+                .putInt(Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX, lastDisplayedIndex)
                 .commit()
-            Log.d(TAG, "📝 onQuranChunkDisplayed: JustShown=$lastDisplayedIndex -> NextPrefetch=$nextPrefetchIndex (verified: $verifiedSura:$verifiedAya, commit=$editSuccess)")
-            Log.d(TAG, "   [DEBUG] Keys Updated: ${Constants.PrefKeys.CONTENT_INDEX_QURAN} and ${Constants.PrefKeys.QURAN_LAST_DISPLAYED_INDEX}")
+            Log.d(TAG, "📝 onQuranChunkDisplayed: JustShown=$lastDisplayedIndex -> NextPrefetch=$nextPrefetchIndex (commit=$editSuccess)")
             try {
                 context.sendBroadcast(android.content.Intent("com.ahmed.app.LAST_READ_UPDATED"))
             } catch (e: Exception) {
@@ -959,63 +815,36 @@ object ContentManager {
             try { prefs.getInt(Constants.PrefKeys.CONTENT_INDEX_QURAN, 0) } catch (_: Exception) { 0 }
         }
 
-        val quranDb = context.getDatabasePath("Quraan.sqlite")
-        if (!quranDb.exists()) return null
+        return try {
+            QuranIndex.ensureLoaded(context)
+            val chunk = QuranIndex.getChunkByLinearIndex(quranIndex) ?: return null
+            Log.d(TAG, "Quran fetch: prefetch=$quranIndex ${chunk.s1}:${chunk.a1}-${chunk.s2}:${chunk.a2}")
 
-        try {
-            val db = SQLiteDatabase.openDatabase(quranDb.path, null, SQLiteDatabase.OPEN_READONLY)
-            try {
-                var totalAyahs = 6236
-                val countCursor = db.rawQuery("SELECT COUNT(*) FROM `ALL`", null)
-                if (countCursor.moveToFirst()) {
-                    totalAyahs = countCursor.getInt(0)
-                }
-                countCursor.close()
-
-                if (totalAyahs <= 0) return null
-
-                val chunk = loadQuranChunkWindowByIndex(db, quranIndex, totalAyahs) ?: return null
-                val nextAyahOffset = safeOffset(quranIndex, totalAyahs)
-                Log.d(
-                    TAG,
-                    "Quran fetch: prefetch=$quranIndex offset=$nextAyahOffset anchor=${chunk.targetSura}:${chunk.targetAya} chunk=${chunk.chunkValue} range=${chunk.firstSura}:${chunk.firstAya}-${chunk.lastSura}:${chunk.lastAya}"
-                )
-
-                val appLang = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
-                val isArabic = appLang == "ar"
-                val surahName = SurahNames.getName(chunk.firstSura, isArabic)
-
-                val refText = if (chunk.firstSura == chunk.lastSura) {
-                    val firstAyaStr = toArabicDigits(chunk.firstAya)
-                    val lastAyaStr = toArabicDigits(chunk.lastAya)
-                    if (chunk.firstAya == chunk.lastAya) {
-                        "$surahName $firstAyaStr"
-                    } else {
-                        "$surahName $firstAyaStr-$lastAyaStr"
-                    }
-                } else {
-                    val lastSurahName = SurahNames.getName(chunk.lastSura, isArabic)
-                    val firstAyaStr = toArabicDigits(chunk.firstAya)
-                    val lastAyaStr = toArabicDigits(chunk.lastAya)
-                    "$surahName $firstAyaStr - $lastSurahName $lastAyaStr"
-                }
-
-                return ContentWithMetadata(
-                    arabicText = chunk.arabicText,
-                    reference = refText,
-                    contentType = "quran",
-                    surahId = chunk.firstSura,
-                    ayahNum = chunk.firstAya,
-                    lastSurahId = chunk.lastSura,
-                    lastAyahNum = chunk.lastAya
-                )
-            } finally {
-                db.close()
+            val appLang = prefs.getString(Constants.PrefKeys.APP_LANGUAGE, "ar") ?: "ar"
+            val isArabic = appLang == "ar"
+            val surahName = SurahNames.getName(chunk.s1, isArabic)
+            val firstAyaStr = toArabicDigits(chunk.a1)
+            val lastAyaStr = toArabicDigits(chunk.a2)
+            val refText = if (chunk.s1 == chunk.s2) {
+                if (chunk.a1 == chunk.a2) "$surahName $firstAyaStr"
+                else "$surahName $firstAyaStr-$lastAyaStr"
+            } else {
+                "$surahName $firstAyaStr - ${SurahNames.getName(chunk.s2, isArabic)} $lastAyaStr"
             }
+
+            ContentWithMetadata(
+                arabicText = chunk.text,
+                reference = refText,
+                contentType = "quran",
+                surahId = chunk.s1,
+                ayahNum = chunk.a1,
+                lastSurahId = chunk.s2,
+                lastAyahNum = chunk.a2
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Error querying Quran DB", e)
+            Log.e(TAG, "Error fetching Quran content from index", e)
+            null
         }
-        return null
     }
 
 }

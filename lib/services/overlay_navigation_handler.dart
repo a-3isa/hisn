@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../utils/error_handler.dart';
 
 import 'database_service.dart';
+import '../data/surah_static_data.dart';
+import '../repositories/quran_index_repository.dart';
 import '../models/adhkar_category.dart';
 import '../screens/adhkar_detail_screen.dart';
 import '../screens/home_screen.dart';
@@ -52,6 +54,14 @@ class OverlayNavigationHandler {
     _navigateToHome(navigator);
   }
 
+  static int _surahStartPage(int surahId) {
+    final entry = surahStaticData.firstWhere(
+      (s) => s['id'] == surahId,
+      orElse: () => const {},
+    );
+    return (entry['page'] as int?) ?? 0;
+  }
+
   /// FR-005: Navigate to home when content is invalid/unavailable (no crash, no SnackBar).
   static void _navigateToHome(NavigatorState navigator) {
     try {
@@ -72,8 +82,21 @@ class OverlayNavigationHandler {
     NavigatorState navigator,
     BuildContext? contextForSnackBar,
   ) async {
-    final surahId = args['surahId'] as int?;
-    final ayahNum = args['ayahNum'] as int?;
+    final rawSurahId = args['surahId'] as int?;
+    final rawAyahNum = args['ayahNum'] as int?;
+    final endSurahNum = args['endSurahNum'] as int?;
+    final endAyahNum = args['endAyahNum'] as int?;
+
+    // Prefer end-of-chunk anchor so cross-surah chunks resolve to the correct page.
+    final surahId = (endSurahNum != null && endSurahNum > 0) ? endSurahNum : rawSurahId;
+    final ayahNum = (endAyahNum != null && endAyahNum > 0) ? endAyahNum : rawAyahNum;
+
+    if (kDebugMode) {
+      debugPrint(
+        '[OverlayNav] anchor: surah=$surahId ayah=$ayahNum '
+        '(raw=$rawSurahId:$rawAyahNum end=$endSurahNum:$endAyahNum)',
+      );
+    }
 
     if (surahId == null || surahId <= 0) {
       _navigateToHome(navigator);
@@ -86,7 +109,7 @@ class OverlayNavigationHandler {
       int? ayahUniqueId;
 
       if (ayahNum != null && ayahNum > 0) {
-        final chunk = await DatabaseService().getChunk(surahId, ayahNum);
+        final chunk = await QuranIndexRepository().getChunk(surahId, ayahNum);
         if (chunk != null && chunk.page != null && chunk.ayahUQnumber != null) {
           targetPage = chunk.page!;
           ayahUniqueId = chunk.ayahUQnumber;
@@ -96,25 +119,24 @@ class OverlayNavigationHandler {
             );
           }
         } else {
-          final verse = await DatabaseService().getAyah(surahId, ayahNum);
+          final verse = await QuranIndexRepository().getAyah(surahId, ayahNum);
           if (verse != null) {
             targetPage = verse.page;
             ayahUniqueId = verse.id;
           } else {
-            final surahInfo = await DatabaseService().getSurahInfo(surahId);
-            targetPage = surahInfo?.startPage ?? 1;
+            targetPage = _surahStartPage(surahId);
           }
         }
       } else {
-        final surahInfo = await DatabaseService().getSurahInfo(surahId);
-        if (surahInfo == null) {
+        final startPage = _surahStartPage(surahId);
+        if (startPage == 0) {
           if (kDebugMode) {
             debugPrint('[OverlayNav] SurahInfo not found for id $surahId');
           }
           _navigateToHome(navigator);
           return;
         }
-        targetPage = surahInfo.startPage;
+        targetPage = startPage;
       }
 
       if (kDebugMode) {

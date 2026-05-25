@@ -35,12 +35,11 @@ import 'qibla_screen.dart';
 import 'settings_screen.dart';
 import 'app_selection_screen.dart';
 import 'adhkar_screen.dart';
-import 'statistics_screen.dart';
 
 import 'quran_screen.dart';
 import 'sebha_screen.dart';
 
-import '../services/database_service.dart';
+import '../repositories/quran_index_repository.dart';
 import '../providers/app_state_providers.dart';
 import '../widgets/review_request_dialog.dart';
 
@@ -67,6 +66,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _isLoading = true;
   bool _isAppsExpanded = false; // Track foldable state for apps section
   double spaceConstant = 0.018;
+  LastReadCardData? _lastGoodLastReadCard;
   // Cache for app icons to prevent repeated fetching
   final Map<String, ApplicationWithIcon> _appIconCache = {};
 
@@ -413,11 +413,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           color: theme.textTheme.bodySmall?.color,
           onPressed: () => _navigateTo(const SettingsScreen()),
         ),
-        IconButton(
-          icon: const Icon(Icons.bar_chart_sharp),
-          color: theme.textTheme.bodySmall?.color,
-          onPressed: () => _navigateTo(const StatisticsScreen()),
-        ),
+        // IconButton(
+        //   icon: const Icon(Icons.bar_chart_sharp),
+        //   color: theme.textTheme.bodySmall?.color,
+        //   onPressed: () => _navigateTo(const StatisticsScreen()),
+        // ),
       ],
     );
   }
@@ -451,28 +451,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             Consumer(
               builder: (context, ref, _) {
                 final lastReadAsync = ref.watch(lastReadCardProvider);
+
+                Widget cardFor(LastReadCardData? d) {
+                  if (d == null || d.chunk == null || d.verse == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLastReadCard(chunk: d.chunk!, verse: d.verse!),
+                      SizedBox(
+                        height: MediaQuery.of(context).size.height * spaceConstant,
+                      ),
+                    ],
+                  );
+                }
+
                 return lastReadAsync.when(
                   data: (data) {
-                    if (data.chunk == null || data.verse == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLastReadCard(
-                          chunk: data.chunk!,
-                          verse: data.verse!,
-                        ),
-                        SizedBox(
-                          height:
-                              MediaQuery.of(context).size.height *
-                              spaceConstant,
-                        ),
-                      ],
-                    );
+                    final valid = data.chunk != null && data.verse != null;
+                    if (valid) _lastGoodLastReadCard = data;
+                    return cardFor(valid ? data : _lastGoodLastReadCard);
                   },
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
+                  loading: () => cardFor(_lastGoodLastReadCard),
+                  error: (_, _) => cardFor(_lastGoodLastReadCard),
                 );
               },
             ),
@@ -916,7 +918,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: () => _navigateTo(const AppSelectionScreen()),
+        onPressed: () async {
+          bool allGranted =
+              await Permission.notification.status.isGranted &&
+              await Permission.location.status.isGranted;
+          if (Platform.isAndroid) {
+            final overlayGranted =
+                await Permission.systemAlertWindow.status.isGranted;
+            final usageGranted = await AppMonitorService()
+                .hasUsageStatsPermission();
+            final batteryGranted =
+                await Permission.ignoreBatteryOptimizations.status.isGranted;
+            final showBatteryRow = StorageService.getAppLaunchCount() >= 2;
+            allGranted =
+                allGranted &&
+                overlayGranted &&
+                usageGranted &&
+                (batteryGranted || !showBatteryRow);
+          }
+
+          if (mounted) {
+            if (!allGranted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    LocaleHelper.isArabic
+                        ? 'يرجى إكمال الصلاحيات المطلوبة أولاً'
+                        : 'Please complete the required permissions first',
+                    style: TextStyle(
+                      fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                    ),
+                  ),
+                  backgroundColor: AppConstants.error,
+                ),
+              );
+              return;
+            }
+            _navigateTo(const AppSelectionScreen());
+          }
+        },
         icon: const Icon(Icons.add),
         label: Text(
           LocaleHelper.isArabic ? 'إضافة المزيد من التطبيقات' : 'Add More Apps',
@@ -1009,7 +1049,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     if (lastRead != null) {
       try {
-        final verse = await DatabaseService().getAyahByPage(
+        final verse = await QuranIndexRepository().getAyahByPage(
           lastRead['page']!,
           lastRead['ayah']!,
         );
@@ -1028,7 +1068,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         } else {
           print("rowId is null");
           // Fallback: If specific verse ID is missing, usage first verse of the page
-          final pageVerses = await DatabaseService().getVersesForPage(page);
+          final pageVerses = await QuranIndexRepository().getVersesForPage(page);
 
           if (!mounted) return;
 

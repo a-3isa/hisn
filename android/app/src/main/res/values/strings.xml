@@ -36,6 +36,7 @@
     <string name="notification_channel_adhan_description">Prayer time notifications</string>
     <string name="notification_channel_prayer_alarm">Prayer alarm</string>
     <string name="notification_channel_prayer_alarm_description">Prayer time alarms</string>
+    <string name="fgs_subtype_realtime_app_protection">continuous blocked-app monitoring and intervention while protection is enabled</string>
 
     <!-- Widget descriptions -->
     <string name="widget_prayer_small_desc">Compact prayer times</string>

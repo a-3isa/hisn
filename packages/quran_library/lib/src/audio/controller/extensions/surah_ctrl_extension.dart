@@ -11,10 +11,15 @@ extension SurahCtrlExtension on AudioCtrl {
       state.isPlaying.value = true;
       saveLastSurahListen(state.currentAudioListSurahNum.value);
       await updateMediaItemAndPlay();
-      await changeAudioSource()
-          .then((_) async => await state.audioPlayer.play());
+      final token = state.audioOperationToken + 1;
+      final sourceChanged = await changeAudioSource();
+      if (sourceChanged) {
+        await playCurrentSurahIfCurrent(token);
+      } else {
+        state.isPlaying.value = false;
+      }
     } else {
-      await state.audioPlayer.pause();
+      await safeAudioPause('previous surah boundary');
     }
   }
 
@@ -28,10 +33,15 @@ extension SurahCtrlExtension on AudioCtrl {
       state.isPlaying.value = true;
       saveLastSurahListen(state.currentAudioListSurahNum.value);
       await updateMediaItemAndPlay();
-      await changeAudioSource()
-          .then((_) async => await state.audioPlayer.play());
+      final token = state.audioOperationToken + 1;
+      final sourceChanged = await changeAudioSource();
+      if (sourceChanged) {
+        await playCurrentSurahIfCurrent(token);
+      } else {
+        state.isPlaying.value = false;
+      }
     } else {
-      await state.audioPlayer.pause();
+      await safeAudioPause('next surah boundary');
     }
   }
 
@@ -58,9 +68,17 @@ extension SurahCtrlExtension on AudioCtrl {
       state.currentAudioListSurahNum.value = surahNumber;
       cancelDownload();
       state.isPlaying.value = true;
-      state.isSurahDownloadedByNumber(surahNumber).value
-          ? await startDownloadOrPlayExistsSurah()
-          : await state.audioPlayer.play();
+      if (state.isSurahDownloadedByNumber(surahNumber).value) {
+        await startDownloadOrPlayExistsSurah();
+      } else {
+        final token = state.audioOperationToken + 1;
+        final sourceChanged = await changeAudioSource();
+        if (sourceChanged) {
+          await playCurrentSurahIfCurrent(token);
+        } else {
+          state.isPlaying.value = false;
+        }
+      }
     }
   }
 

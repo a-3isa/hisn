@@ -19,8 +19,18 @@ class FirebaseService {
   FirebaseService._internal();
 
   bool _isInitialized = false;
+  final Completer<void> _initCompleter = Completer<void>();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _lastConnectivityState = false;
+
+  /// Whether Firebase has been successfully initialized.
+  bool get isInitialized => _isInitialized;
+
+  /// Completes when Firebase.initializeApp() finishes successfully.
+  /// If initialization has already completed, returns immediately.
+  /// If initialization fails, this future will never complete — callers
+  /// should use a timeout.
+  Future<void> get initialized => _initCompleter.future;
 
   /// Initialize Firebase without blocking the main thread indefinitely.
   /// Calls Firebase.initializeApp and sets up FCM.
@@ -41,6 +51,7 @@ class FirebaseService {
       );
 
       _isInitialized = true;
+      if (!_initCompleter.isCompleted) _initCompleter.complete();
 
       if (kDebugMode) {
         debugPrint('[FirebaseService] Firebase Core initialized');
@@ -55,6 +66,7 @@ class FirebaseService {
   }
 
   static const String _healthCheckTopic = 'health_check';
+  static const String _announcementsTopic = 'announcements';
   static const int _maxSubscriptionRetries = 3;
   static const Duration _subscriptionTimeout = Duration(seconds: 15);
   static const String _reviveSignalEndpoint = String.fromEnvironment(
@@ -104,10 +116,10 @@ class FirebaseService {
       if (hasConnectivity && !_lastConnectivityState) {
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Connectivity restored - retrying health_check topic subscription',
+            '[FirebaseService] Connectivity restored - retrying topic subscriptions',
           );
         }
-        ensureHealthCheckTopicSubscribed().catchError((_) {});
+        ensureTopicSubscriptions().catchError((_) {});
       }
       _lastConnectivityState = hasConnectivity;
     });
@@ -117,24 +129,32 @@ class FirebaseService {
   Future<void> _setupFCMInBackground() async {
     try {
       // Set up foreground message handler
+      // T012: Log announcement type and deepLink for foreground messages
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         if (kDebugMode) {
           debugPrint('----------------------------------------');
           debugPrint('[FirebaseService] FCM FOREGROUND MESSAGE RECEIVED');
           debugPrint('[FirebaseService]    MessageId: ${message.messageId}');
           debugPrint('[FirebaseService]    Data: ${message.data}');
+          final data = message.data;
+          if (data.containsKey('type')) {
+            debugPrint('[FirebaseService]    Announcement type: ${data['type']}');
+            debugPrint('[FirebaseService]    Deep link: ${data['deepLink'] ?? 'none'}');
+          }
           debugPrint('----------------------------------------');
         }
       });
 
       // Re-subscribe on token refresh so topic binding survives token rotation.
       FirebaseMessaging.instance.onTokenRefresh.listen((_) {
-        ensureHealthCheckTopicSubscribed().catchError((_) {});
+        ensureTopicSubscriptions().catchError((_) {});
       });
 
-      // Subscribe to health_check topic - CRITICAL for FCM revive when service stops
+      // Subscribe to health_check + announcements topics
+      // CRITICAL for FCM revive when service stops
       // Retry on timeout/failure so the app receives health pings from Cloud Function
-      await _subscribeToHealthCheckTopicWithRetry();
+      await _subscribeToTopicWithRetry(_healthCheckTopic);
+      await _subscribeToTopicWithRetry(_announcementsTopic);
 
       // Listen for connectivity restoration to retry subscription while app is in foreground
       _startConnectivityListener();
@@ -155,14 +175,14 @@ class FirebaseService {
     }
   }
 
-  /// Subscribes to health_check topic with retries. Required for FCM revive feature.
-  /// Skips gracefully if no internet - will retry when ensureHealthCheckTopicSubscribed
+  /// Subscribes to a single FCM topic with retries.
+  /// Skips gracefully if no internet - will retry when ensureTopicSubscriptions
   /// is called (e.g. on app resume when user regains connection).
-  Future<void> _subscribeToHealthCheckTopicWithRetry() async {
+  Future<void> _subscribeToTopicWithRetry(String topic) async {
     if (!await _hasConnectivity()) {
       if (kDebugMode) {
         debugPrint(
-          '[FirebaseService] No internet - skipping health_check topic subscription. '
+          '[FirebaseService] No internet - skipping $topic topic subscription. '
           'Will retry when connection is available.',
         );
       }
@@ -172,7 +192,7 @@ class FirebaseService {
     for (var attempt = 1; attempt <= _maxSubscriptionRetries; attempt++) {
       try {
         await FirebaseMessaging.instance
-            .subscribeToTopic(_healthCheckTopic)
+            .subscribeToTopic(topic)
             .timeout(
               _subscriptionTimeout,
               onTimeout: () {
@@ -183,7 +203,7 @@ class FirebaseService {
             );
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Subscribed to $_healthCheckTopic topic (attempt $attempt)',
+            '[FirebaseService] Subscribed to $topic topic (attempt $attempt)',
           );
         }
         _subscriptionConsecutiveFailures = 0;
@@ -195,14 +215,14 @@ class FirebaseService {
             source: 'flutter_firebase_service',
           );
           ErrorHandler.logError(
-            'FCM health_check topic subscription failed after $_maxSubscriptionRetries attempts',
+            'FCM $topic topic subscription failed after $_maxSubscriptionRetries attempts',
             error: e,
           );
           rethrow;
         }
         if (kDebugMode) {
           debugPrint(
-            '[FirebaseService] Topic subscribe attempt $attempt failed: $e. Retrying...',
+            '[FirebaseService] Topic $topic subscribe attempt $attempt failed: $e. Retrying...',
           );
         }
         await Future<void>.delayed(Duration(seconds: attempt * 2));
@@ -210,18 +230,22 @@ class FirebaseService {
     }
   }
 
-  /// Call this when app comes to foreground to ensure topic subscription is active.
+  /// Call this when app comes to foreground to ensure topic subscriptions are active.
   /// Use if initial subscription may have failed (e.g. network was unavailable).
   /// No-op if offline - will succeed on next call once connection is restored.
-  Future<void> ensureHealthCheckTopicSubscribed() async {
+  Future<void> ensureTopicSubscriptions() async {
     if (!_isInitialized) return;
     if (!await _hasConnectivity()) return; // Retry next time app resumes
     try {
-      await _subscribeToHealthCheckTopicWithRetry();
+      await _subscribeToTopicWithRetry(_healthCheckTopic);
+      await _subscribeToTopicWithRetry(_announcementsTopic);
     } catch (_) {
       // Already logged in retry method
     }
   }
+
+  /// Legacy alias — existing callers (main.dart lifecycle) use this name.
+  Future<void> ensureHealthCheckTopicSubscribed() => ensureTopicSubscriptions();
 
   /// Handle background messages (must be top-level or static)
   @pragma('vm:entry-point')

@@ -81,9 +81,11 @@ class AudioCtrl extends GetxController {
   @override
   void onClose() {
     super.onClose();
+    state.isDisposed = true;
+    state.audioOperationToken++;
     // إيقاف جميع المشغلات والاشتراكات / Stop all players and subscriptions
     state.cancelAllSubscriptions();
-    state.audioPlayer.pause();
+    unawaited(safeAudioPause('controller close'));
     state.audioPlayer.dispose();
 
     // إلغاء تسجيل الخدمة / Unregister service
@@ -92,6 +94,55 @@ class AudioCtrl extends GetxController {
   }
 
   /// -------- [Methods] ----------
+
+  Future<bool> safeAudioPlay(String operation) async {
+    try {
+      await state.audioPlayer.play();
+      return true;
+    } on PlayerInterruptedException catch (e, s) {
+      _handleAudioPlayerFailure('$operation interrupted', e, s);
+      return false;
+    } on PlatformException catch (e, s) {
+      _handleAudioPlayerFailure('$operation platform error', e, s);
+      return false;
+    } catch (e, s) {
+      _handleAudioPlayerFailure('$operation failed', e, s);
+      return false;
+    }
+  }
+
+  Future<void> safeAudioStop(String operation) async {
+    try {
+      await state.audioPlayer.stop();
+    } on PlayerInterruptedException catch (e, s) {
+      _handleAudioPlayerFailure('$operation stop interrupted', e, s);
+    } on PlatformException catch (e, s) {
+      _handleAudioPlayerFailure('$operation stop platform error', e, s);
+    } catch (e, s) {
+      _handleAudioPlayerFailure('$operation stop failed', e, s);
+    }
+  }
+
+  Future<void> safeAudioPause(String operation) async {
+    try {
+      await state.audioPlayer.pause();
+    } on PlayerInterruptedException catch (e, s) {
+      _handleAudioPlayerFailure('$operation pause interrupted', e, s);
+    } on PlatformException catch (e, s) {
+      _handleAudioPlayerFailure('$operation pause platform error', e, s);
+    } catch (e, s) {
+      _handleAudioPlayerFailure('$operation pause failed', e, s);
+    }
+  }
+
+  void _handleAudioPlayerFailure(
+    String message,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    state.isPlaying.value = false;
+    log('$message: $error', name: 'AudioCtrl', stackTrace: stackTrace);
+  }
 
   /// تفعيل مستمع وضع السور: عند اكتمال السورة انتقل تلقائيًا للسورة التالية
   void enableSurahAutoNextListener() {
@@ -115,7 +166,6 @@ class AudioCtrl extends GetxController {
       state.lastTime = now;
       try {
         // أوقف أي تحميل/تشغيل قائم قبل إعداد السورة التالية لتفادي Loading interrupted
-        await state.audioPlayer.stop();
         await playNextSurah();
       } catch (e, s) {
         log('Auto-next failed: $e', name: 'AudioCtrl', stackTrace: s);
@@ -189,7 +239,7 @@ class AudioCtrl extends GetxController {
       await state.audioPlayer.setAudioSource(
         AudioSource.uri(Uri.parse(urlSurahFilePath), tag: mediaItem),
       );
-      state.audioPlayer.play();
+      await safeAudioPlay('downloadSurah web play');
       return;
     }
     String filePath = localSurahFilePath;
@@ -203,7 +253,7 @@ class AudioCtrl extends GetxController {
         filePath,
         tag: mediaItem,
       ));
-      state.audioPlayer.play();
+      await safeAudioPlay('downloadSurah local play');
     } else {
       if (!isConnected) {
         if (Get.context != null) {
@@ -225,7 +275,7 @@ class AudioCtrl extends GetxController {
                 filePath,
                 tag: mediaItem,
               ))
-              .then((_) => state.audioPlayer.play());
+              .then((_) => safeAudioPlay('downloadSurah downloaded play'));
         }
       }
     }
@@ -578,7 +628,7 @@ class AudioCtrl extends GetxController {
 
   Future<void> pausePlayer() async {
     state.isPlaying.value = false;
-    await state.audioPlayer.pause();
+    await safeAudioPause('pausePlayer');
     // إيقاف جميع الاشتراكات عند الإيقاف / Cancel all subscriptions when pausing
     state.cancelAllSubscriptions();
     // تعطيل حفظ موضع السورة عند الإيقاف
@@ -637,7 +687,7 @@ class AudioCtrl extends GetxController {
 
   void didChangeAppLifecycleState(AppLifecycleState states) {
     if (states == AppLifecycleState.paused) {
-      state.audioPlayer.stop();
+      unawaited(safeAudioStop('lifecycle pause'));
       state.isPlaying.value = false;
     }
   }
