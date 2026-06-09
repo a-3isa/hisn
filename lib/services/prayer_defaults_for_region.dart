@@ -22,16 +22,17 @@ class PrayerRegionDefaults {
 class PrayerDefaultsForRegion {
   static PrayerRegionDefaults forLocation({
     required double latitude,
+    double? longitude,
     String? countryCode,
   }) {
     return PrayerRegionDefaults(
-      calculationMethod: _method(countryCode),
+      calculationMethod: _method(countryCode, latitude, longitude),
       madhab: _madhab(countryCode),
       highLatitudeRule: _highLatRule(latitude),
     );
   }
 
-  static String _method(String? code) {
+  static String _method(String? code, double latitude, double? longitude) {
     switch (code?.toUpperCase()) {
       // Arabian Peninsula — Umm al-Qura
       case 'SA': // Saudi Arabia
@@ -99,8 +100,82 @@ class PrayerDefaultsForRegion {
       // Covers: North America (non-ISNA), Europe, Russia, Central Asia,
       // West/East Africa, Levant, Jordan, Morocco, Tunisia, Australia, etc.
       default:
-        return 'muslim_world_league';
+        return _methodFromCoordinates(latitude, longitude);
     }
+  }
+
+  static String _methodFromCoordinates(double latitude, double? longitude) {
+    if (longitude == null) return 'muslim_world_league';
+
+    // Egypt and nearby North Africa use the Egyptian General Authority method.
+    // This matters most for Fajr/Isha because those depend on twilight angles;
+    // Dhuhr/Asr/Maghrib remain mostly unchanged across methods.
+    if (latitude >= 21.0 &&
+        latitude <= 32.5 &&
+        longitude >= 24.0 &&
+        longitude <= 37.5) {
+      return 'egyptian';
+    }
+
+    // Arabian Peninsula defaults.
+    if (latitude >= 12.0 &&
+        latitude <= 32.5 &&
+        longitude >= 34.0 &&
+        longitude <= 60.0) {
+      if (latitude >= 22.0 &&
+          latitude <= 27.0 &&
+          longitude >= 50.0 &&
+          longitude <= 52.0) {
+        return 'qatar';
+      }
+      if (latitude >= 22.0 &&
+          latitude <= 30.5 &&
+          longitude >= 46.0 &&
+          longitude <= 49.5) {
+        return 'kuwait';
+      }
+      if (latitude >= 22.0 &&
+          latitude <= 26.5 &&
+          longitude >= 51.5 &&
+          longitude <= 56.5) {
+        return 'dubai';
+      }
+      return 'umm_al_qura';
+    }
+
+    // South Asia - Karachi method.
+    if (latitude >= -1.0 &&
+        latitude <= 38.0 &&
+        longitude >= 60.0 &&
+        longitude <= 93.0) {
+      return 'karachi';
+    }
+
+    // Southeast Asia - Singapore/MUIS method.
+    if (latitude >= -12.0 &&
+        latitude <= 22.0 &&
+        longitude >= 92.0 &&
+        longitude <= 142.0) {
+      return 'singapore';
+    }
+
+    // Turkey and nearby Anatolia - Diyanet method.
+    if (latitude >= 35.0 &&
+        latitude <= 43.0 &&
+        longitude >= 25.0 &&
+        longitude <= 45.0) {
+      return 'turkey';
+    }
+
+    // Iran - Tehran method.
+    if (latitude >= 25.0 &&
+        latitude <= 40.0 &&
+        longitude >= 44.0 &&
+        longitude <= 64.0) {
+      return 'tehran';
+    }
+
+    return 'muslim_world_league';
   }
 
   static String _madhab(String? code) {

@@ -953,6 +953,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               // based on country + latitude. User can override in settings.
               final regionDefaults = PrayerDefaultsForRegion.forLocation(
                 latitude: lat,
+                longitude: lng,
                 countryCode: countryCode,
               );
 

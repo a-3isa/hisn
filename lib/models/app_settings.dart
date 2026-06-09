@@ -282,7 +282,12 @@ class AppSettings {
         other.theme == theme &&
         other.smartTiming == smartTiming &&
         other.adsEnabled == adsEnabled &&
-        other.hasDonated == hasDonated;
+        other.hasDonated == hasDonated &&
+        other.onboardingCompleted == onboardingCompleted &&
+        other.prayerTrackingEnabled == prayerTrackingEnabled &&
+        other.adhanMuted == adhanMuted &&
+        other.adhanVibrate == adhanVibrate &&
+        other.showOverlayDuringUsage == showOverlayDuringUsage;
   }
 
   @override
@@ -296,6 +301,11 @@ class AppSettings {
       smartTiming,
       adsEnabled,
       hasDonated,
+      onboardingCompleted,
+      prayerTrackingEnabled,
+      adhanMuted,
+      adhanVibrate,
+      showOverlayDuringUsage,
       // Leaving out lists/dates for simple hash or adding them if needed
     );
   }

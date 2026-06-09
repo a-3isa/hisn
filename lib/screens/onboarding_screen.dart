@@ -681,6 +681,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         if (lat != null && lng != null) {
           final regionDefaults = PrayerDefaultsForRegion.forLocation(
             latitude: lat,
+            longitude: lng,
             countryCode: countryCode,
           );
           final settings = PrayerTimeSettings(

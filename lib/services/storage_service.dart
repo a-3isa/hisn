@@ -274,7 +274,7 @@ class StorageService {
       );
       await prefs.setBool(
         'onboarding_complete',
-        isOnboardingComplete(),
+        prefs.getBool(_keyOnboardingComplete) ?? false,
       );
 
       if (kDebugMode) {
@@ -297,6 +297,9 @@ class StorageService {
   static Future<void> resetForTesting() async {
     _isInitialized = false;
     _nativePrefs = null;
+    _initCompleter = null;
+    settingsNotifier.value = AppSettings.defaults();
+    themeLocaleNotifier.value = (theme: 'dark', appLanguage: 'ar');
   }
 
   /// Ensure storage is initialized
