@@ -64,13 +64,26 @@ struct PrayerTimesProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerTimesEntry>) -> Void) {
         let now = Date()
-        var entries: [PrayerTimesEntry] = []
+        var dates: Set<Date> = []
 
+        // Near-term minute granularity keeps the countdown live for the next hour.
         for minuteOffset in 0..<60 {
-            let entryDate = Calendar.current.date(byAdding: .minute, value: minuteOffset, to: now) ?? now
-            entries.append(makeEntry(at: entryDate))
+            dates.insert(Calendar.current.date(byAdding: .minute, value: minuteOffset, to: now) ?? now)
         }
 
+        // Anchor an entry exactly at each upcoming prayer boundary so the highlight
+        // flips on time regardless of WidgetKit's reload budget (the freeze fix).
+        let base = makeEntry(at: now)
+        if base.isConfigured {
+            for boundary in [base.fajr, base.dhuhr, base.asr, base.maghrib, base.isha] where boundary > now {
+                dates.insert(boundary)
+                dates.insert(boundary.addingTimeInterval(1))
+            }
+        }
+
+        let entries = dates.sorted().map { makeEntry(at: $0) }
+
+        // Still reload hourly so freshly written times / next-day data are picked up.
         let nextUpdate = Calendar.current.date(byAdding: .minute, value: 60, to: now) ?? now
         completion(Timeline(entries: entries, policy: .after(nextUpdate)))
     }

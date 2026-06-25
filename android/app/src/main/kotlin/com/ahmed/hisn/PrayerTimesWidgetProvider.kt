@@ -19,6 +19,7 @@ private const val ACTION_WIDGET_TICK = "com.ahmed.hisn.PRAYER_WIDGET_TICK"
 private const val ACTION_TOGGLE_THEME = "com.ahmed.hisn.PRAYER_WIDGET_TOGGLE_THEME"
 private const val ALARM_REQUEST_CODE = 7001
 private const val THEME_TOGGLE_REQUEST_CODE = 7002
+private const val BOUNDARY_REQUEST_CODE = 7003
 
 open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
@@ -241,12 +242,27 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
         fun scheduleMinuteAlarm(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val now = System.currentTimeMillis()
+
+            // 1) Near-term tick: keeps the countdown live and acts as a safety net.
+            armAlarm(am, context, ALARM_REQUEST_CODE, now + 60_000L)
+
+            // 2) Boundary alarm: fires exactly when the next prayer arrives so the
+            //    highlight advances on time even if the minute chain is throttled or
+            //    dropped under Doze (the freeze fix). Distinct request code so it does
+            //    not overwrite the minute tick.
+            val boundary = nextPrayerBoundaryMs(context, now)
+            if (boundary > now) {
+                armAlarm(am, context, BOUNDARY_REQUEST_CODE, boundary + 1_000L)
+            }
+        }
+
+        private fun armAlarm(am: AlarmManager, context: Context, requestCode: Int, triggerAt: Long) {
             val intent = Intent(ACTION_WIDGET_TICK).setPackage(context.packageName)
             val pi = PendingIntent.getBroadcast(
-                context, ALARM_REQUEST_CODE, intent,
+                context, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val triggerAt = System.currentTimeMillis() + 60_000L
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -254,20 +270,40 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
                     am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 }
             } catch (e: SecurityException) {
-                // SCHEDULE_EXACT_ALARM revoked on Android 12+ — fall back to inexact wakeup alarm
-                Log.w(TAG, "Exact alarm permission denied, using inexact wakeup alarm", e)
-                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                // SCHEDULE_EXACT_ALARM revoked on Android 12+ — fall back to an
+                // allow-while-idle wakeup so Doze does not defer it until reopen.
+                Log.w(TAG, "Exact alarm denied, using allow-while-idle wakeup", e)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                }
+            }
+        }
+
+        private fun nextPrayerBoundaryMs(context: Context, now: Long): Long {
+            return try {
+                val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+                if (!PrayerTimesWidgetUtils.isPrayerEnabled(prefs)) return 0L
+                val result = PrayerTimesWidgetUtils.readPrayerTimesFromPrefs(prefs, now) ?: return 0L
+                val next = PrayerTimesWidgetUtils.getNextPrayer(result.times, now) ?: return 0L
+                result.times.getTime(next)
+            } catch (e: Exception) {
+                Log.w(TAG, "nextPrayerBoundaryMs failed", e)
+                0L
             }
         }
 
         fun cancelMinuteAlarm(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(ACTION_WIDGET_TICK).setPackage(context.packageName)
-            val pi = PendingIntent.getBroadcast(
-                context, ALARM_REQUEST_CODE, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            am.cancel(pi)
+            for (code in intArrayOf(ALARM_REQUEST_CODE, BOUNDARY_REQUEST_CODE)) {
+                val intent = Intent(ACTION_WIDGET_TICK).setPackage(context.packageName)
+                val pi = PendingIntent.getBroadcast(
+                    context, code, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                am.cancel(pi)
+            }
         }
 
         fun hasAnyWidgets(context: Context): Boolean {

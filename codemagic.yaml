@@ -52,22 +52,23 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
+          # Build name (marketing version) read from pubspec.yaml — single source of truth.
+          # Bump it there only when you want a new public version; TestFlight does not require it.
+          BUILD_NAME=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*([^+[:space:]]+).*/\1/')
+          [ -z "$BUILD_NAME" ] && BUILD_NAME=1.0.0
+          # Build number auto-increments off the latest TestFlight build — never edit manually.
           LATEST_RAW=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
           LATEST=$(echo "$LATEST_RAW" | tr -cd '0-9')
           [ -z "$LATEST" ] && LATEST=0
-          AUTO_BUILD="${CM_BUILD_ID:-$(date +%s)}"
-          NEXT_BUILD=$AUTO_BUILD
-          if [ "$NEXT_BUILD" -le "$LATEST" ]; then
-            NEXT_BUILD=$((LATEST + 1))
-          fi
-          [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
+          NEXT_BUILD=$((LATEST + 1))
+          echo "BUILD_NAME=$BUILD_NAME" >> $CM_ENV
           echo "NEXT_BUILD=$NEXT_BUILD" >> $CM_ENV
-          echo ">>> Using build number: $NEXT_BUILD (latest from ASC: $LATEST, raw: $LATEST_RAW, auto base: $AUTO_BUILD)"
+          echo ">>> version: $BUILD_NAME ($NEXT_BUILD)  [latest TestFlight: $LATEST]"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
-          echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NAME=$BUILD_NAME" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_NUMBER=$NEXT_BUILD" >> ios/Flutter/Generated.xcconfig
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
@@ -86,10 +87,10 @@ workflows:
 
       - name: Flutter build IPA (notification-only)
         script: |
-          echo ">>> Building IPA with build number: $NEXT_BUILD"
+          echo ">>> Building IPA: $BUILD_NAME ($NEXT_BUILD)"
           flutter build ipa --release \
             --dart-define=HESN_USE_FAMILY_CONTROLS=false \
-            --build-name=1.0.0 \
+            --build-name=$BUILD_NAME \
             --build-number=$NEXT_BUILD
 
     artifacts:
@@ -197,22 +198,23 @@ workflows:
         script: |
           mkdir -p ios/Flutter
           FLUTTER_ROOT=$(flutter sdk-path 2>/dev/null || echo "$HOME/programs/flutter")
+          # Build name (marketing version) read from pubspec.yaml — single source of truth.
+          # Bump it there only when you want a new public version; TestFlight does not require it.
+          BUILD_NAME=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*([^+[:space:]]+).*/\1/')
+          [ -z "$BUILD_NAME" ] && BUILD_NAME=1.0.0
+          # Build number auto-increments off the latest TestFlight build — never edit manually.
           LATEST_RAW=$(app-store-connect get-latest-testflight-build-number --platform=IOS "$APP_ID" 2>/dev/null || echo 0)
           LATEST=$(echo "$LATEST_RAW" | tr -cd '0-9')
           [ -z "$LATEST" ] && LATEST=0
-          AUTO_BUILD="${CM_BUILD_ID:-$(date +%s)}"
-          NEXT_BUILD=$AUTO_BUILD
-          if [ "$NEXT_BUILD" -le "$LATEST" ]; then
-            NEXT_BUILD=$((LATEST + 1))
-          fi
-          [ "$NEXT_BUILD" -lt 3 ] && NEXT_BUILD=3
+          NEXT_BUILD=$((LATEST + 1))
+          echo "BUILD_NAME=$BUILD_NAME" >> $CM_ENV
           echo "NEXT_BUILD=$NEXT_BUILD" >> $CM_ENV
-          echo ">>> Using build number: $NEXT_BUILD (latest from ASC: $LATEST, raw: $LATEST_RAW, auto base: $AUTO_BUILD)"
+          echo ">>> version: $BUILD_NAME ($NEXT_BUILD)  [latest TestFlight: $LATEST]"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" > ios/Flutter/Generated.xcconfig
           echo "FLUTTER_APPLICATION_PATH=$CM_BUILD_DIR" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_TARGET=lib/main.dart" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_DIR=build" >> ios/Flutter/Generated.xcconfig
-          echo "FLUTTER_BUILD_NAME=1.0.0" >> ios/Flutter/Generated.xcconfig
+          echo "FLUTTER_BUILD_NAME=$BUILD_NAME" >> ios/Flutter/Generated.xcconfig
           echo "FLUTTER_BUILD_NUMBER=$NEXT_BUILD" >> ios/Flutter/Generated.xcconfig
           echo "COCOAPODS_PARALLEL_CODE_SIGN=true" >> ios/Flutter/Generated.xcconfig
           echo "PACKAGE_CONFIG=$CM_BUILD_DIR/.dart_tool/package_config.json" >> ios/Flutter/Generated.xcconfig
@@ -231,9 +233,9 @@ workflows:
 
       - name: Flutter build IPA (full)
         script: |
-          echo ">>> Building IPA with build number: $NEXT_BUILD"
+          echo ">>> Building IPA: $BUILD_NAME ($NEXT_BUILD)"
           flutter build ipa --release \
-            --build-name=1.0.0 \
+            --build-name=$BUILD_NAME \
             --build-number=$NEXT_BUILD \
             --export-options-plist=/Users/builder/export_options.plist
 

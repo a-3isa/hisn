@@ -17,7 +17,8 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func sanitizeContentText(_ text: String) -> String {
-        return text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        // Preserve content verbatim (parentheses carry references like "(2:255)").
+        return text
     }
 
     private func buildStatsPayload(from userInfo: [AnyHashable: Any]) -> [String: Any] {
@@ -52,12 +53,15 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().setNotificationCategories([contentCategory, prayerCategory])
     }
 
-    func requestPermission() {
+    func requestPermission(completion: ((Bool) -> Void)? = nil) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             print("Notification permission granted: \(granted)")
             if let error = error {
                 print("Notification permission error: \(error)")
             }
+            // Fires for already-authorized launches too (granted resolves without a prompt),
+            // so callers can defer scheduling until authorization is known.
+            DispatchQueue.main.async { completion?(granted) }
         }
     }
 

@@ -155,8 +155,13 @@ import WidgetKit
     }
 
     UNUserNotificationCenter.current().delegate = self
-    notifManager.requestPermission()
-    prayerNotificationScheduler.schedulePrayerNotifications()
+    // Defer scheduling until authorization is resolved so first cold launch does not
+    // schedule before the permission grant lands (both schedulers guard on auth status).
+    notifManager.requestPermission { [weak self] granted in
+      guard let self = self, granted else { return }
+      self.prayerNotificationScheduler.schedulePrayerNotifications()
+      self.scheduleContentNotificationFromAppGroupIfEligible(notificationManager: notifManager)
+    }
     _ = processQueuedStatsEvents(notifyFlutter: false)
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
