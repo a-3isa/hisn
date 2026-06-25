@@ -35,6 +35,12 @@ workflows:
       app_store_connect: Hisn
 
     scripts:
+      - name: Disable Swift Package Manager (use CocoaPods)
+        script: |
+          # Firebase plugins pin conflicting flutterfire SwiftPM versions; force the
+          # CocoaPods path (Podfile + pod install below) which resolves them cleanly.
+          flutter config --no-enable-swift-package-manager
+
       - name: Strip Shield extensions for no-FC build
         script: |
           ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
@@ -121,6 +127,10 @@ workflows:
       cocoapods: default
 
     scripts:
+      - name: Disable Swift Package Manager (use CocoaPods)
+        script: |
+          flutter config --no-enable-swift-package-manager
+
       - name: Strip Shield extensions for debug build
         script: |
           ruby ios/scripts/strip_shield_extensions_for_no_fc.rb
@@ -189,6 +199,10 @@ workflows:
       app_store_connect: Hisn
 
     scripts:
+      - name: Disable Swift Package Manager (use CocoaPods)
+        script: |
+          flutter config --no-enable-swift-package-manager
+
       - name: Set up code signing
         script: |
           echo "Setting up code signing for full build..."
