@@ -25,6 +25,7 @@ import 'services/services.dart';
 import 'services/database_service.dart';
 import 'models/app_settings.dart';
 import 'models/blocked_app.dart';
+import 'models/content_item.dart';
 import 'services/content_scheduler.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
@@ -700,7 +701,9 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       // so willPresent intercepts it and it shows as a foreground banner instead
       // of a proper background notification.
       if (Platform.isIOS && state == AppLifecycleState.paused) {
-        _scheduleContentNotificationIfEligible();
+        // Schedule a batch of future reminders so delivery survives app force-quit
+        // (a single-shot notification stopped once the app was killed).
+        _scheduleContentNotificationBatchIfEligible();
       }
 
       // Clear non-essential caches on pause to manage memory (T045)
@@ -899,6 +902,9 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     }
   }
 
+  // Superseded by _scheduleContentNotificationBatchIfEligible (batch scheduling).
+  // Retained as a single-shot reference; not called.
+  // ignore: unused_element
   Future<void> _scheduleContentNotificationIfEligible() async {
     try {
       final settings = StorageService.loadSettings();
@@ -1008,6 +1014,170 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Schedule a batch of future content notifications (iOS).
+  ///
+  /// iOS has no native consumer that advances the cursor or reschedules, so a
+  /// single notification stopped firing once the app was force-quit. This
+  /// pre-schedules up to [batchCount] reminders spaced one interval apart; iOS
+  /// keeps delivering them even while the app is killed. The Quran cursor is
+  /// advanced in Flutter between items so each reminder is a distinct chunk
+  /// (fixing the "same ayahs repeat" bug), and only enabled content types are
+  /// selected and recorded as allowed (fixing "zekr despite Quran-only").
+  Future<void> _scheduleContentNotificationBatchIfEligible() async {
+    try {
+      final settings = StorageService.loadSettings();
+      final intervalMinutes = settings.contentNotificationIntervalMinutes;
+      if (intervalMinutes <= 0) return;
+      await StorageService.recoverStaleContentNotificationShowing(
+        intervalMinutes: intervalMinutes,
+      );
+
+      final allowedTypes = <String>[
+        if (settings.isQuranEnabled) 'quran',
+        if (settings.isAdhkarEnabled) 'hisn',
+      ];
+      if (allowedTypes.isEmpty) return; // No content type enabled.
+
+      final isArabic = settings.appLanguage == 'ar';
+
+      // Discard any pre-existing scheduled content whose type is no longer
+      // enabled (e.g. adhkar left over after switching to Quran-only) so the
+      // first batch item respects current settings too.
+      final existing = StorageService.getNextScheduledContent();
+      if (existing != null &&
+          !allowedTypes.contains(existing.isQuran ? 'quran' : 'hisn')) {
+        await StorageService.clearScheduledContent();
+      }
+
+      final lastDismiss =
+          StorageService.getLastContentNotificationDismissTime();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final intervalMs = intervalMinutes * 60 * 1000;
+      final elapsedMs = lastDismiss > 0 ? now - lastDismiss : intervalMs;
+      final remainingMs = elapsedMs >= intervalMs ? 0 : intervalMs - elapsedMs;
+      var baseDelaySec = remainingMs > 0 ? (remainingMs / 1000).ceil() : 1;
+      if (baseDelaySec < 1) baseDelaySec = 1;
+      // In debug, fire the first one quickly so you can test without waiting.
+      if (kDebugMode && baseDelaySec > 5) baseDelaySec = 5;
+
+      const int batchCount = 16; // iOS allows 64 pending; leave room for prayers.
+      final intervalSec = intervalMinutes * 60;
+      final items = <Map<String, dynamic>>[];
+      String? firstContentId;
+
+      for (int k = 0; k < batchCount; k++) {
+        var content = StorageService.getNextScheduledContent();
+        if (content == null) {
+          await ContentScheduler().scheduleNextContent(
+            force: true,
+            refillOnly: true,
+          );
+          content = StorageService.getNextScheduledContent();
+        }
+        if (content == null) break;
+
+        // Match Android: strip parentheses for adhkar only, keep Quran verbatim,
+        // and show the full text (no truncation — iOS expands like BigTextStyle).
+        final raw = content.arabic ?? '';
+        final body = content.isQuran ? raw : raw.replaceAll(RegExp(r'[()]'), '');
+        // Title = localized content name (Android parity + localization fix);
+        // reference goes to the subtitle line, kept verbatim like Android's summary.
+        final title = content.isQuran
+            ? (isArabic ? 'القرآن الكريم' : 'The Noble Qur’an')
+            : (isArabic ? 'حِصْن المُسلم' : 'Hisn al-Muslim');
+        final subtitle = content.reference;
+
+        final userInfo = <String, dynamic>{
+          'type': 'content_reminder',
+          'contentType': content.isQuran ? 'quran' : 'hisn',
+        };
+        if (content.isQuran) {
+          if (content.surahId != null) userInfo['surahId'] = content.surahId;
+          if (content.ayahNum != null) userInfo['ayahNum'] = content.ayahNum;
+          if (content.endAyahNum != null) {
+            userInfo['endAyahNum'] = content.endAyahNum;
+          }
+        } else {
+          if (content.categoryName.isNotEmpty) {
+            userInfo['categoryName'] = content.categoryName;
+          }
+          if (content.adhkarId > 0) userInfo['adhkarId'] = content.adhkarId;
+        }
+        if (content.reference.isNotEmpty) {
+          userInfo['reference'] = content.reference;
+        }
+
+        items.add({
+          'title': title,
+          'subtitle': subtitle,
+          'body': body,
+          'delaySeconds': baseDelaySec + k * intervalSec,
+          'userInfo': userInfo,
+        });
+
+        firstContentId ??= content.id;
+        // Advance the cursor in Flutter (no native consumer on iOS) and rotate
+        // to the next item for the following slot.
+        await _advanceIosQuranCursorPast(content);
+        await StorageService.clearScheduledContent();
+        await ContentScheduler().scheduleNextContent(
+          force: true,
+          refillOnly: true,
+        );
+      }
+
+      if (items.isEmpty) return;
+
+      // Record only the soonest item as recently-shown (parity with the prior
+      // single-shot path); the cursor + sequential indices handle in-batch variety.
+      if (firstContentId != null) {
+        await StorageService.addToRecentlyShownIds(firstContentId);
+      }
+
+      // Persist navigation args for the soonest reminder so a tap still routes.
+      final firstUserInfo = items.first['userInfo'] as Map<String, dynamic>;
+      await StorageService.setContentNotificationNavigationArgs(
+        Map<String, dynamic>.from(firstUserInfo)..remove('type'),
+      );
+
+      await _contentNotificationChannel
+          .invokeMethod('scheduleContentNotificationBatch', {
+            'items': items,
+            'allowedTypes': allowedTypes,
+            'intervalMinutes': intervalMinutes,
+            'interruptionIntervalMinutes': settings.interruptionIntervalMinutes,
+            'lastDismissTime': lastDismiss,
+            'showDuringUsage': settings.showOverlayDuringUsage,
+          });
+      await StorageService.setContentNotificationShowing(true);
+      if (kDebugMode) {
+        debugPrint(
+          '[Main] Scheduled ${items.length} content notifications (iOS batch)',
+        );
+      }
+    } catch (e) {
+      ErrorHandler.logError(
+        '[Main] Content notification batch error: $e',
+        error: e,
+      );
+    }
+  }
+
+  /// Advance the iOS Quran content cursor past the given chunk so the next
+  /// scheduled item is a different verse range. No-op for non-Quran content.
+  Future<void> _advanceIosQuranCursorPast(ContentItem content) async {
+    try {
+      if (!content.isQuran) return;
+      final surah = content.surahId;
+      final endAyah = content.endAyahNum ?? content.ayahNum;
+      if (surah == null || endAyah == null) return;
+      final globalIndex = StorageService.calculateGlobalIndex(surah, endAyah);
+      await StorageService.updatePrefetchIndex((globalIndex + 1) % 6236);
+    } catch (_) {
+      // Best-effort; a failed advance only risks a repeated verse, not a crash.
+    }
+  }
+
   /// T013: Write latest content/interval to App Group on resume so next cold start has current data (US2)
   Future<void> _writeContentNotificationToAppGroupOnResume() async {
     try {
@@ -1015,6 +1185,15 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
       final intervalMinutes = settings.contentNotificationIntervalMinutes;
       // T012: showOverlayDuringUsage passed for during-usage notifications
       if (intervalMinutes <= 0) return;
+      // Keep native's replay guard in sync with current content-type settings.
+      unawaited(
+        _contentNotificationChannel.invokeMethod('setAllowedContentTypes', {
+          'allowedTypes': <String>[
+            if (settings.isQuranEnabled) 'quran',
+            if (settings.isAdhkarEnabled) 'hisn',
+          ],
+        }).catchError((_) {}),
+      );
       final lastDismiss =
           StorageService.getLastContentNotificationDismissTime();
       var content = StorageService.getNextScheduledContent();
@@ -1023,14 +1202,16 @@ class _HesnAppState extends ConsumerState<HesnApp> with WidgetsBindingObserver {
         content = StorageService.getNextScheduledContent();
       }
       if (content == null) return;
-      var title = content.isQuran
-          ? '\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645'
-          : '\u062D\u0650\u0635\u0652\u0646 \u0627\u0644\u0645\u064F\u0633\u0644\u0645';
-      var body =
-          (content.arabic ?? '') +
-          (content.reference.isNotEmpty ? '\n${content.reference}' : '');
-      title = title.replaceAll(RegExp(r'[()]'), '');
-      body = body.replaceAll(RegExp(r'[()]'), '');
+      final isArabic = settings.appLanguage == 'ar';
+      final title = content.isQuran
+          ? (isArabic ? '\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645' : 'The Noble Qur\u2019an')
+          : (isArabic ? '\u062D\u0650\u0635\u0652\u0646 \u0627\u0644\u0645\u064F\u0633\u0644\u0645' : 'Hisn al-Muslim');
+      // Match Android: strip parentheses for adhkar only; keep Quran verbatim.
+      final rawArabic = content.arabic ?? '';
+      final arabic =
+          content.isQuran ? rawArabic : rawArabic.replaceAll(RegExp(r'[()]'), '');
+      final body =
+          arabic + (content.reference.isNotEmpty ? '\n${content.reference}' : '');
       final args = <String, dynamic>{
         'title': title,
         'body': body,
