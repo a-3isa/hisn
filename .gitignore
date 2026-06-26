@@ -4,6 +4,12 @@
 *.pyc
 *.swp
 .DS_Store
+
+# Caveman per-repo agent skill copies (installed globally, not part of this app)
+.agents/
+.windsurf/
+.factory/
+skills-lock.json
 .atom/
 .build/
 .buildlog/
