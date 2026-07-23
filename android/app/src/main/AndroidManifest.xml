@@ -56,6 +56,14 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true">
+
+        <!-- Android 16 (API 36) ignores orientation/resizability restrictions on
+             large screens (>=600dp). This opt-out preserves the app's portrait
+             layout on tablets/foldables. Temporary: the platform stops honouring
+             it at targetSdk 37, so the real fix is adaptive/responsive layouts. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         
         <activity
             android:name=".MainActivity"

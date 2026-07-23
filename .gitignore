@@ -10,6 +10,10 @@
 .windsurf/
 .factory/
 skills-lock.json
+
+# Gradle build caches - regenerated locally, must never be tracked
+.gradle/
+android/gradle_user_home/
 .atom/
 .build/
 .buildlog/

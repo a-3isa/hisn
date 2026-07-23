@@ -208,7 +208,14 @@ class AdhanService : Service() {
         wakeLock?.acquire(8 * 1000L)
         
         createNotificationChannel()
-        registerReceiver(volumeChangeReceiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
+        // Apps targeting Android 14+ must declare receiver export state. The volume
+        // broadcast comes from the system, so NOT_EXPORTED is correct and still delivered.
+        val volumeFilter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(volumeChangeReceiver, volumeFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(volumeChangeReceiver, volumeFilter)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
