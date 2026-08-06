@@ -14,16 +14,16 @@ void main() {
       manager.resetForTesting();
     });
 
-    test('Should allow interrupt if interval is 0 (Always)', () async {
+    test('Always mode allows interrupts but throttles rapid repeats', () async {
       manager.initialize(0); // Always
 
       expect(manager.shouldInterrupt(), true);
 
-      // simulating recording an interruption
       await manager.recordInterruption();
 
-      // Should still allow immediately
-      expect(manager.shouldInterrupt(), true);
+      // FrequencyManager deliberately applies a 10s anti-spam guard even in
+      // "Always" mode, so that switching apps quickly cannot spam the overlay.
+      expect(manager.shouldInterrupt(), false);
     });
 
     test('Should allow interrupt if first time (never interrupted)', () {

@@ -3,11 +3,19 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisn/services/storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Service Restart Scenarios', () {
-    setUpAll(() async {
-      // Initialize storage if needed
+    setUp(() async {
+      // Every StorageService read asserts that init() has run, so the backing
+      // preferences have to exist before each test rather than being assumed.
+      SharedPreferences.setMockInitialValues({});
+      await StorageService.init();
+    });
+
+    tearDown(() async {
+      await StorageService.resetForTesting();
     });
 
     test('Service state persists after restart', () async {

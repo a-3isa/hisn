@@ -124,6 +124,34 @@ class AudioCtrl extends GetxController {
     }
   }
 
+  /// Load an audio source without letting an interruption become a crash.
+  ///
+  /// just_audio throws `PlayerInterruptedException("Loading interrupted")` when
+  /// a newer `setAudioSource` supersedes an in-flight one — routine when the
+  /// user taps through surahs quickly, but it escapes as an uncaught zone error
+  /// and is reported as a fatal crash.
+  ///
+  /// Returns true when the source was loaded.
+  Future<bool> safeSetAudioSource(
+    Future<Duration?> Function() load,
+    String operation,
+  ) async {
+    try {
+      await load();
+      return true;
+    } on PlayerInterruptedException catch (e, s) {
+      log('$operation superseded by a newer request: $e',
+          name: 'AudioCtrl', stackTrace: s);
+      return false;
+    } on PlatformException catch (e, s) {
+      _handleAudioPlayerFailure('$operation platform error', e, s);
+      return false;
+    } catch (e, s) {
+      _handleAudioPlayerFailure('$operation failed', e, s);
+      return false;
+    }
+  }
+
   Future<void> safeAudioStop(String operation) async {
     try {
       await state.audioPlayer.stop();
@@ -251,10 +279,13 @@ class AudioCtrl extends GetxController {
     // على الويب: لا تنزيلات محلية، شغّل مباشرةً من الرابط
     if (kIsWeb) {
       state.isPlaying.value = true;
-      await state.audioPlayer.setAudioSource(
-        AudioSource.uri(Uri.parse(urlSurahFilePath), tag: mediaItem),
+      final loaded = await safeSetAudioSource(
+        () => state.audioPlayer.setAudioSource(
+          AudioSource.uri(Uri.parse(urlSurahFilePath), tag: mediaItem),
+        ),
+        'downloadSurah web load',
       );
-      await safeAudioPlay('downloadSurah web play');
+      if (loaded) await safeAudioPlay('downloadSurah web play');
       return;
     }
     String filePath = localSurahFilePath;
@@ -264,11 +295,14 @@ class AudioCtrl extends GetxController {
       state.isPlaying.value = true;
       log("File exists. Playing...", name: 'AudioCtrl');
 
-      await state.audioPlayer.setAudioSource(AudioSource.file(
-        filePath,
-        tag: mediaItem,
-      ));
-      await safeAudioPlay('downloadSurah local play');
+      final loaded = await safeSetAudioSource(
+        () => state.audioPlayer.setAudioSource(AudioSource.file(
+          filePath,
+          tag: mediaItem,
+        )),
+        'downloadSurah local load',
+      );
+      if (loaded) await safeAudioPlay('downloadSurah local play');
     } else {
       if (!isConnected) {
         if (Get.context != null) {
@@ -285,12 +319,14 @@ class AudioCtrl extends GetxController {
           onDownloadSuccess(state.currentAudioListSurahNum.value);
           log("File successfully downloaded and saved to $filePath",
               name: 'AudioCtrl');
-          await state.audioPlayer
-              .setAudioSource(AudioSource.file(
-                filePath,
-                tag: mediaItem,
-              ))
-              .then((_) => safeAudioPlay('downloadSurah downloaded play'));
+          final loaded = await safeSetAudioSource(
+            () => state.audioPlayer.setAudioSource(AudioSource.file(
+              filePath,
+              tag: mediaItem,
+            )),
+            'downloadSurah downloaded load',
+          );
+          if (loaded) await safeAudioPlay('downloadSurah downloaded play');
         }
       }
     }

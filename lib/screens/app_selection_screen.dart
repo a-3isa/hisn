@@ -14,6 +14,7 @@ import '../utils/constants.dart';
 import '../models/blocked_app.dart';
 import '../utils/locale_helper.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../widgets/app_icon.dart';
 
 /// AppSelectionScreen allows users to select apps to protect.
 class AppSelectionScreen extends StatefulWidget {
@@ -56,13 +57,10 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         final apps = await AppMonitorService().getInstalledApps();
 
         allApps = apps.map((app) {
-          // Create icon widget
-          Widget iconWidget;
-          if (app is ApplicationWithIcon) {
-            iconWidget = Image.memory(app.icon, width: 40, height: 40);
-          } else {
-            iconWidget = const Text('📱', style: TextStyle(fontSize: 24));
-          }
+          // Icons load per package as rows build. Fetching them for every
+          // installed app up front produced a single oversized platform-channel
+          // message that could OOM in StandardMessageCodec.writeBytes.
+          final Widget iconWidget = AppIcon(packageName: app.packageName);
 
           // Determine category (simplified)
           String category = 'Other';
@@ -589,13 +587,17 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               label: Text(
                 _selectedPackages.isEmpty
                     ? (LocaleHelper.isArabic ? 'تخطي' : 'Skip')
-                    : (LocaleHelper.isArabic ? 'إكمال الإعداد' : 'Complete Setup'),
+                    : (LocaleHelper.isArabic
+                          ? 'إكمال الإعداد'
+                          : 'Complete Setup'),
                 style: TextStyle(
                   fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              icon: Icon(_selectedPackages.isEmpty ? Icons.skip_next : Icons.check),
+              icon: Icon(
+                _selectedPackages.isEmpty ? Icons.skip_next : Icons.check,
+              ),
             )
           : null,
     );

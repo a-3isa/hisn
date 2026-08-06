@@ -22,6 +22,7 @@ import '../utils/error_handler.dart';
 import '../services/estimated_location_service.dart';
 import '../services/prayer_defaults_for_region.dart';
 import '../widgets/review_request_dialog.dart';
+import '../services/permission_request_queue.dart';
 // import 'help_screen.dart';
 
 /// SettingsScreen allows users to configure the app behavior.
@@ -424,68 +425,68 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         if (overlayEnabled) ...[
           const SizedBox(height: 8),
           ...AppConstants.interruptionIntervals.map((interval) {
-          return _buildRadioOption(
-            _getFrequencyLabel(interval, l10n),
-            _settings.interruptionIntervalMinutes == interval,
-            () => _updateSettings(
-              (s) => s.copyWith(interruptionIntervalMinutes: interval),
-            ),
-          );
-        }),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppConstants.primaryGreen.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.info_outline,
-                size: 16,
-                color: AppConstants.primaryGreen,
+            return _buildRadioOption(
+              _getFrequencyLabel(interval, l10n),
+              _settings.interruptionIntervalMinutes == interval,
+              () => _updateSettings(
+                (s) => s.copyWith(interruptionIntervalMinutes: interval),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _getFrequencyStatus(l10n),
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    color: AppConstants.primaryGreen,
+            );
+          }),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppConstants.primaryGreen.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: AppConstants.primaryGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _getFrequencyStatus(l10n),
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 12,
+                      color: AppConstants.primaryGreen,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        Material(
-          color: Colors.transparent,
-          // surfaceTintColor: AppConstants.secondaryGold,
-          child: SwitchListTile(
-            title: Text(
-              l10n.showOverlayDuringUsageLabel,
-              style: TextStyle(
-                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                fontSize: 15,
+          const SizedBox(height: 16),
+          Material(
+            color: Colors.transparent,
+            // surfaceTintColor: AppConstants.secondaryGold,
+            child: SwitchListTile(
+              title: Text(
+                l10n.showOverlayDuringUsageLabel,
+                style: TextStyle(
+                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  fontSize: 15,
+                ),
               ),
-            ),
-            subtitle: Text(
-              l10n.showOverlayDuringUsageHint,
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).textTheme.bodySmall?.color,
+              subtitle: Text(
+                l10n.showOverlayDuringUsageHint,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
               ),
+              value: _settings.showOverlayDuringUsage,
+              onChanged: (value) => _updateSettings(
+                (s) => s.copyWith(showOverlayDuringUsage: value),
+              ),
+              activeThumbColor: Colors.black,
             ),
-            value: _settings.showOverlayDuringUsage,
-            onChanged: (value) => _updateSettings(
-              (s) => s.copyWith(showOverlayDuringUsage: value),
-            ),
-            activeThumbColor: Colors.black,
           ),
-        ),
           const SizedBox(height: 16),
           Text(
             l10n.overlayDisplayDurationTitle,
@@ -500,9 +501,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             return _buildRadioOption(
               _getOverlayDurationLabel(seconds, l10n),
               _settings.displayDuration == seconds,
-              () => _updateSettings(
-                (s) => s.copyWith(displayDuration: seconds),
-              ),
+              () =>
+                  _updateSettings((s) => s.copyWith(displayDuration: seconds)),
             );
           }),
         ],
@@ -668,7 +668,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 currentValue: prayerSettings.calculationMethod,
                 options: calcMethods,
                 onChanged: (value) async {
-                  final updated = prayerSettings.copyWith(calculationMethod: value);
+                  final updated = prayerSettings.copyWith(
+                    calculationMethod: value,
+                  );
                   await PrayerServiceHelper.updatePrayerSettings(updated);
                   if (mounted) setState(() {});
                 },
@@ -690,7 +692,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 currentValue: prayerSettings.highLatitudeRule,
                 options: highLatOptions,
                 onChanged: (value) async {
-                  final updated = prayerSettings.copyWith(highLatitudeRule: value);
+                  final updated = prayerSettings.copyWith(
+                    highLatitudeRule: value,
+                  );
                   await PrayerServiceHelper.updatePrayerSettings(updated);
                   if (mounted) setState(() {});
                 },
@@ -710,10 +714,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     required Future<void> Function(String) onChanged,
   }) {
     final currentLabel = options
-        .firstWhere(
-          (o) => o.$1 == currentValue,
-          orElse: () => options.first,
-        )
+        .firstWhere((o) => o.$1 == currentValue, orElse: () => options.first)
         .$2;
 
     return ListTile(
@@ -765,7 +766,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               top: false,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  20, 12, 20,
+                  20,
+                  12,
+                  20,
                   20 + MediaQuery.of(sheetContext).viewInsets.bottom,
                 ),
                 child: Column(
@@ -803,7 +806,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     const SizedBox(height: 12),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxHeight: MediaQuery.of(sheetContext).size.height * 0.55,
+                        maxHeight:
+                            MediaQuery.of(sheetContext).size.height * 0.55,
                       ),
                       child: SingleChildScrollView(
                         child: RadioGroup<String>(
@@ -947,12 +951,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               setSheetState(() => isResolvingLocation = true);
 
               // Capture locale before any async gap (lint: use_build_context_synchronously).
-              final localeCountryCode =
-                  Localizations.localeOf(sheetContext).countryCode;
+              final localeCountryCode = Localizations.localeOf(
+                sheetContext,
+              ).countryCode;
 
               // Start IP estimation immediately — runs concurrently with GPS.
               // IP gives reliable country code (actual geography vs. device locale setting).
-              final ipFuture = EstimatedLocationService.fetchEstimatedLocation();
+              final ipFuture =
+                  EstimatedLocationService.fetchEstimatedLocation();
 
               double? lat;
               double? lng;
@@ -963,8 +969,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               final permissionGranted =
                   await PrayerServiceHelper.requestLocationPermission();
               if (permissionGranted) {
-                final location =
-                    await PrayerServiceHelper.getCurrentLocation();
+                final location = await PrayerServiceHelper.getCurrentLocation();
                 if (location != null &&
                     location.containsKey('latitude') &&
                     location.containsKey('longitude')) {
@@ -993,9 +998,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               if (lat == null || lng == null) {
                 if (mounted) {
                   ScaffoldMessenger.of(this.context).showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.prayerTrackingEstimatedFailed),
-                    ),
+                    SnackBar(content: Text(l10n.prayerTrackingEstimatedFailed)),
                   );
                 }
                 return;
@@ -1029,9 +1032,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
               if (mounted && locationSource == 'ipEstimate') {
                 ScaffoldMessenger.of(this.context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.prayerTrackingEstimatedEnabled),
-                  ),
+                  SnackBar(content: Text(l10n.prayerTrackingEstimatedEnabled)),
                 );
               }
             }
@@ -1084,7 +1085,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       style: TextStyle(
                         fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
                         fontSize: 12,
-                        color: Theme.of(context).textTheme.bodySmall?.color?.withAlpha(180),
+                        color: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.color?.withAlpha(180),
                         height: 1.4,
                         fontStyle: FontStyle.italic,
                       ),
@@ -1497,7 +1500,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (status.isPermanentlyDenied) {
       await openAppSettings();
     } else {
-      await Permission.notification.request();
+      await PermissionRequestQueue.request(Permission.notification);
     }
     setState(() {}); // Trigger rebuild to update status
   }
@@ -1507,7 +1510,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (status.isPermanentlyDenied) {
       await openAppSettings();
     } else {
-      await Permission.location.request();
+      await PermissionRequestQueue.request(Permission.location);
     }
     setState(() {}); // Trigger rebuild to update status
   }

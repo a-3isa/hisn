@@ -23,6 +23,7 @@ import 'app_selection_screen.dart';
 import 'home_screen.dart';
 import '../widgets/permission_explanation_dialog.dart';
 import '../utils/error_handler.dart';
+import '../services/permission_request_queue.dart';
 
 /// OnboardingScreen shows a premium 5-page introduction to the app. (T051, T052)
 /// T051: Feature overview (Quran, Adhkar, App Monitoring) + permission explanations.
@@ -147,7 +148,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             await Future.delayed(const Duration(milliseconds: 400));
           }
           if (!mounted) return;
-          final status = await Permission.notification.request();
+          final status = await PermissionRequestQueue.request(
+            Permission.notification,
+          );
           if (!mounted) return;
           setState(() => _notificationGranted = status.isGranted);
         });
@@ -167,7 +170,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             await Future.delayed(const Duration(milliseconds: 400));
           }
           if (!mounted) return;
-          final status = await Permission.location.request();
+          final status = await PermissionRequestQueue.request(
+            Permission.location,
+          );
           if (!mounted) return;
           setState(() => _locationGranted = status.isGranted);
           if (status.isGranted) {

@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 
 /// ErrorHandler provides centralized error handling and logging.
 class ErrorHandler {
@@ -61,6 +62,16 @@ class ErrorHandler {
     bool fatal = false,
     FlutterErrorDetails? flutterErrorDetails,
   }) {
+    // A missing platform channel means we are on a background isolate with no
+    // plugin registrant (FCM handler, WorkManager callback). That is a normal
+    // runtime condition, not a defect, and reporting it as an error produced
+    // thousands of non-fatal Crashlytics events per release. Keep it visible as
+    // a breadcrumb instead.
+    if (!fatal && error is MissingPluginException) {
+      logWarning('$message (platform channel unavailable on this isolate)');
+      return;
+    }
+
     final resolvedStackTrace = stackTrace ?? StackTrace.current;
 
     if (kDebugMode) {

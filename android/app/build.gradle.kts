@@ -115,6 +115,20 @@ android {
 }
 
 dependencies {
+    constraints {
+        // shared_preferences pulls androidx.datastore in transitively, and its
+        // prebuilt libdatastore_shared_counter.so is what Play Console flags for
+        // 16 KB page support. 1.2.0 ships PT_LOAD p_align=0x4000 on every ABI
+        // (verified against the .aar); this floor stops a transitive downgrade
+        // from silently reintroducing an unaligned build.
+        implementation("androidx.datastore:datastore-core:1.2.0") {
+            because("16 KB page alignment for libdatastore_shared_counter.so")
+        }
+        implementation("androidx.datastore:datastore-preferences:1.2.0") {
+            because("16 KB page alignment for libdatastore_shared_counter.so")
+        }
+    }
+
     // Google Play Services for Location
     implementation("com.google.android.gms:play-services-location:21.0.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")

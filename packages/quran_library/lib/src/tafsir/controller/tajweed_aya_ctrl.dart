@@ -36,12 +36,16 @@ class TajweedAyaCtrl extends GetxController {
       isDownloading.value = false;
       downloadProgress.value = 100.0;
       update(['tajweed_download', 'tajweed_data']);
-    } catch (_) {
+    } catch (e, s) {
       isPreparingDownload.value = false;
       isDownloading.value = false;
       downloadProgress.value = 0.0;
       update(['tajweed_download']);
-      rethrow;
+      // Deliberately not rethrown. A failed download (all mirrors down, no
+      // connectivity) is an expected outcome, and no caller catches it — the
+      // rethrow escaped to the zone and was reported as a fatal crash. The
+      // state above is already reset, so the UI reflects the failure.
+      log('Tajweed download failed: $e', name: 'TajweedAyaCtrl', stackTrace: s);
     }
   }
 

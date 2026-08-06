@@ -41,16 +41,19 @@ void main() {
     });
 
     test('Category matches current hour range', () {
+      // These boundaries mirror TimingService.getCurrentTimeCategory exactly and
+      // must be updated together. The test previously encoded a different set
+      // (12-14 / 14-17 / 17-21) and so failed for a few hours of every day.
       final hour = DateTime.now().hour;
       final category = service.getCurrentTimeCategory();
 
       if (hour >= 5 && hour < 12) {
         expect(category, 'morning_motivation');
-      } else if (hour >= 12 && hour < 14) {
+      } else if (hour >= 12 && hour < 15) {
         expect(category, 'midday_focus');
-      } else if (hour >= 14 && hour < 17) {
+      } else if (hour >= 15 && hour < 18) {
         expect(category, 'afternoon_perseverance');
-      } else if (hour >= 17 && hour < 21) {
+      } else if (hour >= 18 && hour < 21) {
         expect(category, 'evening_gratitude');
       } else {
         expect(category, 'night_peace');

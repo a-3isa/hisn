@@ -208,34 +208,61 @@ class DatabaseService {
   /// native file lock and freeze the splash flow.
   ///
   /// The fix: reuse StorageService's already-initialized instance.
-  /// If StorageService hasn't initialized yet (shouldn't happen since
-  /// it's Tier 1), fall back to SharedPreferences.getInstance() with
-  /// a timeout.
-  Future<SharedPreferences> _getPrefs() async {
+  ///
+  /// Returns null when preferences are unavailable rather than blocking.
+  ///
+  /// StorageService.init() is fail-open, so on a slow device it can time out and
+  /// leave [StorageService.prefsInstance] null. The old 8s fallback then burned
+  /// most of this step's budget fighting the same native lock that just timed
+  /// out, which is how initialize() ended up exceeding 10s. Preferences here are
+  /// only a copy/migration bookkeeping cache: without them we fall back to
+  /// inspecting the file itself, which is correct, just slightly less efficient.
+  Future<SharedPreferences?> _getPrefs() async {
     // Prefer StorageService's cached instance (no native round-trip)
     final cached = StorageService.prefsInstance;
     if (cached != null) return cached;
 
-    // Fallback: get our own instance with timeout protection
-    return SharedPreferences.getInstance().timeout(
-      const Duration(seconds: 8),
-    );
+    try {
+      return await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 3),
+      );
+    } catch (e) {
+      ErrorHandler.logWarning(
+        '[DatabaseService] Preferences unavailable, using file state: $e',
+      );
+      return null;
+    }
   }
 
   Future<Database> _initDatabase(String fileName) async {
+    // Phase timings are stamped onto the Crashlytics session: when this step
+    // exceeds its startup budget the report shows which phase consumed it
+    // instead of only "timed out after Nms".
+    final phases = Stopwatch()..start();
+    void mark(String phase) {
+      ErrorHandler.setKey('db_init_$phase', phases.elapsedMilliseconds);
+    }
+
     final dbPath = await getDatabasesPath();
+    mark('databases_path_ms');
     final path = join(dbPath, fileName);
     final prefs = await _getPrefs();
+    mark('prefs_ms');
 
     // Version key for this specific database file
     // We bump this version if we update the asset and want to force a copy
     const int currentDbVersion = 3;
     final String versionKey = 'db_version_$fileName';
-    final int savedVersion = prefs.getInt(versionKey) ?? 0;
+    final int? savedVersion = prefs?.getInt(versionKey);
 
     // Check if database exists
     bool exists = await databaseExists(path);
-    bool shouldCopy = !exists || savedVersion < currentDbVersion;
+    mark('exists_ms');
+    // Without preferences we cannot tell a stale copy from a current one. Trust
+    // the existing file rather than re-copying on every launch; a genuine asset
+    // bump still lands once preferences are readable again.
+    bool shouldCopy =
+        !exists || (savedVersion ?? currentDbVersion) < currentDbVersion;
 
     if (shouldCopy) {
       if (kDebugMode) {
@@ -268,14 +295,23 @@ class DatabaseService {
       // After copying, run migration to ensure indexes exist
       await _runMigration(path, fileName);
 
-      // Update version stamp
-      await prefs.setInt(versionKey, currentDbVersion);
-    } else {
+      // Update version stamp. The migration stamp is written alongside it so a
+      // later cold start can skip the index probe entirely.
+      await prefs?.setInt(versionKey, currentDbVersion);
+      await prefs?.setBool(_migrationKey(fileName), true);
+      _migrationCompleted.add(fileName);
+      mark('copy_and_migrate_ms');
+    } else if (prefs?.getBool(_migrationKey(fileName)) != true) {
       // Database exists and is valid - run migration once if needed
-      await _runMigrationIfNeeded(path, fileName);
+      await _runMigrationIfNeeded(path, fileName, prefs);
+      mark('migration_check_ms');
+    } else {
+      _migrationCompleted.add(fileName);
     }
 
-    return await openDatabase(path, readOnly: true);
+    final db = await openDatabase(path, readOnly: true);
+    mark('open_ms');
+    return db;
   }
 
   /// Run migration to create indexes on a newly copied database
@@ -293,13 +329,25 @@ class DatabaseService {
     }
   }
 
+  /// Preferences key recording that [fileName]'s indexes are in place.
+  ///
+  /// Without this the index probe below re-opened the database on every cold
+  /// start just to read sqlite_master — two extra platform round-trips per
+  /// launch, on the critical path of the startup timeout.
+  static String _migrationKey(String fileName) => 'db_indexes_ready_$fileName';
+
   /// Run migration only if indexes are missing (for existing databases)
-  Future<void> _runMigrationIfNeeded(String path, String fileName) async {
+  Future<void> _runMigrationIfNeeded(
+    String path,
+    String fileName,
+    SharedPreferences? prefs,
+  ) async {
     // Use a simple in-memory flag check (will run once per app session at most)
     if (_migrationCompleted.contains(fileName)) return;
 
     // Open temporarily to check if indexes exist
     final db = await openDatabase(path, readOnly: true);
+    var closed = false;
     try {
       bool needsMigration = false;
 
@@ -312,6 +360,7 @@ class DatabaseService {
       }
 
       await db.close();
+      closed = true;
 
       if (needsMigration) {
         ErrorHandler.logInfo('[DB] Indexes missing, migrating $fileName');
@@ -319,8 +368,15 @@ class DatabaseService {
       }
 
       _migrationCompleted.add(fileName);
+      await prefs?.setBool(_migrationKey(fileName), true);
     } catch (e) {
-      await db.close();
+      // Guarded: the old code could close an already-closed database from the
+      // catch block and throw a second time out of the handler.
+      if (!closed) {
+        try {
+          await db.close();
+        } catch (_) {}
+      }
       ErrorHandler.logError(
         '[DatabaseService] Error checking migration status: $e',
         error: e,
