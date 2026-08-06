@@ -22,24 +22,12 @@ class AppSettings {
   /// List of enabled content types (default: Quran only)
   final List<String> contentPreferences;
 
-  /// Language preference for CONTENT: 'ar_en' (both), 'ar' (Arabic only), 'en' (English only)
-  final String language;
-
   /// UI Language preference: 'ar' (Arabic), 'en' (English), or null (System)
   /// Default is 'ar' as per user request.
   final String? appLanguage;
 
   /// Theme preference: 'dark', 'light', 'auto'
   final String theme;
-
-  /// Enable smart timing based on usage patterns
-  final bool smartTiming;
-
-  /// Whether ads are enabled (for non-donors)
-  final bool adsEnabled;
-
-  /// Whether user has donated to support the app
-  final bool hasDonated;
 
   /// Whether onboarding has been completed
   final bool onboardingCompleted;
@@ -70,12 +58,8 @@ class AppSettings {
     this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
     this.contentNotificationIntervalMinutes = 30,
     this.contentPreferences = const ['quran'],
-    this.language = 'ar_en',
     this.appLanguage = 'ar', // Default to Arabic for UI
     this.theme = 'dark',
-    this.smartTiming = true,
-    this.adsEnabled = false,
-    this.hasDonated = false,
     this.onboardingCompleted = false,
     this.prayerTrackingEnabled = false,
     this.adhanMuted = false,
@@ -92,12 +76,8 @@ class AppSettings {
       interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
       contentNotificationIntervalMinutes: 30,
       contentPreferences: const ['quran'],
-      language: 'ar_en',
       appLanguage: 'ar',
       theme: 'dark',
-      smartTiming: true,
-      adsEnabled: false,
-      hasDonated: false,
       onboardingCompleted: false,
       prayerTrackingEnabled: false,
       adhanMuted: false,
@@ -135,12 +115,8 @@ class AppSettings {
               ?.map((e) => e as String)
               .toList() ??
           const ['quran'],
-      language: json['language'] as String? ?? 'ar_en',
       appLanguage: json['appLanguage'] as String? ?? 'ar',
       theme: json['theme'] as String? ?? 'dark',
-      smartTiming: json['smartTiming'] as bool? ?? true,
-      adsEnabled: json['adsEnabled'] as bool? ?? false,
-      hasDonated: json['hasDonated'] as bool? ?? false,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
       prayerTrackingEnabled: json['prayerTrackingEnabled'] as bool? ?? false,
       adhanMuted: json['adhanMuted'] as bool? ?? false,
@@ -167,12 +143,8 @@ class AppSettings {
       'interruptionIntervalMinutes': interruptionIntervalMinutes,
       'contentNotificationIntervalMinutes': contentNotificationIntervalMinutes,
       'contentPreferences': contentPreferences,
-      'language': language,
       'appLanguage': appLanguage,
       'theme': theme,
-      'smartTiming': smartTiming,
-      'adsEnabled': adsEnabled,
-      'hasDonated': hasDonated,
       'onboardingCompleted': onboardingCompleted,
       'prayerTrackingEnabled': prayerTrackingEnabled,
       'adhanMuted': adhanMuted,
@@ -195,9 +167,6 @@ class AppSettings {
     String? language,
     String? appLanguage,
     String? theme,
-    bool? smartTiming,
-    bool? adsEnabled,
-    bool? hasDonated,
     bool? onboardingCompleted,
     bool? prayerTrackingEnabled,
     bool? adhanMuted,
@@ -214,12 +183,8 @@ class AppSettings {
           contentNotificationIntervalMinutes ??
           this.contentNotificationIntervalMinutes,
       contentPreferences: contentPreferences ?? this.contentPreferences,
-      language: language ?? this.language,
       appLanguage: appLanguage ?? this.appLanguage,
       theme: theme ?? this.theme,
-      smartTiming: smartTiming ?? this.smartTiming,
-      adsEnabled: adsEnabled ?? this.adsEnabled,
-      hasDonated: hasDonated ?? this.hasDonated,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       prayerTrackingEnabled:
           prayerTrackingEnabled ?? this.prayerTrackingEnabled,
@@ -238,28 +203,8 @@ class AppSettings {
   /// Whether Adhkar content is enabled
   bool get isAdhkarEnabled => contentPreferences.contains('adhkar');
 
-  /// Whether to show Arabic text (Content)
-  bool get showArabic => language == 'ar_en' || language == 'ar';
-
-  /// Whether to show English text (Content)
-  bool get showEnglish => language == 'ar_en' || language == 'en';
-
   /// Whether to interrupt on every open
   bool get isAlwaysInterrupt => interruptionIntervalMinutes == 0;
-
-  /// Content Language display name
-  String get languageDisplayName {
-    switch (language) {
-      case 'ar_en':
-        return 'Arabic + English';
-      case 'ar':
-        return 'Arabic only';
-      case 'en':
-        return 'English only';
-      default:
-        return 'Arabic + English';
-    }
-  }
 
   /// UI Language display name
   String get appLanguageDisplayName {
@@ -289,7 +234,7 @@ class AppSettings {
 
   @override
   String toString() {
-    return 'AppSettings(displayDuration: $displayDuration, language: $language, appLanguage: $appLanguage, theme: $theme)';
+    return 'AppSettings(displayDuration: $displayDuration, appLanguage: $appLanguage, theme: $theme)';
   }
 
   @override
@@ -302,12 +247,8 @@ class AppSettings {
             contentNotificationIntervalMinutes &&
         other.contentPreferences.length ==
             contentPreferences.length && // Simple list check
-        other.language == language &&
         other.appLanguage == appLanguage &&
         other.theme == theme &&
-        other.smartTiming == smartTiming &&
-        other.adsEnabled == adsEnabled &&
-        other.hasDonated == hasDonated &&
         other.onboardingCompleted == onboardingCompleted &&
         other.prayerTrackingEnabled == prayerTrackingEnabled &&
         other.adhanMuted == adhanMuted &&
@@ -321,12 +262,8 @@ class AppSettings {
     return Object.hash(
       displayDuration,
       interruptionIntervalMinutes,
-      language,
       appLanguage,
       theme,
-      smartTiming,
-      adsEnabled,
-      hasDonated,
       onboardingCompleted,
       prayerTrackingEnabled,
       adhanMuted,

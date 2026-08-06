@@ -649,6 +649,57 @@ class AudioCtrl extends GetxController {
     await _setCachedArtUriFromAssetPath(assetPath, fallbackToDefault: false);
   }
 
+  /// Longest edge, in pixels, of the cached media-notification artwork.
+  ///
+  /// audio_service hands this file to BitmapFactory without an inSampleSize, so
+  /// whatever resolution is written here is what gets held in memory for the
+  /// lifetime of the notification. A media notification never renders larger
+  /// than a few hundred px, so anything beyond this is pure waste — and it is
+  /// what Play Console flags under "bitmap downsampling".
+  static const int _kArtMaxDimension = 512;
+
+  /// Re-encode [bytes] so its longest edge is at most [_kArtMaxDimension].
+  ///
+  /// Images already within budget are returned untouched rather than re-encoded,
+  /// and any decode failure falls back to the original bytes: art quality is
+  /// never worth failing playback over.
+  Future<Uint8List> _downscaleArt(Uint8List bytes) async {
+    ui.Codec? probe;
+    ui.Codec? resized;
+    try {
+      probe = await ui.instantiateImageCodec(bytes);
+      final frame = await probe.getNextFrame();
+      final width = frame.image.width;
+      final height = frame.image.height;
+      frame.image.dispose();
+
+      if (width <= _kArtMaxDimension && height <= _kArtMaxDimension) {
+        return bytes;
+      }
+
+      // Constrain the longer edge; the codec preserves aspect ratio.
+      final scaleByWidth = width >= height;
+      resized = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: scaleByWidth ? _kArtMaxDimension : null,
+        targetHeight: scaleByWidth ? null : _kArtMaxDimension,
+      );
+      final resizedFrame = await resized.getNextFrame();
+      final data = await resizedFrame.image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      resizedFrame.image.dispose();
+      if (data == null) return bytes;
+      return data.buffer.asUint8List();
+    } catch (e) {
+      log('Art downscale failed, using original: $e', name: 'AudioCtrl');
+      return bytes;
+    } finally {
+      probe?.dispose();
+      resized?.dispose();
+    }
+  }
+
   Future<void> _setCachedArtUriFromAssetPath(
     String assetPath, {
     bool fallbackToDefault = true,
@@ -666,7 +717,8 @@ class AudioCtrl extends GetxController {
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/${assetPath.split('/').last}');
 
-      await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+      final artBytes = await _downscaleArt(byteData.buffer.asUint8List());
+      await file.writeAsBytes(artBytes, flush: true);
       state.cachedArtUri = Uri.file(file.path);
       await _refreshCurrentMediaItemArt();
     } catch (e) {

@@ -1,6 +1,8 @@
 // lib/screens/settings_screen.dart
 // Settings screen for app configuration
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -393,6 +395,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
+  /// Sentinel understood by ScreenTimeManager: re-apply the whole saved
+  /// FamilyActivitySelection. iOS cannot hand bundle IDs back to Flutter, so the
+  /// native side owns the selection and this is how it is re-armed.
+  static const _kIOSScreenTimeSentinel = '__screen_time__';
+
+  Future<void> _handleOverlayEnabledToggle(bool value) async {
+    await _updateSettings((s) => s.copyWith(overlayEnabled: value));
+
+    // Android reads overlay_enabled from preferences directly. iOS has no
+    // overlay: its equivalent is the Screen Time shield, so the master switch
+    // has to arm or clear that instead, or turning it off does nothing there.
+    if (!Platform.isIOS) return;
+    try {
+      await AppMonitorService().applyShields(
+        value ? const [_kIOSScreenTimeSentinel] : const <String>[],
+      );
+    } catch (e, s) {
+      ErrorHandler.logError(
+        '[Settings] Failed to ${value ? 'restore' : 'clear'} iOS shields: $e',
+        error: e,
+        stackTrace: s,
+      );
+    }
+  }
+
   Widget _buildFrequencySection(AppLocalizations l10n) {
     final overlayEnabled = _settings.overlayEnabled;
     return Column(
@@ -416,8 +443,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               ),
             ),
             value: overlayEnabled,
-            onChanged: (value) =>
-                _updateSettings((s) => s.copyWith(overlayEnabled: value)),
+            onChanged: _handleOverlayEnabledToggle,
             activeThumbColor: AppConstants.primaryGreen,
           ),
         ),

@@ -388,7 +388,6 @@ class PrayerService {
           'next_asr': nextAsr,
           'next_maghrib': nextMaghrib,
           'next_isha': nextIsha,
-          'language': StorageService.loadSettings().language,
           'enabled': settings.enabled,
         });
       } catch (_) {}

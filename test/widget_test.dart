@@ -62,7 +62,6 @@ void main() {
       final settings = AppSettings.defaults();
       // 0 = the overlay waits for the user. Auto-dismiss is opt-in.
       expect(settings.displayDuration, equals(0));
-      expect(settings.language, equals('ar_en'));
       expect(settings.theme, equals('dark'));
       expect(settings.isQuranEnabled, isTrue);
       expect(settings.isAdhkarEnabled, isFalse);
@@ -70,7 +69,7 @@ void main() {
       final json = settings.toJson();
       final restored = AppSettings.fromJson(json);
       expect(restored.displayDuration, equals(settings.displayDuration));
-      expect(restored.language, equals(settings.language));
+      expect(restored.appLanguage, equals(settings.appLanguage));
     });
 
     test('BlockedApp can be created and serialized', () {
