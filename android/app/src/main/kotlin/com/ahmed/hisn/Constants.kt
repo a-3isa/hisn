@@ -30,6 +30,10 @@ object Constants {
         const val CONTENT_ENABLED_ADHKAR = "flutter.content_enabled_adhkar"
         const val ADHAN_MUTED = "flutter.adhan_muted"
         const val ADHAN_VIBRATE = "flutter.adhan_vibrate"
+        /** Master switch for the reminder overlay. False = never show the overlay, stand the monitor down. */
+        const val OVERLAY_ENABLED = "flutter.overlay_enabled"
+        /** Seconds the overlay stays up before closing itself. 0 = stay until the user dismisses it. */
+        const val OVERLAY_DISPLAY_DURATION_SECONDS = "flutter.overlay_display_duration_seconds"
         const val SHOW_OVERLAY_DURING_USAGE = "flutter.show_overlay_during_usage"
         const val PRAYER_ENABLED = "flutter.prayer_enabled"
         const val WIDGET_PRAYER_THEME = "flutter.widget_prayer_theme"

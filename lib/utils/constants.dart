@@ -226,6 +226,11 @@ class AppConstants {
   static const int defaultInterruptionInterval = 30; // 30 minutes
   static const List<int> interruptionIntervals = [0, 10, 20, 30, 60];
 
+  /// Seconds the reminder overlay stays up before closing itself. 0 = wait for
+  /// the user. Values are deliberately distinct from the legacy 5/10 defaults
+  /// so `AppSettings.fromJson` can tell a real choice from a stale default.
+  static const List<int> overlayDisplayDurations = [0, 15, 30, 60];
+
   /// Content notification: show verse/dhikr when user hasn't opened blocked app for X minutes. 0 = off.
   static const List<int> contentNotificationIntervals = [0, 30, 60, 120];
 

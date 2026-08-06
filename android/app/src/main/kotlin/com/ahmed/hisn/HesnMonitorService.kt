@@ -60,6 +60,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var cachedLastEventType = -1
     private var cachedLastEventTime = 0L
     @Volatile private var runtimeContentNotificationsEnabled = false
+    @Volatile private var runtimeOverlayEnabled = true
     @Volatile private var runtimeShowOverlayDuringUsage = true
     @Volatile private var runtimeInterruptionIntervalMinutes = 10
     @Volatile private var runtimeHasMonitoringWorkload = false
@@ -230,6 +231,7 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         const val KEY_LAST_CONTENT_NOTIFICATION_SHOW = Constants.PrefKeys.LAST_CONTENT_NOTIFICATION_SHOW_TIME
         const val KEY_ONBOARDING_COMPLETE = Constants.PrefKeys.ONBOARDING_COMPLETE
         const val KEY_LAST_BLOCKED_APP_OPEN = Constants.PrefKeys.LAST_BLOCKED_APP_OPEN_TIME
+        const val KEY_OVERLAY_ENABLED = Constants.PrefKeys.OVERLAY_ENABLED
         const val KEY_SHOW_OVERLAY_DURING_USAGE = Constants.PrefKeys.SHOW_OVERLAY_DURING_USAGE
         const val DISMISS_COOLDOWN_MS = 20 * 1000L  // 20 second cooldown after dismiss
         
@@ -696,7 +698,8 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
             key == "quran_last_displayed_index"
         val isScheduledContentKey = key == Constants.PrefKeys.SCHEDULED_CONTENT ||
             key == "scheduled_content"
-        val shouldHandle = key == KEY_BLOCKED_APPS ||
+        val shouldHandle = key == KEY_OVERLAY_ENABLED ||
+            key == KEY_BLOCKED_APPS ||
             key == "flutter.$KEY_BLOCKED_APPS" ||
             key == KEY_CONTENT_NOTIFICATION_INTERVAL ||
             key == "flutter.$KEY_CONTENT_NOTIFICATION_INTERVAL" ||
@@ -798,9 +801,14 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
         prefs: android.content.SharedPreferences = getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
     ) {
         runtimeInterruptionIntervalMinutes = readIntPrefCompat(prefs, KEY_INTERRUPTION_INTERVAL, 10).coerceAtLeast(0)
+        runtimeOverlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, true)
         runtimeShowOverlayDuringUsage = prefs.getBoolean(KEY_SHOW_OVERLAY_DURING_USAGE, true)
         runtimeContentNotificationsEnabled = isContentNotificationEnabled(prefs)
-        runtimeHasMonitoringWorkload = blockedPackages.isNotEmpty()
+        // Master switch: with the overlay disabled the only remaining reason to watch
+        // foreground apps is content notifications. If those are off too, the service
+        // stands down entirely.
+        runtimeHasMonitoringWorkload = blockedPackages.isNotEmpty() &&
+            (runtimeOverlayEnabled || runtimeContentNotificationsEnabled)
     }
 
     private fun persistLastSessionPackage(packageName: String?) {
@@ -1230,6 +1238,12 @@ class HesnMonitorService : Service(), android.content.SharedPreferences.OnShared
     private var lastThrottleLogTime = 0L
 
     private fun showOverlay(isNewAppTransition: Boolean = false) {
+        // [GUARD] Master switch: user turned the reminder overlay off in settings.
+        if (!runtimeOverlayEnabled) {
+            Log.d(TAG, "Overlay disabled by user setting, ignoring request")
+            return
+        }
+
         // [GUARD] Immediate re-entry guard for visibility
         if (overlayShowing) {
             Log.d(TAG, "Overlay already showing, ignoring request")

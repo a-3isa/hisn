@@ -85,12 +85,25 @@ class AudioCtrl extends GetxController {
     state.audioOperationToken++;
     // إيقاف جميع المشغلات والاشتراكات / Stop all players and subscriptions
     state.cancelAllSubscriptions();
-    unawaited(safeAudioPause('controller close'));
-    state.audioPlayer.dispose();
+    unawaited(_shutdownAudioService());
 
     // إلغاء تسجيل الخدمة / Unregister service
     SurahState.setAudioServiceActive(false);
     state.audioServiceInitialized.value = false;
+  }
+
+  /// Stop playback (not just pause) and let the idle playback event reach
+  /// audio_service before the player is torn down.
+  ///
+  /// Pausing leaves the media session alive, which keeps the notification in the
+  /// shade and leaves the app as the device's last active media session — so
+  /// connecting to a car or Bluetooth headset resumes the recitation on its own.
+  Future<void> _shutdownAudioService() async {
+    await safeAudioStop('controller close');
+    // The playback event stream is piped into audio_service; give the idle event
+    // a chance to arrive so the notification is dismissed before disposal.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await state.audioPlayer.dispose();
   }
 
   /// -------- [Methods] ----------
@@ -188,7 +201,9 @@ class AudioCtrl extends GetxController {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.alheekmah.quranPackage.audio',
           androidNotificationChannelName: 'Audio playback',
-          androidNotificationOngoing: true,
+          // Must stay false: an ongoing notification cannot be swiped away, so a
+          // finished recitation leaves a permanent entry in the shade.
+          androidNotificationOngoing: false,
           androidStopForegroundOnPause: true,
         ),
       );

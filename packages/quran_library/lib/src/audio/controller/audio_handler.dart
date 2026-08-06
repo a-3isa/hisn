@@ -29,6 +29,15 @@ class AudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> play() async {
+    // External play requests (car head unit / Bluetooth connect, headset button,
+    // lock screen) also land here. Without this guard, connecting to a car after
+    // a finished recitation restarts it with no user action.
+    final player = surahCtrl.state.audioPlayer;
+    if (player.audioSource == null ||
+        player.processingState == ProcessingState.idle) {
+      log('Ignoring play request: no active audio source');
+      return;
+    }
     log('Surah is playing');
     surahCtrl.state.isPlaying.value = true;
     await surahCtrl.safeAudioPlay('audio handler play');

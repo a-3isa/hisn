@@ -9,7 +9,8 @@ import '../utils/constants.dart';
 ///
 /// This model handles serialization for SharedPreferences storage.
 class AppSettings {
-  /// Duration in seconds to display content during interruptions (default: 5)
+  /// Seconds the reminder overlay stays up before closing itself.
+  /// 0 (default) means it waits for the user to dismiss it.
   final int displayDuration;
 
   /// Interruption interval in minutes (0 = always interrupt)
@@ -52,6 +53,11 @@ class AppSettings {
   /// If true, device vibrates when adhan notification is shown
   final bool adhanVibrate;
 
+  /// Master switch for the reminder overlay. When false the overlay never shows
+  /// for any blocked app and the Android monitoring service stands down, while
+  /// prayer times and notifications keep working.
+  final bool overlayEnabled;
+
   /// If true, show the overlay again during blocked app usage at the same interruption interval (not only when opening the app)
   final bool showOverlayDuringUsage;
 
@@ -60,7 +66,7 @@ class AppSettings {
 
   /// Creates AppSettings with the given values or defaults
   const AppSettings({
-    this.displayDuration = 10,
+    this.displayDuration = 0,
     this.interruptionIntervalMinutes = AppConstants.defaultInterruptionInterval,
     this.contentNotificationIntervalMinutes = 30,
     this.contentPreferences = const ['quran'],
@@ -74,6 +80,7 @@ class AppSettings {
     this.prayerTrackingEnabled = false,
     this.adhanMuted = false,
     this.adhanVibrate = false,
+    this.overlayEnabled = true,
     this.showOverlayDuringUsage = true,
     this.lastUpdated,
   });
@@ -81,7 +88,7 @@ class AppSettings {
   /// Creates default settings
   factory AppSettings.defaults() {
     return AppSettings(
-      displayDuration: 10,
+      displayDuration: 0,
       interruptionIntervalMinutes: AppConstants.defaultInterruptionInterval,
       contentNotificationIntervalMinutes: 30,
       contentPreferences: const ['quran'],
@@ -95,15 +102,29 @@ class AppSettings {
       prayerTrackingEnabled: false,
       adhanMuted: false,
       adhanVibrate: false,
+      overlayEnabled: true,
       showOverlayDuringUsage: true,
       lastUpdated: DateTime.now(),
     );
   }
 
+  /// Reads the stored overlay display duration.
+  ///
+  /// `displayDuration` had no UI and no consumer before auto-dismiss existed, so
+  /// every persisted value is a stale default (5 or 10) rather than a user
+  /// choice. Those map to 0 (wait for the user) so existing installs do not
+  /// suddenly start closing the overlay on their own. The values the settings
+  /// screen writes (`AppConstants.overlayDisplayDurations`) avoid 5 and 10 for
+  /// exactly this reason.
+  static int _readDisplayDuration(int? stored) {
+    if (stored == null || stored == 5 || stored == 10) return 0;
+    return stored < 0 ? 0 : stored;
+  }
+
   /// Creates AppSettings from JSON map
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
-      displayDuration: json['displayDuration'] as int? ?? 10,
+      displayDuration: _readDisplayDuration(json['displayDuration'] as int?),
       interruptionIntervalMinutes:
           json['interruptionIntervalMinutes'] as int? ??
           (json['dailyInterruptionLimit'] != null ? 15 : 10),
@@ -124,6 +145,7 @@ class AppSettings {
       prayerTrackingEnabled: json['prayerTrackingEnabled'] as bool? ?? false,
       adhanMuted: json['adhanMuted'] as bool? ?? false,
       adhanVibrate: json['adhanVibrate'] as bool? ?? false,
+      overlayEnabled: json['overlayEnabled'] as bool? ?? true,
       showOverlayDuringUsage: json['showOverlayDuringUsage'] as bool? ?? true,
       lastUpdated: json['lastUpdated'] != null
           ? DateTime.tryParse(json['lastUpdated'] as String)
@@ -155,6 +177,7 @@ class AppSettings {
       'prayerTrackingEnabled': prayerTrackingEnabled,
       'adhanMuted': adhanMuted,
       'adhanVibrate': adhanVibrate,
+      'overlayEnabled': overlayEnabled,
       'showOverlayDuringUsage': showOverlayDuringUsage,
       'lastUpdated': lastUpdated?.toIso8601String(),
     };
@@ -179,6 +202,7 @@ class AppSettings {
     bool? prayerTrackingEnabled,
     bool? adhanMuted,
     bool? adhanVibrate,
+    bool? overlayEnabled,
     bool? showOverlayDuringUsage,
     DateTime? lastUpdated,
   }) {
@@ -201,6 +225,7 @@ class AppSettings {
           prayerTrackingEnabled ?? this.prayerTrackingEnabled,
       adhanMuted: adhanMuted ?? this.adhanMuted,
       adhanVibrate: adhanVibrate ?? this.adhanVibrate,
+      overlayEnabled: overlayEnabled ?? this.overlayEnabled,
       showOverlayDuringUsage:
           showOverlayDuringUsage ?? this.showOverlayDuringUsage,
       lastUpdated: lastUpdated ?? DateTime.now(),
@@ -287,6 +312,7 @@ class AppSettings {
         other.prayerTrackingEnabled == prayerTrackingEnabled &&
         other.adhanMuted == adhanMuted &&
         other.adhanVibrate == adhanVibrate &&
+        other.overlayEnabled == overlayEnabled &&
         other.showOverlayDuringUsage == showOverlayDuringUsage;
   }
 
@@ -305,6 +331,7 @@ class AppSettings {
       prayerTrackingEnabled,
       adhanMuted,
       adhanVibrate,
+      overlayEnabled,
       showOverlayDuringUsage,
       // Leaving out lists/dates for simple hash or adding them if needed
     );

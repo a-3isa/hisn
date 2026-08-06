@@ -393,10 +393,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Widget _buildFrequencySection(AppLocalizations l10n) {
+    final overlayEnabled = _settings.overlayEnabled;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ...AppConstants.interruptionIntervals.map((interval) {
+        Material(
+          color: Colors.transparent,
+          child: SwitchListTile(
+            title: Text(
+              l10n.overlayEnabledLabel,
+              style: TextStyle(
+                fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                fontSize: 15,
+              ),
+            ),
+            subtitle: Text(
+              l10n.overlayEnabledHint,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).textTheme.bodySmall?.color,
+              ),
+            ),
+            value: overlayEnabled,
+            onChanged: (value) =>
+                _updateSettings((s) => s.copyWith(overlayEnabled: value)),
+            activeThumbColor: AppConstants.primaryGreen,
+          ),
+        ),
+        if (!overlayEnabled) const SizedBox(height: 4),
+        if (overlayEnabled) ...[
+          const SizedBox(height: 8),
+          ...AppConstants.interruptionIntervals.map((interval) {
           return _buildRadioOption(
             _getFrequencyLabel(interval, l10n),
             _settings.interruptionIntervalMinutes == interval,
@@ -459,8 +486,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             activeThumbColor: Colors.black,
           ),
         ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.overlayDisplayDurationTitle,
+            style: TextStyle(
+              fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...AppConstants.overlayDisplayDurations.map((seconds) {
+            return _buildRadioOption(
+              _getOverlayDurationLabel(seconds, l10n),
+              _settings.displayDuration == seconds,
+              () => _updateSettings(
+                (s) => s.copyWith(displayDuration: seconds),
+              ),
+            );
+          }),
+        ],
       ],
     );
+  }
+
+  String _getOverlayDurationLabel(int seconds, AppLocalizations l10n) {
+    if (seconds <= 0) return l10n.overlayDisplayDurationManual;
+    return l10n.overlayDisplayDurationSeconds(seconds);
   }
 
   Widget _buildContentNotificationSection(AppLocalizations l10n) {

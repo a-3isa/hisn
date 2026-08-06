@@ -277,6 +277,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Location unavailable. Using stored location or set location in settings.';
 
   @override
+  String get overlayDisplayDurationTitle => 'Close the reminder automatically';
+
+  @override
+  String get overlayDisplayDurationManual => 'Keep it until I close it';
+
+  @override
+  String overlayDisplayDurationSeconds(int seconds) {
+    return 'After $seconds seconds';
+  }
+
+  @override
+  String get overlayEnabledLabel => 'Enable reminder overlay';
+
+  @override
+  String get overlayEnabledHint =>
+      'Turn off to stop the reminder screen from appearing over blocked apps. Prayer times and notifications keep working.';
+
+  @override
   String get showOverlayDuringUsageLabel => 'Show overlay during app usage';
 
   @override

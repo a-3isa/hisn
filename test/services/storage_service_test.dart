@@ -44,6 +44,33 @@ void main() {
       expect(prefs.getInt('interruption_interval_minutes'), 60);
     });
 
+    test('overlay display duration syncs to native preferences', () async {
+      final settings = AppSettings.defaults().copyWith(displayDuration: 30);
+
+      await StorageService.saveSettings(settings);
+
+      expect(StorageService.loadSettings().displayDuration, 30);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('overlay_display_duration_seconds'), 30);
+    });
+
+    test('legacy displayDuration defaults migrate to no auto-dismiss', () {
+      expect(AppSettings.fromJson({'displayDuration': 10}).displayDuration, 0);
+      expect(AppSettings.fromJson({'displayDuration': 5}).displayDuration, 0);
+      expect(AppSettings.fromJson({'displayDuration': 30}).displayDuration, 30);
+      expect(AppSettings.fromJson(const {}).displayDuration, 0);
+    });
+
+    test('overlayEnabled round-trips and syncs to native preferences', () async {
+      final settings = AppSettings.defaults().copyWith(overlayEnabled: false);
+
+      await StorageService.saveSettings(settings);
+
+      expect(StorageService.loadSettings().overlayEnabled, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('overlay_enabled'), isFalse);
+    });
+
     test(
       'themeLocaleNotifier is initialized from loaded settings in init',
       () async {

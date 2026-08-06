@@ -82,3 +82,6 @@ emulator-validation.log
 emulator-validation.err.log
 
 designer_handoff/
+
+# graphify knowledge graph (rebuilt locally by the post-commit hook)
+graphify-out/
