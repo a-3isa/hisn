@@ -441,6 +441,72 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     );
   }
 
+  /// Merit (فضل) of the dhikr with its hadith source, shown below the text.
+  Widget _buildVirtueCard(AdhkarItem adhkar) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppConstants.secondaryGold.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppConstants.secondaryGold.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Icon(
+                Icons.star_rounded,
+                color: AppConstants.secondaryGold,
+                size: 16,
+              ),
+              SizedBox(width: 6),
+              Text(
+                'فضله',
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppConstants.secondaryGold,
+                ),
+                textDirection: TextDirection.rtl,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            adhkar.virtue!,
+            style: const TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 15,
+              height: 1.7,
+              color: AppConstants.secondaryGold,
+            ),
+            textAlign: TextAlign.right,
+            textDirection: TextDirection.rtl,
+          ),
+          if (adhkar.virtueSource != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '[${adhkar.virtueSource}]',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 12,
+                color: AppConstants.textSecondary.withValues(alpha: 0.8),
+              ),
+              textAlign: TextAlign.right,
+              textDirection: TextDirection.rtl,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildAdhkarCard(AdhkarItem adhkar) {
     // Responsive text sizing based on content length
     final arabicTextLength = adhkar.arabic.length;
@@ -490,8 +556,8 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                   horizontal: 20,
                   vertical: 16,
                 ),
-                child:
-                    // LocaleHelper.isArabic
+                child: Column(
+                  children: [
                     Text(
                       adhkar.arabic.replaceAll(RegExp(r'[()]'), ''),
                       style: TextStyle(
@@ -503,6 +569,12 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                       textAlign: TextAlign.center,
                       textDirection: TextDirection.rtl,
                     ),
+                    if (adhkar.virtue != null) ...[
+                      const SizedBox(height: 16),
+                      _buildVirtueCard(adhkar),
+                    ],
+                  ],
+                ),
 
                 // Column(
                 //   children: [

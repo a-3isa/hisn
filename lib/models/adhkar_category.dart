@@ -1,6 +1,8 @@
 // lib/models/adhkar_category.dart
 // Model for adhkar categories from Hisnul Muslim
 
+import '../data/adhkar_virtues.dart';
+
 /// AdhkarCategory represents a grouping of related adhkar.
 ///
 /// Maps to categories in the hisnul_muslim.sqlite database.
@@ -145,6 +147,9 @@ class AdhkarItem {
   /// Benefit/virtue of this dhikr
   final String? virtue;
 
+  /// Hadith source of [virtue]
+  final String? virtueSource;
+
   /// Order within category
   final int sortOrder;
 
@@ -159,6 +164,7 @@ class AdhkarItem {
     this.repeatCount = 1,
     this.currentCount = 0,
     this.virtue,
+    this.virtueSource,
     this.sortOrder = 0,
   });
 
@@ -183,6 +189,7 @@ class AdhkarItem {
 
   /// Create from database row
   factory AdhkarItem.fromDb(Map<String, dynamic> row) {
+    final virtue = adhkarVirtues[row['id']];
     return AdhkarItem(
       id: 'adhkar_${row['id'] ?? 0}',
       categoryId: row['category_id'] as int? ?? 0,
@@ -191,6 +198,8 @@ class AdhkarItem {
       translation: row['translation_en'] as String?,
       reference: row['reference'] as String? ?? 'حصن المسلم',
       repeatCount: row['repetitions'] as int? ?? 1,
+      virtue: virtue?['ar'],
+      virtueSource: virtue?['source'],
       sortOrder: row['order_in_category'] as int? ?? 0,
     );
   }
@@ -207,6 +216,7 @@ class AdhkarItem {
       'repeatCount': repeatCount,
       'currentCount': currentCount,
       'virtue': virtue,
+      'virtueSource': virtueSource,
       'sortOrder': sortOrder,
     };
   }
