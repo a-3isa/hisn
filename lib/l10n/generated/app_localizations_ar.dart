@@ -276,6 +276,24 @@ class AppLocalizationsAr extends AppLocalizations {
       'الموقع غير متوفر. جارٍ استخدام الموقع المحفوظ أو حدّث الموقع في الإعدادات.';
 
   @override
+  String get overlayDisplayDurationTitle => 'إغلاق التذكير تلقائيًا';
+
+  @override
+  String get overlayDisplayDurationManual => 'يبقى حتى أغلقه بنفسي';
+
+  @override
+  String overlayDisplayDurationSeconds(int seconds) {
+    return 'بعد $seconds ثانية';
+  }
+
+  @override
+  String get overlayEnabledLabel => 'تفعيل شاشة التذكير';
+
+  @override
+  String get overlayEnabledHint =>
+      'أوقفه لمنع ظهور شاشة التذكير فوق التطبيقات المحظورة. مواقيت الصلاة والإشعارات تستمر في العمل.';
+
+  @override
   String get showOverlayDuringUsageLabel =>
       'إظهار الشاشة أثناء استخدام التطبيق';
 

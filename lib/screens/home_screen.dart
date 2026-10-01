@@ -42,6 +42,7 @@ import 'sebha_screen.dart';
 import '../repositories/quran_index_repository.dart';
 import '../providers/app_state_providers.dart';
 import '../widgets/review_request_dialog.dart';
+import '../services/permission_request_queue.dart';
 
 /// HomeScreen is the main dashboard of the app.
 /// T058: UI updates on progress change are silent (no toast/animation).
@@ -165,7 +166,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ElevatedButton(
                 onPressed: () async {
                   Navigator.pop(context);
-                  await Permission.ignoreBatteryOptimizations.request();
+                  await PermissionRequestQueue.request(
+                    Permission.ignoreBatteryOptimizations,
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppConstants.primaryGreen,
@@ -461,7 +464,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     children: [
                       _buildLastReadCard(chunk: d.chunk!, verse: d.verse!),
                       SizedBox(
-                        height: MediaQuery.of(context).size.height * spaceConstant,
+                        height:
+                            MediaQuery.of(context).size.height * spaceConstant,
                       ),
                     ],
                   );
@@ -1068,7 +1072,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         } else {
           print("rowId is null");
           // Fallback: If specific verse ID is missing, usage first verse of the page
-          final pageVerses = await QuranIndexRepository().getVersesForPage(page);
+          final pageVerses = await QuranIndexRepository().getVersesForPage(
+            page,
+          );
 
           if (!mounted) return;
 
@@ -1397,7 +1403,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         if (status.isPermanentlyDenied) {
           await openAppSettings();
         } else {
-          await Permission.notification.request();
+          await PermissionRequestQueue.request(Permission.notification);
         }
         await _checkPermissions();
         if (await Permission.notification.status.isGranted) {
@@ -1416,7 +1422,7 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         if (status.isPermanentlyDenied) {
           await openAppSettings();
         } else {
-          await Permission.location.request();
+          await PermissionRequestQueue.request(Permission.location);
         }
         await _checkPermissions();
         if (await Permission.location.status.isGranted) {
@@ -1436,7 +1442,9 @@ class _PermissionStatusCardState extends State<_PermissionStatusCard>
         onTap: () async {
           final status = await Permission.ignoreBatteryOptimizations.status;
           if (status.isDenied) {
-            await Permission.ignoreBatteryOptimizations.request();
+            await PermissionRequestQueue.request(
+              Permission.ignoreBatteryOptimizations,
+            );
           }
           await _checkPermissions();
           if (await Permission.ignoreBatteryOptimizations.status.isGranted) {

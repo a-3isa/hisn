@@ -85,12 +85,25 @@ class AudioCtrl extends GetxController {
     state.audioOperationToken++;
     // إيقاف جميع المشغلات والاشتراكات / Stop all players and subscriptions
     state.cancelAllSubscriptions();
-    unawaited(safeAudioPause('controller close'));
-    state.audioPlayer.dispose();
+    unawaited(_shutdownAudioService());
 
     // إلغاء تسجيل الخدمة / Unregister service
     SurahState.setAudioServiceActive(false);
     state.audioServiceInitialized.value = false;
+  }
+
+  /// Stop playback (not just pause) and let the idle playback event reach
+  /// audio_service before the player is torn down.
+  ///
+  /// Pausing leaves the media session alive, which keeps the notification in the
+  /// shade and leaves the app as the device's last active media session — so
+  /// connecting to a car or Bluetooth headset resumes the recitation on its own.
+  Future<void> _shutdownAudioService() async {
+    await safeAudioStop('controller close');
+    // The playback event stream is piped into audio_service; give the idle event
+    // a chance to arrive so the notification is dismissed before disposal.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await state.audioPlayer.dispose();
   }
 
   /// -------- [Methods] ----------
@@ -101,6 +114,34 @@ class AudioCtrl extends GetxController {
       return true;
     } on PlayerInterruptedException catch (e, s) {
       _handleAudioPlayerFailure('$operation interrupted', e, s);
+      return false;
+    } on PlatformException catch (e, s) {
+      _handleAudioPlayerFailure('$operation platform error', e, s);
+      return false;
+    } catch (e, s) {
+      _handleAudioPlayerFailure('$operation failed', e, s);
+      return false;
+    }
+  }
+
+  /// Load an audio source without letting an interruption become a crash.
+  ///
+  /// just_audio throws `PlayerInterruptedException("Loading interrupted")` when
+  /// a newer `setAudioSource` supersedes an in-flight one — routine when the
+  /// user taps through surahs quickly, but it escapes as an uncaught zone error
+  /// and is reported as a fatal crash.
+  ///
+  /// Returns true when the source was loaded.
+  Future<bool> safeSetAudioSource(
+    Future<Duration?> Function() load,
+    String operation,
+  ) async {
+    try {
+      await load();
+      return true;
+    } on PlayerInterruptedException catch (e, s) {
+      log('$operation superseded by a newer request: $e',
+          name: 'AudioCtrl', stackTrace: s);
       return false;
     } on PlatformException catch (e, s) {
       _handleAudioPlayerFailure('$operation platform error', e, s);
@@ -188,7 +229,9 @@ class AudioCtrl extends GetxController {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.alheekmah.quranPackage.audio',
           androidNotificationChannelName: 'Audio playback',
-          androidNotificationOngoing: true,
+          // Must stay false: an ongoing notification cannot be swiped away, so a
+          // finished recitation leaves a permanent entry in the shade.
+          androidNotificationOngoing: false,
           androidStopForegroundOnPause: true,
         ),
       );
@@ -236,10 +279,13 @@ class AudioCtrl extends GetxController {
     // على الويب: لا تنزيلات محلية، شغّل مباشرةً من الرابط
     if (kIsWeb) {
       state.isPlaying.value = true;
-      await state.audioPlayer.setAudioSource(
-        AudioSource.uri(Uri.parse(urlSurahFilePath), tag: mediaItem),
+      final loaded = await safeSetAudioSource(
+        () => state.audioPlayer.setAudioSource(
+          AudioSource.uri(Uri.parse(urlSurahFilePath), tag: mediaItem),
+        ),
+        'downloadSurah web load',
       );
-      await safeAudioPlay('downloadSurah web play');
+      if (loaded) await safeAudioPlay('downloadSurah web play');
       return;
     }
     String filePath = localSurahFilePath;
@@ -249,11 +295,14 @@ class AudioCtrl extends GetxController {
       state.isPlaying.value = true;
       log("File exists. Playing...", name: 'AudioCtrl');
 
-      await state.audioPlayer.setAudioSource(AudioSource.file(
-        filePath,
-        tag: mediaItem,
-      ));
-      await safeAudioPlay('downloadSurah local play');
+      final loaded = await safeSetAudioSource(
+        () => state.audioPlayer.setAudioSource(AudioSource.file(
+          filePath,
+          tag: mediaItem,
+        )),
+        'downloadSurah local load',
+      );
+      if (loaded) await safeAudioPlay('downloadSurah local play');
     } else {
       if (!isConnected) {
         if (Get.context != null) {
@@ -270,12 +319,14 @@ class AudioCtrl extends GetxController {
           onDownloadSuccess(state.currentAudioListSurahNum.value);
           log("File successfully downloaded and saved to $filePath",
               name: 'AudioCtrl');
-          await state.audioPlayer
-              .setAudioSource(AudioSource.file(
-                filePath,
-                tag: mediaItem,
-              ))
-              .then((_) => safeAudioPlay('downloadSurah downloaded play'));
+          final loaded = await safeSetAudioSource(
+            () => state.audioPlayer.setAudioSource(AudioSource.file(
+              filePath,
+              tag: mediaItem,
+            )),
+            'downloadSurah downloaded load',
+          );
+          if (loaded) await safeAudioPlay('downloadSurah downloaded play');
         }
       }
     }
@@ -598,6 +649,57 @@ class AudioCtrl extends GetxController {
     await _setCachedArtUriFromAssetPath(assetPath, fallbackToDefault: false);
   }
 
+  /// Longest edge, in pixels, of the cached media-notification artwork.
+  ///
+  /// audio_service hands this file to BitmapFactory without an inSampleSize, so
+  /// whatever resolution is written here is what gets held in memory for the
+  /// lifetime of the notification. A media notification never renders larger
+  /// than a few hundred px, so anything beyond this is pure waste — and it is
+  /// what Play Console flags under "bitmap downsampling".
+  static const int _kArtMaxDimension = 512;
+
+  /// Re-encode [bytes] so its longest edge is at most [_kArtMaxDimension].
+  ///
+  /// Images already within budget are returned untouched rather than re-encoded,
+  /// and any decode failure falls back to the original bytes: art quality is
+  /// never worth failing playback over.
+  Future<Uint8List> _downscaleArt(Uint8List bytes) async {
+    ui.Codec? probe;
+    ui.Codec? resized;
+    try {
+      probe = await ui.instantiateImageCodec(bytes);
+      final frame = await probe.getNextFrame();
+      final width = frame.image.width;
+      final height = frame.image.height;
+      frame.image.dispose();
+
+      if (width <= _kArtMaxDimension && height <= _kArtMaxDimension) {
+        return bytes;
+      }
+
+      // Constrain the longer edge; the codec preserves aspect ratio.
+      final scaleByWidth = width >= height;
+      resized = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: scaleByWidth ? _kArtMaxDimension : null,
+        targetHeight: scaleByWidth ? null : _kArtMaxDimension,
+      );
+      final resizedFrame = await resized.getNextFrame();
+      final data = await resizedFrame.image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      resizedFrame.image.dispose();
+      if (data == null) return bytes;
+      return data.buffer.asUint8List();
+    } catch (e) {
+      log('Art downscale failed, using original: $e', name: 'AudioCtrl');
+      return bytes;
+    } finally {
+      probe?.dispose();
+      resized?.dispose();
+    }
+  }
+
   Future<void> _setCachedArtUriFromAssetPath(
     String assetPath, {
     bool fallbackToDefault = true,
@@ -615,7 +717,8 @@ class AudioCtrl extends GetxController {
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/${assetPath.split('/').last}');
 
-      await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+      final artBytes = await _downscaleArt(byteData.buffer.asUint8List());
+      await file.writeAsBytes(artBytes, flush: true);
       state.cachedArtUri = Uri.file(file.path);
       await _refreshCurrentMediaItemArt();
     } catch (e) {

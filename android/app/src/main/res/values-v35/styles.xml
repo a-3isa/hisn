@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 15+ (SDK 35): Edge-to-edge is enforced by default -->
     <!-- These styles use no deprecated color APIs -->
@@ -6,7 +6,8 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:forceDarkAllowed">false</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- shortEdges (LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) is deprecated in Android 15 -->
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <!-- Splash screen attributes for Android 12+ -->
         <item name="android:windowSplashScreenBackground">#0A1128</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/android12splash</item>

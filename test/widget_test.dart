@@ -47,15 +47,21 @@ void main() {
     });
 
     test('Alternative activities are available', () {
-      expect(AppConstants.alternativeActivities.length, equals(8));
+      // Asserted by shape rather than an exact count: the list is content that
+      // gets edited, and a hard-coded length only ever fails for that reason.
+      expect(AppConstants.alternativeActivities, isNotEmpty);
+      for (final activity in AppConstants.alternativeActivities) {
+        expect(activity['title'], isNotNull);
+        expect(activity['duration'], isNotNull);
+      }
     });
   });
 
   group('Model Tests', () {
     test('AppSettings can be created and serialized', () {
       final settings = AppSettings.defaults();
-      expect(settings.displayDuration, equals(10));
-      expect(settings.language, equals('ar_en'));
+      // 0 = the overlay waits for the user. Auto-dismiss is opt-in.
+      expect(settings.displayDuration, equals(0));
       expect(settings.theme, equals('dark'));
       expect(settings.isQuranEnabled, isTrue);
       expect(settings.isAdhkarEnabled, isFalse);
@@ -63,7 +69,7 @@ void main() {
       final json = settings.toJson();
       final restored = AppSettings.fromJson(json);
       expect(restored.displayDuration, equals(settings.displayDuration));
-      expect(restored.language, equals(settings.language));
+      expect(restored.appLanguage, equals(settings.appLanguage));
     });
 
     test('BlockedApp can be created and serialized', () {

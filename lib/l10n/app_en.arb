@@ -90,6 +90,18 @@
   "prayerHighLatRuleHint": "Applies to regions above ~48°N (Europe, Canada, Russia, etc.)",
   "prayerWidgetRefreshFailed": "Could not update prayer times. Check location in settings.",
   "prayerWidgetRefreshLocationUnavailable": "Location unavailable. Using stored location or set location in settings.",
+  "overlayDisplayDurationTitle": "Close the reminder automatically",
+  "overlayDisplayDurationManual": "Keep it until I close it",
+  "overlayDisplayDurationSeconds": "After {seconds} seconds",
+  "@overlayDisplayDurationSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "overlayEnabledLabel": "Enable reminder overlay",
+  "overlayEnabledHint": "Turn off to stop the reminder screen from appearing over blocked apps. Prayer times and notifications keep working.",
   "showOverlayDuringUsageLabel": "Show overlay during app usage",
   "showOverlayDuringUsageHint": "Show the overlay again while you stay in the blocked app, using the same interval above (e.g. every 10 min)",
   "settingsTitle": "Settings",

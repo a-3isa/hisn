@@ -256,6 +256,11 @@ class StorageService {
       );
       await prefs.setBool('adhan_muted', settings.adhanMuted);
       await prefs.setBool('adhan_vibrate', settings.adhanVibrate);
+      await prefs.setBool('overlay_enabled', settings.overlayEnabled);
+      await prefs.setInt(
+        'overlay_display_duration_seconds',
+        settings.displayDuration,
+      );
       await prefs.setBool(
         'show_overlay_during_usage',
         settings.showOverlayDuringUsage,
@@ -376,6 +381,14 @@ class StorageService {
         );
         await _nativePrefs!.setBool('adhan_muted', settings.adhanMuted);
         await _nativePrefs!.setBool('adhan_vibrate', settings.adhanVibrate);
+        await _nativePrefs!.setBool(
+          'overlay_enabled',
+          settings.overlayEnabled,
+        );
+        await _nativePrefs!.setInt(
+          'overlay_display_duration_seconds',
+          settings.displayDuration,
+        );
         await _nativePrefs!.setBool(
           'show_overlay_during_usage',
           settings.showOverlayDuringUsage,

@@ -102,13 +102,14 @@ void main() {
     test('getReadingProgress includes content viewed counts', () {
       final service = AnalyticsService();
       
-      // Record some content views
-      final stats = StorageService.loadStatistics();
-      stats.recordInterruption(
+      // Record some content views. UserStatistics is immutable, so each call
+      // returns a new instance that has to be carried forward.
+      var stats = StorageService.loadStatistics();
+      stats = stats.recordInterruption(
         closedApp: false,
         contentId: 'quran_1:1',
       );
-      stats.recordInterruption(
+      stats = stats.recordInterruption(
         closedApp: false,
         contentId: 'supplication_1',
       );

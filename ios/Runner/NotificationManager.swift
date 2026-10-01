@@ -6,6 +6,10 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     private let contentReminderCategoryId = "HESN_CONTENT_REMINDER"
     private let prayerReminderCategoryId = "HESN_PRAYER_REMINDER"
+    /// All content-reminder request identifiers share this prefix (single legacy id
+    /// "hesn_content_reminder" plus batch ids "hesn_content_reminder_b0..N") so they
+    /// can be cleared as a group on foreground.
+    static let contentReminderIdPrefix = "hesn_content_reminder"
     private let flutterChannel: FlutterMethodChannel
     /// Channel to notify Flutter when content reminder notification is consumed.
     var contentNotificationChannel: FlutterMethodChannel?
@@ -132,6 +136,89 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     if let adhkarId = userInfo["adhkarId"] as? Int { payload["adhkarId"] = adhkarId }
                     AppGroupManager.enqueueStatsEvent(type: "notification_shown", userInfo: payload)
                 }
+            }
+        }
+    }
+
+    /// Remove every pending content-reminder request (legacy single + batch).
+    /// Called on foreground so queued reminders don't surface as banners while
+    /// the app is active.
+    func removePendingContentReminders() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let ids = requests
+                .map { $0.identifier }
+                .filter { $0.hasPrefix(NotificationManager.contentReminderIdPrefix) }
+            if !ids.isEmpty {
+                center.removePendingNotificationRequests(withIdentifiers: ids)
+            }
+        }
+    }
+
+    /// Schedule a batch of future content reminders, each with its own delay and
+    /// payload. iOS keeps delivering these even after the app is force-quit, which
+    /// the single-shot path could not. Each item: title, body, delaySeconds, userInfo.
+    func scheduleContentNotificationBatch(items: [[String: Any]], completion: (() -> Void)? = nil) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            guard status == .authorized || status == .provisional || status == .ephemeral else {
+                print("Content batch skipped: authorization status \(status.rawValue)")
+                completion?()
+                return
+            }
+            center.getPendingNotificationRequests { pending in
+                // Clear any prior content reminders so re-scheduling at each pause
+                // does not accumulate duplicates.
+                let stale = pending
+                    .map { $0.identifier }
+                    .filter { $0.hasPrefix(NotificationManager.contentReminderIdPrefix) }
+                if !stale.isEmpty {
+                    center.removePendingNotificationRequests(withIdentifiers: stale)
+                }
+
+                var scheduled = 0
+                for (index, item) in items.enumerated() {
+                    guard let title = item["title"] as? String,
+                          let body = item["body"] as? String,
+                          let delaySeconds = item["delaySeconds"] as? Int else { continue }
+                    let userInfo = (item["userInfo"] as? [String: Any]) ?? ["type": "content_reminder"]
+
+                    let content = UNMutableNotificationContent()
+                    content.title = self.sanitizeContentText(title)
+                    if let subtitle = item["subtitle"] as? String, !subtitle.isEmpty {
+                        content.subtitle = self.sanitizeContentText(subtitle)
+                    }
+                    content.body = self.sanitizeContentText(body)
+                    content.sound = .default
+                    content.userInfo = userInfo
+                    content.categoryIdentifier = self.contentReminderCategoryId
+
+                    let delay = TimeInterval(max(1, delaySeconds))
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+                    let id = "\(NotificationManager.contentReminderIdPrefix)_b\(index)"
+                    let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+                    center.add(request) { error in
+                        if let error = error {
+                            print("Error scheduling batch content item \(index): \(error)")
+                        }
+                    }
+                    scheduled += 1
+                }
+
+                if scheduled > 0 {
+                    AppGroupManager.markContentSurfaceShown()
+                    // Count one "shown" per scheduling cycle for the soonest item
+                    // (parity with the prior single-shot path's stats behaviour).
+                    // Use buildStatsPayload so the userInfo's own "type" key does not
+                    // clobber the "notification_shown" event type.
+                    if let first = items.first, let ui = first["userInfo"] as? [String: Any] {
+                        let payload = self.buildStatsPayload(from: ui)
+                        AppGroupManager.enqueueStatsEvent(type: "notification_shown", userInfo: payload)
+                    }
+                }
+                print("Scheduled \(scheduled) content reminders (batch)")
+                completion?()
             }
         }
     }

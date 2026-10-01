@@ -256,11 +256,14 @@ class _InterventionOverlayScreenState extends State<InterventionOverlayScreen>
   Widget build(BuildContext context) {
     // Premium Glassmorphism UI
     return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Bar colours are deliberately omitted: statusBarColor and
+      // systemNavigationBarColor map to Window.setStatusBarColor /
+      // setNavigationBarColor, both deprecated in Android 15 and flagged by Play
+      // Console. Under edge-to-edge the bars are already transparent, so only the
+      // icon brightness still needs setting.
       value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
         statusBarIconBrightness:
             Brightness.dark, // Dark icons for light background
-        systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(

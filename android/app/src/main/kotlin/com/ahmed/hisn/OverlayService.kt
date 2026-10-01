@@ -71,6 +71,7 @@ class OverlayService : Service() {
     @Volatile private var isDestroyed = false
     private var overlayRenderCompleted = false
     private var overlayRenderTimeoutRunnable: Runnable? = null
+    private var autoDismissRunnable: Runnable? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val OVERLAY_RENDER_TIMEOUT_MS = 10_000L
     // Timestamp (elapsedRealtime) when the overlay card became visible.
@@ -110,6 +111,34 @@ class OverlayService : Service() {
     private fun cancelOverlayRenderTimeout() {
         overlayRenderTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
         overlayRenderTimeoutRunnable = null
+    }
+
+    /**
+     * Close the overlay by itself after the user-configured display duration.
+     * A duration of 0 (the default) means the overlay waits for the user.
+     */
+    private fun scheduleAutoDismiss() {
+        cancelAutoDismiss()
+        val prefs = applicationContext.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val seconds = try {
+            prefs.getInt(Constants.PrefKeys.OVERLAY_DISPLAY_DURATION_SECONDS, 0)
+        } catch (_: ClassCastException) {
+            prefs.getLong(Constants.PrefKeys.OVERLAY_DISPLAY_DURATION_SECONDS, 0L).toInt()
+        }
+        if (seconds <= 0) return
+        autoDismissRunnable = Runnable {
+            if (isDestroyed || overlayView == null || dismissInProgress) {
+                return@Runnable
+            }
+            Log.d(TAG, "Auto-dismissing overlay after ${seconds}s display duration")
+            dismiss()
+        }
+        mainHandler.postDelayed(autoDismissRunnable!!, seconds * 1000L)
+    }
+
+    private fun cancelAutoDismiss() {
+        autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        autoDismissRunnable = null
     }
     
     /**
@@ -457,6 +486,8 @@ class OverlayService : Service() {
                         overlayRenderCompleted = true
                         overlayShownAtMs = android.os.SystemClock.elapsedRealtime()
                         cancelOverlayRenderTimeout()
+                        // Start counting only once the card is actually on screen.
+                        scheduleAutoDismiss()
 
                         container.post {
                             container.requestFocus()
@@ -537,10 +568,11 @@ class OverlayService : Service() {
         finalizeOverlayProgressIfRead()
         dismissInProgress = true
         cancelOverlayRenderTimeout()
-        
+        cancelAutoDismiss()
+
         val view = overlayView
         overlayView = null
-        
+
         // Hide immediately so no flash on removal
         if (view != null) {
             view.alpha = 0f
@@ -582,7 +614,8 @@ class OverlayService : Service() {
         finalizeOverlayProgressIfRead()
         dismissInProgress = true
         cancelOverlayRenderTimeout()
-        
+        cancelAutoDismiss()
+
         val view = overlayView
         overlayView = null
         if (view != null) {
@@ -1478,6 +1511,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         isDestroyed = true
         cancelOverlayRenderTimeout()
+        cancelAutoDismiss()
         super.onDestroy()
         try {
             if (overlayView != null) {

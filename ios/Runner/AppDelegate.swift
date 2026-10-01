@@ -13,6 +13,7 @@ import WidgetKit
 #endif
   var notificationManager: NotificationManager?
   private var statsChannel: FlutterMethodChannel?
+  private var contentSchedulingBgTask: UIBackgroundTaskIdentifier = .invalid
   private let prayerNotificationScheduler = PrayerNotificationScheduler()
 
   private var locationManager: CLLocationManager?
@@ -149,6 +150,40 @@ import WidgetKit
                 interruptionIntervalMinutes: interruptionIntervalMinutes
             )
             result(nil)
+        } else if call.method == "scheduleContentNotificationBatch" {
+            guard let args = call.arguments as? [String: Any],
+                  let items = args["items"] as? [[String: Any]] else {
+                result(FlutterError(code: "INVALID_ARGS", message: "items required", details: nil))
+                return
+            }
+            if let allowed = args["allowedTypes"] as? [String] {
+                AppGroupManager.writeAllowedContentTypes(allowed)
+            }
+            // Persist the soonest item to the App Group so cold-start / silent-push
+            // replay still has a current payload once the batch is exhausted.
+            if let first = items.first,
+               let title = first["title"] as? String,
+               let body = first["body"] as? String,
+               let intervalMinutes = args["intervalMinutes"] as? Int {
+                let userInfo = (first["userInfo"] as? [String: Any]) ?? ["type": "content_reminder"]
+                let lastDismissTime = (args["lastDismissTime"] as? Int) ?? 0
+                let interruptionIntervalMinutes = args["interruptionIntervalMinutes"] as? Int ?? 0
+                AppGroupManager.writeContentNotification(
+                    title: title, body: body, userInfo: userInfo,
+                    intervalMinutes: intervalMinutes, lastDismissTime: Int64(lastDismissTime),
+                    showDuringUsage: args["showDuringUsage"] as? Bool ?? false,
+                    interruptionIntervalMinutes: interruptionIntervalMinutes
+                )
+            }
+            notifManager.scheduleContentNotificationBatch(items: items) { [weak self] in
+                self?.endContentSchedulingBackgroundTask()
+            }
+            result(nil)
+        } else if call.method == "setAllowedContentTypes" {
+            if let allowed = (call.arguments as? [String: Any])?["allowedTypes"] as? [String] {
+                AppGroupManager.writeAllowedContentTypes(allowed)
+            }
+            result(nil)
         } else {
             result(FlutterMethodNotImplemented)
         }
@@ -167,12 +202,39 @@ import WidgetKit
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  override func applicationDidEnterBackground(_ application: UIApplication) {
+    // Hold a short background assertion so the Flutter pause handler has time to
+    // build and schedule the full content-notification batch (DB reads per item)
+    // before iOS suspends the app. Ended in the batch channel completion.
+    beginContentSchedulingBackgroundTask()
+    super.applicationDidEnterBackground(application)
+  }
+
+  private func beginContentSchedulingBackgroundTask() {
+    endContentSchedulingBackgroundTask()
+    contentSchedulingBgTask = UIApplication.shared.beginBackgroundTask(
+      withName: "HesnContentBatchScheduling"
+    ) { [weak self] in
+      self?.endContentSchedulingBackgroundTask()
+    }
+  }
+
+  private func endContentSchedulingBackgroundTask() {
+    if contentSchedulingBgTask != .invalid {
+      UIApplication.shared.endBackgroundTask(contentSchedulingBgTask)
+      contentSchedulingBgTask = .invalid
+    }
+  }
+
   override func applicationDidBecomeActive(_ application: UIApplication) {
     // Cancel any pending content/during-usage reminders so they don't fire
     // while the app is in the foreground.  The Flutter resume handler clears
     // the "showing" flag so the next background cycle will reschedule.
+    // Clear queued content reminders (single + batch) so they don't surface as
+    // banners while foreground; the next pause reschedules a fresh batch.
+    notificationManager?.removePendingContentReminders()
     UNUserNotificationCenter.current().removePendingNotificationRequests(
-      withIdentifiers: ["hesn_content_reminder", "hesn_blocked_app_during_usage"]
+      withIdentifiers: ["hesn_blocked_app_during_usage"]
     )
     _ = processQueuedStatsEvents(notifyFlutter: true)
     super.applicationDidBecomeActive(application)
@@ -196,6 +258,9 @@ import WidgetKit
 
   private func scheduleContentNotificationFromAppGroupIfEligible(notificationManager: NotificationManager) {
     guard let data = AppGroupManager.readContentNotification() else { return }
+    // Respect current content-type settings; never replay a payload whose type the
+    // user has since disabled (e.g. zekr after switching to Quran-only).
+    if !AppGroupManager.isContentTypeAllowed(data.userInfo["contentType"] as? String) { return }
     let intervalMs = Int64(data.intervalMinutes) * 60 * 1000
     let crossTypeMinutes: Int = {
       if data.interruptionIntervalMinutes <= 0 || data.intervalMinutes <= 0 {

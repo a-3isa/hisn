@@ -34,11 +34,24 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   // ─── Alignment threshold in degrees ───
   static const double _alignmentThreshold = 5.0;
 
+  /// Start a position request whose failure can never escape to the zone.
+  ///
+  /// `determinePosition` throws for expected conditions (GPS off, permission
+  /// denied). The FutureBuilder only attaches after the next build, so a future
+  /// that fails before then has no listener and Flutter reports it as a fatal
+  /// uncaught error. Registering a no-op handler up front marks it handled; the
+  /// FutureBuilder still receives the error and renders the retry UI.
+  Future<Position> _requestPosition() {
+    final future = _locationService.determinePosition();
+    future.then<void>((_) {}, onError: (Object _) {});
+    return future;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _positionFuture = _locationService.determinePosition();
+    _positionFuture = _requestPosition();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         setState(() => _showCalibration = true);
@@ -58,7 +71,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     // enabled GPS while away.
     if (state == AppLifecycleState.resumed && mounted) {
       setState(() {
-        _positionFuture = _locationService.determinePosition();
+        _positionFuture = _requestPosition();
       });
     }
   }
@@ -263,7 +276,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                   HapticFeedback.lightImpact();
                   setState(() {
                     _smoothedHeading = null;
-                    _positionFuture = _locationService.determinePosition();
+                    _positionFuture = _requestPosition();
                   });
                 },
                 icon: const Icon(Icons.refresh_rounded),

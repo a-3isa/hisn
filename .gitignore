@@ -10,6 +10,10 @@
 .windsurf/
 .factory/
 skills-lock.json
+
+# Gradle build caches - regenerated locally, must never be tracked
+.gradle/
+android/gradle_user_home/
 .atom/
 .build/
 .buildlog/
@@ -76,8 +80,12 @@ Thumbs.db
 # Local emulator validation artifacts
 emulator-validation.log
 emulator-validation.err.log
+
 designer_handoff/
 *.apk
 *.ipa
 *.aab
 *.zip
+
+# graphify knowledge graph (rebuilt locally by the post-commit hook)
+graphify-out/

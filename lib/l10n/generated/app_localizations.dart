@@ -590,6 +590,36 @@ abstract class AppLocalizations {
   /// **'Location unavailable. Using stored location or set location in settings.'**
   String get prayerWidgetRefreshLocationUnavailable;
 
+  /// No description provided for @overlayDisplayDurationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the reminder automatically'**
+  String get overlayDisplayDurationTitle;
+
+  /// No description provided for @overlayDisplayDurationManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it until I close it'**
+  String get overlayDisplayDurationManual;
+
+  /// No description provided for @overlayDisplayDurationSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'After {seconds} seconds'**
+  String overlayDisplayDurationSeconds(int seconds);
+
+  /// No description provided for @overlayEnabledLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable reminder overlay'**
+  String get overlayEnabledLabel;
+
+  /// No description provided for @overlayEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off to stop the reminder screen from appearing over blocked apps. Prayer times and notifications keep working.'**
+  String get overlayEnabledHint;
+
   /// No description provided for @showOverlayDuringUsageLabel.
   ///
   /// In en, this message translates to:

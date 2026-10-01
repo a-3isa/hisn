@@ -274,6 +274,18 @@ class AppMonitorService extends ChangeNotifier {
     }
   }
 
+  /// Record an absent platform channel without treating it as an error.
+  ///
+  /// `MissingPluginException` on this channel means we are running in a
+  /// background isolate that has no plugin registrant — a normal condition for
+  /// the FCM background handler, not a fault worth a Crashlytics report.
+  void _logMissingChannel(String method) {
+    ErrorHandler.logWarning(
+      '[AppMonitorService] Channel unavailable for $method '
+      '(background isolate without plugin registrant)',
+    );
+  }
+
   /// Fetch native health metrics and log them to local analytics.
   Future<void> logNativeServiceHealthSnapshot() async {
     if (!Platform.isAndroid) return;
@@ -288,6 +300,8 @@ class AppMonitorService extends ChangeNotifier {
         metrics[key.toString()] = value;
       });
       AnalyticsService().logServiceHealthSnapshot(metrics);
+    } on MissingPluginException {
+      _logMissingChannel('getServiceHealthMetrics');
     } catch (e) {
       ErrorHandler.logError(
         '[AppMonitorService] Error reading native health metrics: $e',
@@ -319,6 +333,11 @@ class AppMonitorService extends ChangeNotifier {
         ); // Ensure handler is set
         return;
       }
+    } on MissingPluginException {
+      // Expected: background isolates (FCM handler, WorkManager callbacks) have
+      // no plugin registrant, so this channel does not exist there. Reporting it
+      // as an error floods Crashlytics on every background wake.
+      _logMissingChannel('isMonitorServiceRunning');
     } catch (e) {
       // Ignore error and proceed
       ErrorHandler.logError(
@@ -785,9 +804,14 @@ class AppMonitorService extends ChangeNotifier {
       print('[AppMonitorService] Starting fresh app fetch');
     }
 
+    // includeAppIcons stays false: with it enabled every launchable app's
+    // full-resolution icon crossed the platform channel in a single reply, and
+    // on devices with many apps that message was large enough to OOM inside
+    // StandardMessageCodec.writeBytes. Icons are now loaded per package, on
+    // demand, by the widgets that display them (see AppIcon / _preloadAppIcons).
     _fetchFuture =
         DeviceApps.getInstalledApplications(
-              includeAppIcons: true,
+              includeAppIcons: false,
               includeSystemApps: true,
               onlyAppsWithLaunchIntent: true,
             )

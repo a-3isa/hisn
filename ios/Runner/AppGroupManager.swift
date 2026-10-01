@@ -129,6 +129,28 @@ class AppGroupManager {
     private static let KEY_SHOW_DURING_USAGE = "show_during_usage"
     private static let KEY_BLOCKED_BUNDLE_IDS = "blocked_apps_bundle_ids"
     private static let KEY_STATS_EVENTS_QUEUE = "stats_events_queue"
+    private static let KEY_ALLOWED_CONTENT_TYPES = "content_allowed_types"
+
+    // MARK: - Allowed content types (settings guard)
+    // Flutter writes the currently enabled content types ("quran" / "hisn") so the
+    // native cold-start / silent-push replay never re-posts a stale payload whose
+    // type the user has since disabled (e.g. zekr after switching to Quran-only).
+    static func writeAllowedContentTypes(_ types: [String]) {
+        getUserDefaults()?.set(types, forKey: KEY_ALLOWED_CONTENT_TYPES)
+    }
+
+    static func readAllowedContentTypes() -> [String] {
+        getUserDefaults()?.stringArray(forKey: KEY_ALLOWED_CONTENT_TYPES) ?? []
+    }
+
+    /// Returns true when the type is permitted by current settings. If no
+    /// constraint has been recorded yet, allow (fail-open for first launch).
+    static func isContentTypeAllowed(_ type: String?) -> Bool {
+        let allowed = readAllowedContentTypes()
+        if allowed.isEmpty { return true }
+        guard let type = type else { return true }
+        return allowed.contains(type)
+    }
 
     static func writeContentNotification(
         title: String,
@@ -140,10 +162,10 @@ class AppGroupManager {
         interruptionIntervalMinutes: Int = 0
     ) {
         let defaults = getUserDefaults()
-        let sanitizedTitle = title.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
-        let sanitizedBody = body.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
-        defaults?.set(sanitizedTitle, forKey: KEY_CONTENT_TITLE)
-        defaults?.set(sanitizedBody, forKey: KEY_CONTENT_BODY)
+        // Store verbatim; Flutter already applies the adhkar-only paren rule
+        // (parity with Android, which keeps Quran text unmodified).
+        defaults?.set(title, forKey: KEY_CONTENT_TITLE)
+        defaults?.set(body, forKey: KEY_CONTENT_BODY)
         defaults?.set(try? JSONSerialization.data(withJSONObject: userInfo), forKey: KEY_CONTENT_USERINFO)
         defaults?.set(intervalMinutes, forKey: KEY_INTERVAL_MINUTES)
         defaults?.set(interruptionIntervalMinutes, forKey: KEY_INTERRUPTION_INTERVAL_MINUTES)

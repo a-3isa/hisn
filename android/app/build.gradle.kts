@@ -18,6 +18,50 @@ plugins {
     // END: FlutterFire Configuration
 }
 
+// ---------------------------------------------------------------------------
+// Auto-incrementing versionCode
+//
+// `flutter build appbundle --release` (and assembleRelease) bumps the counter in
+// android/version.properties, so every release artifact gets a fresh versionCode
+// that Play will accept — no manual pubspec edit needed. Debug/profile builds
+// reuse the current value so they don't burn numbers.
+//
+// versionName still comes from pubspec.yaml: bump that only when you want a new
+// public version. Keep version.properties committed so the counter stays in sync
+// across machines.
+// ---------------------------------------------------------------------------
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties()
+if (versionPropsFile.exists()) {
+    FileInputStream(versionPropsFile).use { versionProps.load(it) }
+}
+
+val storedVersionCode = versionProps.getProperty("versionCode")?.trim()?.toIntOrNull()
+    ?: flutter.versionCode
+
+val isReleaseBuild = gradle.startParameter.taskNames.any { taskName ->
+    val name = taskName.lowercase()
+    name.contains("bundlerelease") || name.contains("assemblerelease")
+}
+
+val nextVersionCode = if (isReleaseBuild) storedVersionCode + 1 else storedVersionCode
+
+if (isReleaseBuild) {
+    // Written explicitly rather than via Properties.store() so the explanatory
+    // comments survive every release build.
+    versionPropsFile.writeText(
+        """
+        # Android versionCode counter - auto-incremented by release builds.
+        #
+        # Set this to the versionCode currently live on Google Play; the next
+        # release build uses this value + 1. Keep this file committed so the
+        # counter stays in sync across machines.
+        versionCode=$nextVersionCode
+        """.trimIndent() + "\n"
+    )
+    println("versionCode auto-incremented to $nextVersionCode")
+}
+
 android {
     namespace = "com.ahmed.hisn"
     compileSdk = 36
@@ -35,8 +79,8 @@ android {
     defaultConfig {
         applicationId = "com.ahmed.hisn"
         minSdk = flutter.minSdkVersion // Firebase requires minSdk >= 19 (for some features) or 21. Standard 23 covers all.
-        targetSdk = 35
-        versionCode = flutter.versionCode
+        targetSdk = 36
+        versionCode = nextVersionCode
         versionName = flutter.versionName
         multiDexEnabled = true
     }
@@ -71,6 +115,20 @@ android {
 }
 
 dependencies {
+    constraints {
+        // shared_preferences pulls androidx.datastore in transitively, and its
+        // prebuilt libdatastore_shared_counter.so is what Play Console flags for
+        // 16 KB page support. 1.2.0 ships PT_LOAD p_align=0x4000 on every ABI
+        // (verified against the .aar); this floor stops a transitive downgrade
+        // from silently reintroducing an unaligned build.
+        implementation("androidx.datastore:datastore-core:1.2.0") {
+            because("16 KB page alignment for libdatastore_shared_counter.so")
+        }
+        implementation("androidx.datastore:datastore-preferences:1.2.0") {
+            because("16 KB page alignment for libdatastore_shared_counter.so")
+        }
+    }
+
     // Google Play Services for Location
     implementation("com.google.android.gms:play-services-location:21.0.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
