@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
@@ -10,6 +11,7 @@ import 'package:geolocator/geolocator.dart';
 import '../services/location_service.dart';
 import '../utils/constants.dart';
 import '../utils/locale_helper.dart';
+import '../utils/qibla_math.dart';
 import '../widgets/calibration_overlay.dart';
 import '../widgets/compass_custompainter.dart';
 import '../widgets/kaaba_widget.dart';
@@ -24,34 +26,55 @@ class QiblaScreen extends StatefulWidget {
 class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   final LocationService _locationService = LocationService();
 
-  Future<Position>? _positionFuture;
-  bool _wasAligned = false;
-  bool _showCalibration = false;
+  // ─── Location state ───
+  Position? _position;
+  LocationServiceException? _locationError;
+  bool _loadInFlight = false;
 
-  // Compass smoothing state
-  double? _smoothedHeading;
+  // ─── Derived from the position ───
+  /// Qibla bearing, degrees clockwise from TRUE north.
+  double _qiblaDirection = 0;
+
+  /// Magnetic declination, degrees east of true north.
+  double _declination = 0;
+
+  // ─── Compass state ───
+  StreamSubscription<CompassEvent>? _compassSub;
+  String? _compassError;
+  bool _noSensor = false;
+  bool _lowAccuracy = false;
+
+  /// Smoothed heading in TRUE-north degrees, normalised to [0, 360).
+  double? _heading;
+
+  /// The same heading, unwrapped across the 360°/0° boundary. It only drives
+  /// the dial animation: tweening a normalised 359° → 1° would spin the dial
+  /// back through 180°, whereas the unwrapped value moves by the 2° actually
+  /// turned. Rotation is periodic, so the painted result is identical.
+  double _dialAngle = 0;
+
+  bool _isAligned = false;
+  bool _showCalibration = false;
 
   // ─── Alignment threshold in degrees ───
   static const double _alignmentThreshold = 5.0;
 
-  /// Start a position request whose failure can never escape to the zone.
-  ///
-  /// `determinePosition` throws for expected conditions (GPS off, permission
-  /// denied). The FutureBuilder only attaches after the next build, so a future
-  /// that fails before then has no listener and Flutter reports it as a fatal
-  /// uncaught error. Registering a no-op handler up front marks it handled; the
-  /// FutureBuilder still receives the error and renders the retry UI.
-  Future<Position> _requestPosition() {
-    final future = _locationService.determinePosition();
-    future.then<void>((_) {}, onError: (Object _) {});
-    return future;
-  }
+  /// Once aligned, stay aligned until the error exceeds this, so sensor jitter
+  /// on the edge of the window does not flicker the indicator and haptics.
+  static const double _alignmentExitThreshold = 8.0;
+
+  /// Low-pass weight of the newest reading (0.3 = 70 % previous + 30 % new).
+  static const double _smoothingFactor = 0.3;
+
+  /// iOS reports compass accuracy as plus/minus degrees (negative = invalid).
+  /// Android reports none, so this never fires there.
+  static const double _poorAccuracyDegrees = 25.0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _positionFuture = _requestPosition();
+    _loadPosition();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         setState(() => _showCalibration = true);
@@ -62,42 +85,142 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _compassSub?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // When user returns to the app, refresh location in case they
-    // enabled GPS while away.
+    // When the user returns (for example from Settings after enabling GPS),
+    // refresh the location. With a fix on screen the refresh is silent so the
+    // compass does not flash back to the loading state.
     if (state == AppLifecycleState.resumed && mounted) {
+      _loadPosition(silent: _position != null);
+    }
+  }
+
+  // ─── Location ───
+
+  /// Requests a position. Never throws: failures land in [_locationError].
+  ///
+  /// Only one request runs at a time. The permission dialog backgrounds the
+  /// app, and the resume that follows would otherwise start a second request
+  /// while the first is still waiting on the dialog.
+  Future<void> _loadPosition({bool silent = false}) async {
+    if (_loadInFlight) return;
+    _loadInFlight = true;
+    if (!silent && mounted) {
       setState(() {
-        _positionFuture = _requestPosition();
+        _locationError = null;
+        _position = null;
       });
     }
+
+    try {
+      final position = await _locationService.determinePosition();
+      if (!mounted) return;
+      _applyPosition(position);
+    } on LocationServiceException catch (e) {
+      _handleLocationFailure(e, silent: silent);
+    } catch (e) {
+      _handleLocationFailure(
+        LocationServiceException(LocationError.unknown, '$e'),
+        silent: silent,
+      );
+    } finally {
+      _loadInFlight = false;
+    }
   }
 
-  // ─── Compass heading smoother ───
-  /// Applies a low-pass filter that correctly handles the 360°/0° boundary.
-  double _smoothHeading(double rawHeading) {
-    if (_smoothedHeading == null) {
-      _smoothedHeading = rawHeading;
-      return rawHeading;
+  void _handleLocationFailure(
+    LocationServiceException error, {
+    required bool silent,
+  }) {
+    if (!mounted) return;
+    // A silent refresh must not replace a working compass with an error.
+    if (silent && _position != null) return;
+    setState(() {
+      _position = null;
+      _locationError = error;
+    });
+  }
+
+  void _applyPosition(Position position) {
+    final qibla = Qibla(Coordinates(position.latitude, position.longitude));
+    final declination = QiblaMath.magneticDeclination(
+      position.latitude,
+      position.longitude,
+      altitudeMeters: position.altitude,
+    );
+    setState(() {
+      _position = position;
+      _locationError = null;
+      _qiblaDirection = qibla.direction;
+      _declination = declination;
+    });
+    _startCompass();
+  }
+
+  // ─── Compass ───
+
+  void _startCompass() {
+    if (_compassSub != null) return;
+    final stream = FlutterCompass.events;
+    if (stream == null) {
+      setState(() => _noSensor = true);
+      return;
+    }
+    _compassSub = stream.listen(
+      _onCompassEvent,
+      onError: (Object error) {
+        if (mounted) setState(() => _compassError = error.toString());
+      },
+    );
+  }
+
+  void _onCompassEvent(CompassEvent event) {
+    if (!mounted) return;
+    final magnetic = event.heading;
+    if (magnetic == null) {
+      if (!_noSensor) setState(() => _noSensor = true);
+      return;
     }
 
-    // Compute shortest-arc delta (handles wraparound)
-    double delta = rawHeading - _smoothedHeading!;
-    if (delta > 180) delta -= 360;
-    if (delta < -180) delta += 360;
+    // The Qibla bearing is relative to true north; the sensor reads magnetic.
+    final target = QiblaMath.toTrueHeading(magnetic, _declination);
 
-    // 70 % previous + 30 % new  →  smooth without lag
-    _smoothedHeading = (_smoothedHeading! + delta * 0.3) % 360;
-    return _smoothedHeading!;
-  }
+    final previous = _heading;
+    final double heading;
+    if (previous == null) {
+      heading = target;
+      _dialAngle = target;
+    } else {
+      // Low-pass along the shortest arc so 359° → 1° does not average to 180°.
+      final step = QiblaMath.shortestDelta(previous, target) * _smoothingFactor;
+      heading = QiblaMath.normalize(previous + step);
+      _dialAngle += step;
+    }
 
-  /// Proper angular difference that handles 360°/0° wraparound.
-  static double _angularDifference(double a, double b) {
-    double diff = ((a - b) % 360 + 360) % 360;
-    return diff > 180 ? 360 - diff : diff;
+    final difference = QiblaMath.angularDifference(heading, _qiblaDirection);
+    final aligned = _isAligned
+        ? difference < _alignmentExitThreshold
+        : difference < _alignmentThreshold;
+    if (aligned && !_isAligned) {
+      HapticFeedback.mediumImpact();
+      Future.delayed(const Duration(milliseconds: 100), () {
+        if (mounted && _isAligned) HapticFeedback.lightImpact();
+      });
+    }
+
+    final accuracy = event.accuracy;
+    setState(() {
+      _noSensor = false;
+      _compassError = null;
+      _heading = heading;
+      _isAligned = aligned;
+      _lowAccuracy =
+          accuracy != null && (accuracy < 0 || accuracy > _poorAccuracyDegrees);
+    });
   }
 
   // ================================================================
@@ -114,14 +237,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         children: [
           _buildBackground(
             child: SafeArea(
-              child: FutureBuilder<Position>(
-                future: _positionFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) return _buildErrorState();
-                  if (!snapshot.hasData) return _buildLoadingState();
-                  return _buildCompassView(snapshot.data!);
-                },
-              ),
+              child: _buildBody(),
             ),
           ),
           if (_showCalibration)
@@ -134,6 +250,13 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  Widget _buildBody() {
+    final failure = _locationError;
+    if (failure != null) return _buildErrorState(failure);
+    if (_position == null) return _buildLoadingState();
+    return _buildCompassView();
   }
 
   // ─── AppBar ───
@@ -200,7 +323,70 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   // ─── Error State ───
 
-  Widget _buildErrorState() {
+  Widget _buildErrorState(LocationServiceException failure) {
+    final ar = LocaleHelper.isArabic;
+
+    final IconData icon;
+    final String title;
+    final String message;
+    String? settingsLabel;
+    Future<void> Function()? openSettings;
+
+    switch (failure.error) {
+      case LocationError.serviceDisabled:
+        icon = Icons.location_off_rounded;
+        title = ar ? 'يرجى تفعيل خدمة الموقع' : 'Please enable location services';
+        message = ar
+            ? 'نحتاج إلى موقعك لتحديد اتجاه القبلة بدقة'
+            : 'We need your location to accurately determine Qibla direction';
+        settingsLabel = ar ? 'فتح إعدادات الموقع' : 'Open location settings';
+        openSettings = _locationService.openLocationSettings;
+      case LocationError.permissionDenied:
+        icon = Icons.location_disabled_rounded;
+        title = ar ? 'مطلوب إذن الموقع' : 'Location permission needed';
+        message = ar
+            ? 'اسمح بالوصول إلى الموقع لتحديد اتجاه القبلة'
+            : 'Allow location access so we can work out the Qibla direction';
+      case LocationError.permissionDeniedForever:
+        icon = Icons.location_disabled_rounded;
+        title = ar ? 'تم رفض إذن الموقع' : 'Location permission is blocked';
+        message = ar
+            ? 'فعّل إذن الموقع لهذا التطبيق من الإعدادات'
+            : 'Enable the location permission for this app in Settings';
+        settingsLabel = ar ? 'فتح إعدادات التطبيق' : 'Open app settings';
+        openSettings = _locationService.openSettings;
+      case LocationError.timeout:
+        icon = Icons.gps_not_fixed_rounded;
+        title = ar ? 'تعذر تحديد موقعك' : "Couldn't find your location";
+        message = ar
+            ? 'تأكد من تشغيل GPS وحاول مرة أخرى، ويفضل في مكان مفتوح'
+            : 'Make sure GPS is on and try again, ideally outdoors';
+      case LocationError.unknown:
+        icon = Icons.error_outline_rounded;
+        title = ar ? 'تعذر الحصول على الموقع' : "Couldn't get your location";
+        message = ar
+            ? 'حدث خطأ غير متوقع. حاول مرة أخرى'
+            : 'Something went wrong. Please try again';
+    }
+
+    final labelStyle = TextStyle(
+      fontFamily: ar ? 'Amiri' : 'Inter',
+      fontWeight: FontWeight.w600,
+      fontSize: 16,
+    );
+    final primaryStyle = ElevatedButton.styleFrom(
+      backgroundColor: AppConstants.secondaryGold,
+      foregroundColor: AppConstants.backgroundDark,
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: 8,
+      shadowColor: AppConstants.secondaryGold.withValues(alpha: 0.4),
+    );
+    void retry() {
+      HapticFeedback.lightImpact();
+      _loadPosition();
+    }
+
     return Center(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0.0, end: 1.0),
@@ -209,7 +395,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         builder: (context, value, child) {
           return Transform.scale(
             scale: value,
-            child: Opacity(opacity: value, child: child),
+            child: Opacity(opacity: value.clamp(0.0, 1.0), child: child),
           );
         },
         child: Container(
@@ -239,71 +425,58 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                   color: AppConstants.error.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.location_off_rounded,
-                  color: AppConstants.error,
-                  size: 56,
-                ),
+                child: Icon(icon, color: AppConstants.error, size: 56),
               ),
               const SizedBox(height: 24),
               Text(
-                LocaleHelper.isArabic
-                    ? 'يرجى تفعيل خدمة الموقع'
-                    : 'Please enable location services',
+                title,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  fontFamily: ar ? 'Amiri' : 'Inter',
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
               Text(
-                LocaleHelper.isArabic
-                    ? 'نحتاج إلى موقعك لتحديد اتجاه القبلة بدقة'
-                    : 'We need your location to accurately determine Qibla direction',
+                message,
                 style: TextStyle(
                   color: Colors.white70,
                   fontSize: 14,
-                  fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+                  fontFamily: ar ? 'Amiri' : 'Inter',
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  setState(() {
-                    _smoothedHeading = null;
-                    _positionFuture = _requestPosition();
-                  });
-                },
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(
-                  LocaleHelper.isArabic ? 'إعادة المحاولة' : 'Retry',
-                  style: TextStyle(
-                    fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
+              if (openSettings != null) ...[
+                // Retrying cannot help until the user changes a setting, so the
+                // settings shortcut is the primary action.
+                ElevatedButton.icon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    openSettings!();
+                  },
+                  icon: const Icon(Icons.settings_rounded),
+                  label: Text(settingsLabel!, style: labelStyle),
+                  style: primaryStyle,
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: retry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(ar ? 'إعادة المحاولة' : 'Retry'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppConstants.secondaryGold,
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppConstants.secondaryGold,
-                  foregroundColor: AppConstants.backgroundDark,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 8,
-                  shadowColor: AppConstants.secondaryGold.withValues(
-                    alpha: 0.4,
-                  ),
+              ] else
+                ElevatedButton.icon(
+                  onPressed: retry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(ar ? 'إعادة المحاولة' : 'Retry', style: labelStyle),
+                  style: primaryStyle,
                 ),
-              ),
             ],
           ),
         ),
@@ -380,63 +553,72 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   // ─── Main Compass View ───
 
-  Widget _buildCompassView(Position position) {
-    final coordinates = Coordinates(position.latitude, position.longitude);
-    final qiblaDirection = Qibla(coordinates).direction;
+  Widget _buildCompassView() {
+    final compassError = _compassError;
+    if (compassError != null) return _buildCompassError(compassError);
+    if (_noSensor) return _buildNoSensorState();
 
-    return StreamBuilder<CompassEvent>(
-      stream: FlutterCompass.events,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return _buildCompassError(snapshot.error.toString());
-        }
+    final heading = _heading;
+    if (heading == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppConstants.secondaryGold),
+      );
+    }
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: AppConstants.secondaryGold),
-          );
-        }
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Column(
+        children: [
+          const SizedBox(height: 40),
+          _buildStatusIndicator(_isAligned),
+          if (_lowAccuracy) _buildCalibrationHint(),
+          const SizedBox(height: 40),
+          _buildCompassDial(_dialAngle, _qiblaDirection, _isAligned),
+          const SizedBox(height: 50),
+          _buildFooter(_isAligned, heading, _qiblaDirection),
+          const SizedBox(height: 12),
+          _buildDeclinationNote(),
+          const SizedBox(height: 30),
+        ],
+      ),
+    );
+  }
 
-        double? rawDirection = snapshot.data?.heading;
-        if (rawDirection == null) {
-          return _buildNoSensorState();
-        }
+  Widget _buildCalibrationHint() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, left: 24, right: 24),
+      child: Text(
+        LocaleHelper.isArabic
+            ? 'البوصلة تحتاج إلى معايرة: حرّك الهاتف على شكل الرقم 8'
+            : 'Compass needs calibration: move your phone in a figure 8',
+        style: TextStyle(
+          color: Colors.orange,
+          fontSize: 13,
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+        ),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
 
-        // Smooth the compass heading
-        final direction = _smoothHeading(rawDirection);
-
-        // ── Alignment detection with wraparound fix ──
-        final angleDiff = _angularDifference(direction, qiblaDirection);
-        final isAligned = angleDiff < _alignmentThreshold;
-
-        // Debounced haptic feedback
-        if (isAligned != _wasAligned) {
-          if (isAligned) {
-            HapticFeedback.mediumImpact();
-            Future.delayed(const Duration(milliseconds: 100), () {
-              if (mounted && isAligned) HapticFeedback.lightImpact();
-            });
-          }
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) setState(() => _wasAligned = isAligned);
-          });
-        }
-
-        return SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            children: [
-              const SizedBox(height: 40),
-              _buildStatusIndicator(isAligned),
-              const SizedBox(height: 40),
-              _buildCompassDial(direction, qiblaDirection, isAligned),
-              const SizedBox(height: 50),
-              _buildFooter(isAligned, direction, qiblaDirection),
-              const SizedBox(height: 30),
-            ],
-          ),
-        );
-      },
+  /// States that the heading on screen is corrected to true north, so the
+  /// numbers shown match the Qibla bearing they are compared with.
+  Widget _buildDeclinationNote() {
+    final sign = _declination >= 0 ? '+' : '';
+    final value = '$sign${_declination.toStringAsFixed(1)}°';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Text(
+        LocaleHelper.isArabic
+            ? 'الاتجاه مُصحَّح إلى الشمال الحقيقي (الانحراف المغناطيسي $value)'
+            : 'Heading corrected to true north (magnetic declination $value)',
+        style: TextStyle(
+          color: Colors.white38,
+          fontSize: 12,
+          fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
+        ),
+        textAlign: TextAlign.center,
+      ),
     );
   }
 
@@ -462,7 +644,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 16),
             Text(
-              'Error reading compass: $error',
+              LocaleHelper.isArabic
+                  ? 'تعذر قراءة البوصلة: $error'
+                  : 'Error reading compass: $error',
               style: const TextStyle(color: Colors.white),
               textAlign: TextAlign.center,
             ),
@@ -697,7 +881,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             icon: Icons.compare_arrows,
             label: LocaleHelper.isArabic ? 'الفرق' : 'Difference',
             value:
-                '${_angularDifference(direction, qiblaDirection).toStringAsFixed(1)}°',
+                '${QiblaMath.angularDifference(direction, qiblaDirection).toStringAsFixed(1)}°',
             color: isAligned ? AppConstants.primaryGreen : Colors.white70,
           ),
         ],

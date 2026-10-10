@@ -65,6 +65,7 @@ dependencies:
   firebase_analytics: ^12.2.0
   flutter_native_splash: ^2.4.7
   url_launcher: ^6.3.1
+  geomag: ^0.3.0
 
 dev_dependencies:
   flutter_test:

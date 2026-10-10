@@ -87,9 +87,11 @@ class CompassCustomPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.translate(size.width / 2, size.height / 2);
-    canvas.rotate(rotation);
 
     // --- DRAWING LAYERS (Order matters for depth) ---
+    // Case, bezel and lighting belong to the phone, not to the compass card:
+    // they are drawn before the rotation so the drop shadow and highlights stay
+    // put while the card (ticks, labels, rose) turns with the heading.
     canvas.drawCircle(const Offset(0, 3), 132, _outerShadowPaint);
     canvas.drawCircle(Offset.zero, 131, _bezelEdgePaint);
     canvas.drawCircle(Offset.zero, 124, _bezelPaint);
@@ -97,6 +99,8 @@ class CompassCustomPainter extends CustomPainter {
     canvas.drawCircle(Offset.zero, 118, _facePaint);
     canvas.drawCircle(Offset.zero, 118, _innerShadowPaint);
     canvas.drawCircle(Offset.zero, 118, _innerBevelPaint);
+
+    canvas.rotate(rotation);
 
     // 8. Subtle inner highlight
     // canvas.drawCircle(
