@@ -37,13 +37,15 @@ class _SebhaScreenState extends State<SebhaScreen> {
   Future<void> _increment() async {
     await HapticFeedback.lightImpact();
     final next = _count + 1;
-    setState(() => _count = next);
+    // The user may have left the screen during the haptic await; setState on a
+    // disposed State throws a null check error. Still persist the tap.
+    if (mounted) setState(() => _count = next);
     await StorageService.saveSebhaCount(next);
   }
 
   Future<void> _reset() async {
     await HapticFeedback.mediumImpact();
-    setState(() => _count = 0);
+    if (mounted) setState(() => _count = 0);
     await StorageService.saveSebhaCount(0);
   }
 

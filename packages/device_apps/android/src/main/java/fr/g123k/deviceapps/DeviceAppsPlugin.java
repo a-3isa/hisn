@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import fr.g123k.deviceapps.listener.DeviceAppsChangedListener;
 import fr.g123k.deviceapps.listener.DeviceAppsChangedListenerInterface;
@@ -51,6 +53,7 @@ public class DeviceAppsPlugin implements
     private static final int SYSTEM_APP_MASK = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
 
     private final AsyncWork asyncWork;
+    private final ExecutorService getAppExecutor = Executors.newSingleThreadExecutor();
 
     private MethodChannel methodChannel;
     private EventChannel eventChannel;
@@ -99,9 +102,34 @@ public class DeviceAppsPlugin implements
                 if (!call.hasArgument("package_name") || TextUtils.isEmpty(call.argument("package_name").toString())) {
                     result.error("ERROR", "Empty or null package name", null);
                 } else {
-                    String packageName = call.argument("package_name").toString();
-                    boolean includeAppIcon = call.hasArgument("include_app_icon") && (Boolean) (call.argument("include_app_icon"));
-                    result.success(getApp(packageName, includeAppIcon));
+                    final String packageName = call.argument("package_name").toString();
+                    final boolean includeAppIcon = call.hasArgument("include_app_icon") && (Boolean) (call.argument("include_app_icon"));
+                    // Label lookup plus PNG/base64 icon encoding is too slow for the
+                    // main thread (ANR when a long app list requests many icons).
+                    getAppExecutor.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Map<String, Object> app = null;
+                            String error = null;
+                            try {
+                                app = getApp(packageName, includeAppIcon);
+                            } catch (Exception e) {
+                                error = String.valueOf(e.getMessage());
+                            }
+                            final Map<String, Object> finalApp = app;
+                            final String finalError = error;
+                            new Handler(Looper.getMainLooper()).post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (finalError != null) {
+                                        result.error("ERROR", finalError, null);
+                                    } else {
+                                        result.success(finalApp);
+                                    }
+                                }
+                            });
+                        }
+                    });
                 }
                 break;
             case "isAppInstalled":
