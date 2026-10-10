@@ -28,8 +28,8 @@
     <!-- 5. Receive boot completed - Restart after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     
-    <!-- 6. Query all packages - List installed apps on Android 11+ -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- 6. Package visibility: no QUERY_ALL_PACKAGES (Play policy). Launcher apps
+         are made visible via the LAUNCHER intent in the <queries> block below. -->
 
     <!-- 7. Notifications - Required for Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
