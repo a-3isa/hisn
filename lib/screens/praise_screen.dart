@@ -231,7 +231,9 @@ class _PraiseScreenState extends State<PraiseScreen>
                     // Countdown
                     Text(
                       LocaleHelper.isArabic
-                          ? 'العودة للرئيسية خلال $_countdown...'
+                          ? LocaleHelper.localizeDigits(
+                              'العودة للرئيسية خلال $_countdown...',
+                            )
                           : 'Returning home in $_countdown...',
                       style: TextStyle(
                         fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',

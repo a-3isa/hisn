@@ -243,7 +243,9 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     final displayName = LocaleHelper.isArabic
         ? prayerName.arabicName
         : prayerName.displayName;
-    final timeStr = DateFormat.jm(LocaleHelper.languageCode).format(time);
+    final timeStr = LocaleHelper.localizeDigits(
+      DateFormat.jm(LocaleHelper.languageCode).format(time),
+    );
 
     return Row(
       children: [

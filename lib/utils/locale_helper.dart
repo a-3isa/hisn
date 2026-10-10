@@ -65,6 +65,18 @@ class LocaleHelper {
         .join('');
   }
 
+  /// Replace Western digits in [text] with Arabic-Indic digits when the app
+  /// language is Arabic. intl's 'ar' locale formats with Latin digits, so
+  /// numbers/times shown in Arabic UI must pass through this.
+  static String localizeDigits(String text) {
+    if (!isArabic) return text;
+    const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    return text.replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (m) => arabicDigits[m[0]!.codeUnitAt(0) - 0x30],
+    );
+  }
+
   /// Format ayah number with ornate brackets: ﴿{num}﴾
   /// Uses Arabic digits if locale is Arabic, Western otherwise
   static String formatAyahNumber(int ayahNum, {bool useArabicDigits = true}) {

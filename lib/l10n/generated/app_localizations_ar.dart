@@ -134,16 +134,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get frequencyAlways => 'دائماً (كل مرة)';
 
   @override
-  String get frequencyEvery10Min => 'كل 10 دقائق';
+  String get frequencyEvery10Min => 'كل ١٠ دقائق';
 
   @override
-  String get frequencyEvery20Min => 'كل 20 دقيقة';
+  String get frequencyEvery20Min => 'كل ٢٠ دقيقة';
 
   @override
-  String get frequencyEvery30Min => 'كل 30 دقيقة';
+  String get frequencyEvery30Min => 'كل ٣٠ دقيقة';
 
   @override
-  String get frequencyEvery60Min => 'كل 60 دقيقة';
+  String get frequencyEvery60Min => 'كل ٦٠ دقيقة';
 
   @override
   String get frequencyStatusActive => 'يعمل عند كل فتح للتطبيق';
@@ -173,7 +173,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get contentNotificationOff => 'إيقاف';
 
   @override
-  String get contentNotification30Min => 'كل 30 دقيقة';
+  String get contentNotification30Min => 'كل ٣٠ دقيقة';
 
   @override
   String get contentNotification60Min => 'كل ساعة';
@@ -265,7 +265,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get prayerHighLatRuleHint =>
-      'تُطبَّق للمناطق فوق ~48 درجة شمالاً (أوروبا، كندا، روسيا، إلخ)';
+      'تُطبَّق للمناطق فوق ~٤٨ درجة شمالاً (أوروبا، كندا، روسيا، إلخ)';
 
   @override
   String get prayerWidgetRefreshFailed =>
@@ -299,7 +299,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get showOverlayDuringUsageHint =>
-      'إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل 10 دقائق)';
+      'إظهار الشاشة مرة أخرى أثناء بقائك في التطبيق المحظور، بنفس المدة أعلاه (مثلاً كل ١٠ دقائق)';
 
   @override
   String get settingsTitle => 'الإعدادات';
@@ -436,7 +436,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aboutHesnContent =>
-      'حصن - حصنك الروحي\n\nالإصدار 1.0.0\n\nتطبيق إسلامي للإنتاجية مصمم لمساعدتك في بناء عادات رقمية أفضل من خلال القرآن والأذكار.\n\nصنع بـ ❤️ و تقوى';
+      'حصن - حصنك الروحي\n\nالإصدار ١.٠.٠\n\nتطبيق إسلامي للإنتاجية مصمم لمساعدتك في بناء عادات رقمية أفضل من خلال القرآن والأذكار.\n\nصنع بـ ❤️ و تقوى';
 
   @override
   String get privacyPolicyContent =>
@@ -590,11 +590,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get copiedToClipboard => 'تم النسخ إلى الحافظة';
 
   @override
-  String get settingsTestNotificationIn3s => 'إشعار تجريبي (بعد 3 ثوانٍ)';
+  String get settingsTestNotificationIn3s => 'إشعار تجريبي (بعد ٣ ثوانٍ)';
 
   @override
   String get settingsContentNotificationIn3s =>
-      'سيظهر إشعار المحتوى خلال 3 ثوانٍ';
+      'سيظهر إشعار المحتوى خلال ٣ ثوانٍ';
 
   @override
   String settingsFailedWithError(String error) {
@@ -609,7 +609,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsBatteryGuideBody =>
-      '1. عطّل تحسين البطارية لتطبيق حصن.\n2. فعّل التشغيل التلقائي من إعدادات الشركة المصنعة.\n3. تأكد من السماح بالإشعارات.\n4. افتح التطبيق مرة واحدة بعد إعادة التشغيل أو التحديث.';
+      '١. عطّل تحسين البطارية لتطبيق حصن.\n٢. فعّل التشغيل التلقائي من إعدادات الشركة المصنعة.\n٣. تأكد من السماح بالإشعارات.\n٤. افتح التطبيق مرة واحدة بعد إعادة التشغيل أو التحديث.';
 
   @override
   String get settingsBatterySettings => 'إعدادات البطارية';

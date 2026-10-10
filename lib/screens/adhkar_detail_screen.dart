@@ -11,6 +11,7 @@ import '../services/adhkar_service.dart';
 import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../utils/constants.dart';
+import '../utils/locale_helper.dart';
 
 /// AdhkarDetailScreen displays adhkar items from a category with counters.
 class AdhkarDetailScreen extends StatefulWidget {
@@ -120,15 +121,21 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
     await DatabaseService().ensureHisnReady();
     await _adhkarService.initialize();
 
-    final adhkar = await _adhkarService.getAdhkarForCategory(widget.category.id);
+    final adhkar = await _adhkarService.getAdhkarForCategory(
+      widget.category.id,
+    );
     final list = adhkar.isEmpty
         ? await _adhkarService.getAdhkarForCategoryName(widget.category.nameAr)
         : adhkar;
 
     if (!mounted) return;
 
-    final savedIndex = StorageService.getAdhkarCategoryLastIndex(widget.category.id);
-    final initialIndex = list.isEmpty ? 0 : savedIndex.clamp(0, list.length - 1);
+    final savedIndex = StorageService.getAdhkarCategoryLastIndex(
+      widget.category.id,
+    );
+    final initialIndex = list.isEmpty
+        ? 0
+        : savedIndex.clamp(0, list.length - 1);
     setState(() {
       _adhkarList = list;
       _currentIndex = initialIndex;
@@ -176,7 +183,9 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
           ),
           if (!_isLoading && _adhkarList.isNotEmpty)
             Text(
-              '${_currentIndex + 1} / ${_adhkarList.length}',
+              LocaleHelper.localizeDigits(
+                '${_currentIndex + 1} / ${_adhkarList.length}',
+              ),
               style: const TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 12,
@@ -289,7 +298,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                                 : AppConstants.overlayLight,
                           ),
                           child: Text(
-                            '${index + 1}',
+                            LocaleHelper.localizeDigits('${index + 1}'),
                             style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 12,
@@ -726,7 +735,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '${adhkar.currentCount}',
+                      LocaleHelper.localizeDigits('${adhkar.currentCount}'),
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 24,
@@ -737,7 +746,7 @@ class _AdhkarDetailScreenState extends State<AdhkarDetailScreen> {
                       ),
                     ),
                     Text(
-                      '/ ${adhkar.repeatCount}',
+                      LocaleHelper.localizeDigits('/ ${adhkar.repeatCount}'),
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 12,

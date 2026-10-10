@@ -402,7 +402,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           ),
           child: Text(
-            hijriDate.toFormat(LocaleHelper.isArabic ? 'dd MMMM' : 'dd MMMM'),
+            LocaleHelper.localizeDigits(hijriDate.toFormat('dd MMMM')),
             style: TextStyle(
               fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',
               color: theme.textTheme.bodySmall?.color,
@@ -764,7 +764,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   ? 'لا توجد تطبيقات'
                                   : 'No apps added')
                             : (LocaleHelper.isArabic
-                                  ? '${_blockedApps.length} تطبيق'
+                                  ? LocaleHelper.localizeDigits(
+                                      '${_blockedApps.length} تطبيق',
+                                    )
                                   : '${_blockedApps.length} app${_blockedApps.length > 1 ? 's' : ''}'),
                         style: TextStyle(
                           fontFamily: LocaleHelper.isArabic ? 'Amiri' : 'Inter',

@@ -200,7 +200,9 @@ class _AdhkarSearchResultsScreenState extends State<AdhkarSearchResultsScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '${adhkar.repeatCount}x',
+                            LocaleHelper.localizeDigits(
+                              '${adhkar.repeatCount}x',
+                            ),
                             style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 12,

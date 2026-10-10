@@ -1556,7 +1556,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       case 60:
         return l10n.frequencyEvery60Min;
       default:
-        return l10n.minutesShort(interval);
+        return LocaleHelper.localizeDigits(l10n.minutesShort(interval));
     }
   }
 
@@ -1573,7 +1573,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       case 120:
         return l10n.contentNotification120Min;
       default:
-        return l10n.minutesShort(interval);
+        return LocaleHelper.localizeDigits(l10n.minutesShort(interval));
     }
   }
 
@@ -1596,7 +1596,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (remainingMinutes <= 0) {
       return l10n.frequencyStatusReady;
     } else {
-      return l10n.frequencyStatusCountdown(remainingMinutes);
+      return LocaleHelper.localizeDigits(
+        l10n.frequencyStatusCountdown(remainingMinutes),
+      );
     }
   }
 
