@@ -57,6 +57,7 @@ extension DownloadExtension on TafsirCtrl {
           return false;
         } else {
           log('Error: $e');
+          return false;
         }
       }
       progress.value = 1;

@@ -63,21 +63,12 @@ extension QuranGetters on QuranCtrl {
 
     Get.forceAppUpdate();
 
-    if (idx == 0 && !QuranFontsService.allLoaded) {
-      // خطوط التجويد: تحميل كسول — الصفحات القريبة أولاً ثم البقية في الخلفية
+    if (idx == 0) {
+      // خطوط التجويد: تحميل كسول للصفحات القريبة فقط
       final currentPage = lastPage.clamp(1, 604);
       QuranFontsService.ensurePagesLoaded(currentPage, radius: 10).then((_) {
-        // update();
-        // update(['_pageViewBuild']);
-        // تحميل بقية الصفحات في الخلفية
-        QuranFontsService.loadRemainingInBackground(
-          startNearPage: currentPage,
-          progress: state.fontsLoadProgress,
-          ready: state.fontsReady,
-        ).then((_) {
-          // update();
-          update(['_pageViewBuild']);
-        });
+        state.fontsReady.value = QuranFontsService.isPageReady(currentPage);
+        update(['_pageViewBuild']);
       });
     }
   }

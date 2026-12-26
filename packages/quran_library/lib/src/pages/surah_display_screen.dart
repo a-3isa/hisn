@@ -504,19 +504,11 @@ class SurahDisplayScreen extends StatelessWidget {
     SurahCtrl surahCtrl,
   ) {
     final realPageIndex = surahCtrl.getRealQuranPageNumber(pageIndex);
-    QuranFontsService.ensurePagesLoaded(realPageIndex, radius: 10).then((_) {
-      // update();
-      // update(['_pageViewBuild']);
-      // تحميل بقية الصفحات في الخلفية
-      QuranFontsService.loadRemainingInBackground(
-        startNearPage: realPageIndex,
-        progress: QuranCtrl.instance.state.fontsLoadProgress,
-        ready: QuranCtrl.instance.state.fontsReady,
-      ).then((_) {
-        // update();
-        surahCtrl.update(['_pageViewBuild']);
-      });
-    });
+    if (!QuranFontsService.isPageReady(realPageIndex) &&
+        !QuranFontsService.hasPageFailed(realPageIndex)) {
+      QuranFontsService.ensurePagesLoaded(realPageIndex, radius: 10)
+          .then((_) => surahCtrl.update(['_pageViewBuild']));
+    }
 
     return Container(
       padding: EdgeInsets.symmetric(
