@@ -118,13 +118,13 @@ dependencies {
     constraints {
         // shared_preferences pulls androidx.datastore in transitively, and its
         // prebuilt libdatastore_shared_counter.so is what Play Console flags for
-        // 16 KB page support. 1.2.0 ships PT_LOAD p_align=0x4000 on every ABI
-        // (verified against the .aar); this floor stops a transitive downgrade
-        // from silently reintroducing an unaligned build.
-        implementation("androidx.datastore:datastore-core:1.2.0") {
+        // 16 KB page support. 1.2.0 aligned PT_LOAD but was built with NDK r20 and
+        // left GNU_RELRO ending off a 16 KB boundary; 1.3.0 (NDK r27) fixes both.
+        // This floor stops a transitive downgrade from bringing that back.
+        implementation("androidx.datastore:datastore-core:1.3.0") {
             because("16 KB page alignment for libdatastore_shared_counter.so")
         }
-        implementation("androidx.datastore:datastore-preferences:1.2.0") {
+        implementation("androidx.datastore:datastore-preferences:1.3.0") {
             because("16 KB page alignment for libdatastore_shared_counter.so")
         }
     }
