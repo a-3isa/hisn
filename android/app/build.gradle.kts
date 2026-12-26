@@ -137,6 +137,8 @@ dependencies {
     // Firebase Cloud Messaging (Native)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0")) // Updated BOM
     implementation("com.google.firebase:firebase-messaging")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 flutter {

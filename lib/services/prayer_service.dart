@@ -350,6 +350,10 @@ class PrayerService {
       await StorageService.savePrayerTimesForNative(
         {
           'fajr': getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr),
+          'sunrise': getNextTime(
+            todayPrayerTimes.sunrise,
+            tomorrowPrayerTimes?.sunrise,
+          ),
           'dhuhr': getNextTime(
             todayPrayerTimes.dhuhr,
             tomorrowPrayerTimes?.dhuhr,
@@ -363,6 +367,7 @@ class PrayerService {
         },
         todayPrayerTimes: {
           'fajr': todayPrayerTimes.fajr.millisecondsSinceEpoch,
+          'sunrise': todayPrayerTimes.sunrise.millisecondsSinceEpoch,
           'dhuhr': todayPrayerTimes.dhuhr.millisecondsSinceEpoch,
           'asr': todayPrayerTimes.asr.millisecondsSinceEpoch,
           'maghrib': todayPrayerTimes.maghrib.millisecondsSinceEpoch,
@@ -372,6 +377,7 @@ class PrayerService {
 
       final settings = StorageService.loadPrayerSettings();
       final nextFajr = getNextTime(todayPrayerTimes.fajr, tomorrowPrayerTimes?.fajr);
+      final nextSunrise = getNextTime(todayPrayerTimes.sunrise, tomorrowPrayerTimes?.sunrise);
       final nextDhuhr = getNextTime(todayPrayerTimes.dhuhr, tomorrowPrayerTimes?.dhuhr);
       final nextAsr = getNextTime(todayPrayerTimes.asr, tomorrowPrayerTimes?.asr);
       final nextMaghrib = getNextTime(todayPrayerTimes.maghrib, tomorrowPrayerTimes?.maghrib);
@@ -379,11 +385,13 @@ class PrayerService {
       try {
         await _channel.invokeMethod('syncWidgetData', {
           'fajr': todayPrayerTimes.fajr.millisecondsSinceEpoch,
+          'sunrise': todayPrayerTimes.sunrise.millisecondsSinceEpoch,
           'dhuhr': todayPrayerTimes.dhuhr.millisecondsSinceEpoch,
           'asr': todayPrayerTimes.asr.millisecondsSinceEpoch,
           'maghrib': todayPrayerTimes.maghrib.millisecondsSinceEpoch,
           'isha': todayPrayerTimes.isha.millisecondsSinceEpoch,
           'next_fajr': nextFajr,
+          'next_sunrise': nextSunrise,
           'next_dhuhr': nextDhuhr,
           'next_asr': nextAsr,
           'next_maghrib': nextMaghrib,

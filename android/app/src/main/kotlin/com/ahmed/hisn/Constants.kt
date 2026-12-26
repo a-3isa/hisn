@@ -41,6 +41,7 @@ object Constants {
 
     object PrayerKeys {
         const val FAJR = "flutter.prayer_time_fajr"
+        const val SUNRISE = "flutter.prayer_time_sunrise" // widget display only
         const val DHUHR = "flutter.prayer_time_dhuhr"
         const val ASR = "flutter.prayer_time_asr"
         const val MAGHRIB = "flutter.prayer_time_maghrib"
@@ -49,6 +50,7 @@ object Constants {
         // Today's actual prayer times (used by overlay windows / missed checks).
         // Falls back to the keys above when not available.
         const val TODAY_FAJR = "flutter.prayer_time_today_fajr"
+        const val TODAY_SUNRISE = "flutter.prayer_time_today_sunrise"
         const val TODAY_DHUHR = "flutter.prayer_time_today_dhuhr"
         const val TODAY_ASR = "flutter.prayer_time_today_asr"
         const val TODAY_MAGHRIB = "flutter.prayer_time_today_maghrib"

@@ -175,9 +175,17 @@ void main() {
       'savePrayerTimesForNative writes next and today prayer keys',
       () async {
         await StorageService.savePrayerTimesForNative(
-          {'fajr': 111, 'dhuhr': 222, 'asr': 333, 'maghrib': 444, 'isha': 555},
+          {
+            'fajr': 111,
+            'sunrise': 199,
+            'dhuhr': 222,
+            'asr': 333,
+            'maghrib': 444,
+            'isha': 555,
+          },
           todayPrayerTimes: {
             'fajr': 1011,
+            'sunrise': 1019,
             'dhuhr': 1022,
             'asr': 1033,
             'maghrib': 1044,
@@ -187,12 +195,14 @@ void main() {
 
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getInt('prayer_time_fajr'), 111);
+        expect(prefs.getInt('prayer_time_sunrise'), 199);
         expect(prefs.getInt('prayer_time_dhuhr'), 222);
         expect(prefs.getInt('prayer_time_asr'), 333);
         expect(prefs.getInt('prayer_time_maghrib'), 444);
         expect(prefs.getInt('prayer_time_isha'), 555);
 
         expect(prefs.getInt('prayer_time_today_fajr'), 1011);
+        expect(prefs.getInt('prayer_time_today_sunrise'), 1019);
         expect(prefs.getInt('prayer_time_today_dhuhr'), 1022);
         expect(prefs.getInt('prayer_time_today_asr'), 1033);
         expect(prefs.getInt('prayer_time_today_maghrib'), 1044);

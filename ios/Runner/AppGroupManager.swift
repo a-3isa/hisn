@@ -223,6 +223,7 @@ class AppGroupManager {
     static func writePrayerWidgetData(
         fajr: Int64, dhuhr: Int64, asr: Int64, maghrib: Int64, isha: Int64,
         nextFajr: Int64, nextDhuhr: Int64, nextAsr: Int64, nextMaghrib: Int64, nextIsha: Int64,
+        sunrise: Int64, nextSunrise: Int64,
         language: String, enabled: Bool
     ) {
         guard let defaults = getUserDefaults() else { return }
@@ -236,6 +237,8 @@ class AppGroupManager {
         defaults.set(nextAsr, forKey: "widget_prayer_next_asr")
         defaults.set(nextMaghrib, forKey: "widget_prayer_next_maghrib")
         defaults.set(nextIsha, forKey: "widget_prayer_next_isha")
+        defaults.set(sunrise, forKey: "widget_prayer_sunrise")
+        defaults.set(nextSunrise, forKey: "widget_prayer_next_sunrise")
         defaults.set(language, forKey: "widget_prayer_language")
         defaults.set(enabled, forKey: "widget_prayer_enabled")
     }
