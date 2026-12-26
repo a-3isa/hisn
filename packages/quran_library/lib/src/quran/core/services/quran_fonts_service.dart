@@ -44,6 +44,9 @@ class QuranFontsService {
   /// هل فشل آخر تحميل للصفحة؟ (1-based)
   static bool hasPageFailed(int page) => _failedPages.contains(page);
 
+  /// Clears the failure so the page shows its spinner and loads again. (1-based)
+  static void clearFailure(int page) => _failedPages.remove(page);
+
   /// عدد الصفحات المحمّلة حتى الآن.
   static int get loadedCount => _loadedPages.length;
 
