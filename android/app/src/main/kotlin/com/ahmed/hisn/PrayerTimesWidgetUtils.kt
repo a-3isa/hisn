@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import java.text.SimpleDateFormat
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -26,7 +27,8 @@ object PrayerTimesWidgetUtils {
         val dhuhr: Long,
         val asr: Long,
         val maghrib: Long,
-        val isha: Long
+        val isha: Long,
+        val sunrise: Long = 0L
     ) {
         fun getTime(prayer: Prayer): Long = when (prayer) {
             Prayer.FAJR -> fajr
@@ -37,37 +39,79 @@ object PrayerTimesWidgetUtils {
         }
     }
 
+    fun readPrayerTimesFromPrefs(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): PrayerTimesResult? =
+        resolveTimes(
+            today = PrayerTimes(
+                fajr = readLong(prefs, Constants.PrayerKeys.TODAY_FAJR),
+                dhuhr = readLong(prefs, Constants.PrayerKeys.TODAY_DHUHR),
+                asr = readLong(prefs, Constants.PrayerKeys.TODAY_ASR),
+                maghrib = readLong(prefs, Constants.PrayerKeys.TODAY_MAGHRIB),
+                isha = readLong(prefs, Constants.PrayerKeys.TODAY_ISHA),
+                sunrise = readLong(prefs, Constants.PrayerKeys.TODAY_SUNRISE)
+            ),
+            next = PrayerTimes(
+                fajr = readLong(prefs, Constants.PrayerKeys.FAJR),
+                dhuhr = readLong(prefs, Constants.PrayerKeys.DHUHR),
+                asr = readLong(prefs, Constants.PrayerKeys.ASR),
+                maghrib = readLong(prefs, Constants.PrayerKeys.MAGHRIB),
+                isha = readLong(prefs, Constants.PrayerKeys.ISHA),
+                sunrise = readLong(prefs, Constants.PrayerKeys.SUNRISE)
+            ),
+            nowMs = nowMs
+        )
+
     /**
-     * Returns prayer times to display. When all of today's prayers have passed,
-     * returns tomorrow's times (from next-occurrence keys) so the widget shows
-     * the next day even before midnight.
+     * Returns one coherent day of times that always has an upcoming prayer.
+     *
+     * [next] can't be shown as is: each entry moves to the following day when its own
+     * alarm fires, so it mixes days (after Fajr it holds tomorrow's Fajr but today's
+     * Dhuhr) and the widget would stick on Fajr until the app is opened.
      */
-    fun readPrayerTimesFromPrefs(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): PrayerTimesResult? {
-        val todayFajr = readLong(prefs, Constants.PrayerKeys.TODAY_FAJR)
-        val todayDhuhr = readLong(prefs, Constants.PrayerKeys.TODAY_DHUHR)
-        val todayAsr = readLong(prefs, Constants.PrayerKeys.TODAY_ASR)
-        val todayMaghrib = readLong(prefs, Constants.PrayerKeys.TODAY_MAGHRIB)
-        val todayIsha = readLong(prefs, Constants.PrayerKeys.TODAY_ISHA)
-        val todayTimes = PrayerTimes(todayFajr, todayDhuhr, todayAsr, todayMaghrib, todayIsha)
+    fun resolveTimes(today: PrayerTimes, next: PrayerTimes, nowMs: Long): PrayerTimesResult? {
+        if (getNextPrayer(today, nowMs) != null) return PrayerTimesResult(today, isNextDay = false)
 
-        val hasValidToday = todayFajr > 0 || todayDhuhr > 0 || todayAsr > 0 || todayMaghrib > 0 || todayIsha > 0
-        if (hasValidToday && getNextPrayer(todayTimes, nowMs) != null) {
-            return PrayerTimesResult(todayTimes, isNextDay = false)
+        fun latest(nextTime: Long, todayTime: Long) = if (nextTime > 0) nextTime else todayTime
+        val source = PrayerTimes(
+            fajr = latest(next.fajr, today.fajr),
+            dhuhr = latest(next.dhuhr, today.dhuhr),
+            asr = latest(next.asr, today.asr),
+            maghrib = latest(next.maghrib, today.maghrib),
+            isha = latest(next.isha, today.isha),
+            sunrise = latest(next.sunrise, today.sunrise)
+        )
+        if (Prayer.values().all { source.getTime(it) <= 0 }) return null
+
+        // shortcut: reuses saved clock times, so they drift 1-2 min/day until the app is
+        // opened (as the adhan alarms do); sync several days from Flutter if that matters.
+        val current = moveToDay(source, nowMs, 0)
+        if (getNextPrayer(current, nowMs) != null) return PrayerTimesResult(current, isNextDay = false)
+        return PrayerTimesResult(moveToDay(source, nowMs, 1), isNextDay = true)
+    }
+
+    /** Same clock times, on the local day [dayOffset] days after [nowMs]. */
+    private fun moveToDay(times: PrayerTimes, nowMs: Long, dayOffset: Int): PrayerTimes {
+        fun move(ms: Long, extraDays: Int = 0): Long {
+            if (ms <= 0) return ms
+            val clock = Calendar.getInstance().apply { timeInMillis = ms }
+            return Calendar.getInstance().apply {
+                timeInMillis = nowMs
+                add(Calendar.DAY_OF_YEAR, dayOffset + extraDays)
+                for (field in intArrayOf(Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND)) {
+                    set(field, clock.get(field))
+                }
+            }.timeInMillis
         }
-
-        val nextFajr = readLong(prefs, Constants.PrayerKeys.FAJR)
-        val nextDhuhr = readLong(prefs, Constants.PrayerKeys.DHUHR)
-        val nextAsr = readLong(prefs, Constants.PrayerKeys.ASR)
-        val nextMaghrib = readLong(prefs, Constants.PrayerKeys.MAGHRIB)
-        val nextIsha = readLong(prefs, Constants.PrayerKeys.ISHA)
-        val nextTimes = PrayerTimes(nextFajr, nextDhuhr, nextAsr, nextMaghrib, nextIsha)
-        val hasValidNext = nextFajr > 0 || nextDhuhr > 0 || nextAsr > 0 || nextMaghrib > 0 || nextIsha > 0
-
-        return when {
-            hasValidNext -> PrayerTimesResult(nextTimes, isNextDay = true)
-            hasValidToday -> PrayerTimesResult(todayTimes, isNextDay = false)
-            else -> null
-        }
+        val maghrib = move(times.maghrib)
+        val isha = move(times.isha)
+        return PrayerTimes(
+            fajr = move(times.fajr),
+            dhuhr = move(times.dhuhr),
+            asr = move(times.asr),
+            maghrib = maghrib,
+            // High-latitude Isha can fall after midnight.
+            isha = if (isha < maghrib) move(times.isha, extraDays = 1) else isha,
+            sunrise = move(times.sunrise)
+        )
     }
 
     data class PrayerTimesResult(val times: PrayerTimes, val isNextDay: Boolean)

@@ -220,6 +220,8 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
           const SizedBox(height: 16),
           _buildPrayerRow('Fajr', _prayerTimes!.fajr, PrayerName.fajr),
           const SizedBox(height: 12),
+          _buildPrayerRow('Sunrise', _prayerTimes!.sunrise, null),
+          const SizedBox(height: 12),
           _buildPrayerRow('Dhuhr', _prayerTimes!.dhuhr, PrayerName.dhuhr),
           const SizedBox(height: 12),
           _buildPrayerRow('Asr', _prayerTimes!.asr, PrayerName.asr),
@@ -232,7 +234,8 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     );
   }
 
-  Widget _buildPrayerRow(String name, DateTime time, PrayerName prayerName) {
+  /// [prayerName] is null for sunrise, which is shown but is not a prayer.
+  Widget _buildPrayerRow(String name, DateTime time, PrayerName? prayerName) {
     // Determine if this is the next prayer or current active one
     // This is a simple check, could be more sophisticated
     final isNext = _getNextPrayer() == prayerName;
@@ -241,8 +244,8 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
     final isPassed = time.isBefore(now);
 
     final displayName = LocaleHelper.isArabic
-        ? prayerName.arabicName
-        : prayerName.displayName;
+        ? (prayerName?.arabicName ?? 'الشروق')
+        : (prayerName?.displayName ?? name);
     final timeStr = LocaleHelper.localizeDigits(
       DateFormat.jm(LocaleHelper.languageCode).format(time),
     );
@@ -258,14 +261,18 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
             color: isCompleted
                 ? AppConstants.success
                 : (isNext ? AppConstants.secondaryGold : Colors.transparent),
-            border: Border.all(
-              color: isCompleted
-                  ? AppConstants.success
-                  : (isNext
-                        ? AppConstants.secondaryGold
-                        : AppConstants.textSecondary.withValues(alpha: 0.3)),
-              width: 1.5,
-            ),
+            border: prayerName == null
+                ? null
+                : Border.all(
+                    color: isCompleted
+                        ? AppConstants.success
+                        : (isNext
+                              ? AppConstants.secondaryGold
+                              : AppConstants.textSecondary.withValues(
+                                  alpha: 0.3,
+                                )),
+                    width: 1.5,
+                  ),
           ),
         ),
         const SizedBox(width: 12),
@@ -301,13 +308,16 @@ class _PrayerTimesWidgetState extends State<PrayerTimesWidget>
         // Status Icon (if passed)
         if (isPassed || isCompleted) ...[
           const SizedBox(width: 8),
-          Icon(
-            isCompleted ? Icons.check_circle_rounded : Icons.circle_outlined,
-            size: 16,
-            color: isCompleted
-                ? AppConstants.success
-                : AppConstants.textSecondary.withValues(alpha: 0.3),
-          ),
+          if (prayerName == null)
+            const SizedBox(width: 16) // Keeps times aligned
+          else
+            Icon(
+              isCompleted ? Icons.check_circle_rounded : Icons.circle_outlined,
+              size: 16,
+              color: isCompleted
+                  ? AppConstants.success
+                  : AppConstants.textSecondary.withValues(alpha: 0.3),
+            ),
         ],
       ],
     );

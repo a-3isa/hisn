@@ -777,6 +777,8 @@ import WidgetKit
         let asr = (args["asr"] as? NSNumber)?.int64Value ?? 0
         let maghrib = (args["maghrib"] as? NSNumber)?.int64Value ?? 0
         let isha = (args["isha"] as? NSNumber)?.int64Value ?? 0
+        let sunrise = (args["sunrise"] as? NSNumber)?.int64Value ?? 0
+        let nextSunrise = (args["next_sunrise"] as? NSNumber)?.int64Value ?? sunrise
         let nextFajr = (args["next_fajr"] as? NSNumber)?.int64Value ?? fajr
         let nextDhuhr = (args["next_dhuhr"] as? NSNumber)?.int64Value ?? dhuhr
         let nextAsr = (args["next_asr"] as? NSNumber)?.int64Value ?? asr
@@ -787,8 +789,12 @@ import WidgetKit
         AppGroupManager.writePrayerWidgetData(
           fajr: fajr, dhuhr: dhuhr, asr: asr, maghrib: maghrib, isha: isha,
           nextFajr: nextFajr, nextDhuhr: nextDhuhr, nextAsr: nextAsr, nextMaghrib: nextMaghrib, nextIsha: nextIsha,
+          sunrise: sunrise, nextSunrise: nextSunrise,
           language: language, enabled: enabled
         )
+        if #available(iOS 14.0, *) {
+          WidgetCenter.shared.reloadAllTimelines()
+        }
       }
       result(true)
     case "refreshPrayerWidget":

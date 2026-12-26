@@ -128,6 +128,13 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        // Informational row: never highlighted. Hidden until the app has synced a sunrise time.
+        views.setViewVisibility(R.id.row_sunrise, if (times.sunrise > 0) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.label_sunrise, if (isRtl) "الشروق" else "Sunrise")
+        views.setTextViewText(R.id.time_sunrise, PrayerTimesWidgetUtils.formatTime(times.sunrise, language))
+        views.setTextColor(R.id.label_sunrise, textPrimary)
+        views.setTextColor(R.id.time_sunrise, textSecondary)
+
         views.setTextColor(R.id.hijri_date, textSecondary)
         views.setViewVisibility(R.id.hijri_date, View.VISIBLE)
         views.setTextViewText(R.id.hijri_date, PrayerTimesWidgetUtils.getHijriDateString(language))
@@ -223,7 +230,7 @@ open class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private val prayerRowIds = intArrayOf(
-            R.id.row_fajr, R.id.row_dhuhr, R.id.row_asr, R.id.row_maghrib, R.id.row_isha
+            R.id.row_fajr, R.id.row_sunrise, R.id.row_dhuhr, R.id.row_asr, R.id.row_maghrib, R.id.row_isha
         )
 
         fun updateAllWidgets(context: Context) {

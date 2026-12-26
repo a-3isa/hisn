@@ -1500,6 +1500,10 @@ class StorageService {
         nextPrayerTimes['fajr'] ?? 0,
       );
       await _nativePrefs!.setInt(
+        'prayer_time_sunrise',
+        nextPrayerTimes['sunrise'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
         'prayer_time_dhuhr',
         nextPrayerTimes['dhuhr'] ?? 0,
       );
@@ -1521,6 +1525,10 @@ class StorageService {
       await _nativePrefs!.setInt(
         'prayer_time_today_fajr',
         todayTimes['fajr'] ?? 0,
+      );
+      await _nativePrefs!.setInt(
+        'prayer_time_today_sunrise',
+        todayTimes['sunrise'] ?? 0,
       );
       await _nativePrefs!.setInt(
         'prayer_time_today_dhuhr',

@@ -12,6 +12,7 @@ struct PrayerTimesEntry: TimelineEntry {
     let asr: Date
     let maghrib: Date
     let isha: Date
+    var sunrise: Date? = nil // Informational; nil until the app has synced it
     let nextPrayer: PrayerName?
     let countdown: String
     let hijriDate: String
@@ -33,6 +34,7 @@ struct PrayerTimesEntry: TimelineEntry {
         return PrayerTimesEntry(
             date: now,
             fajr: now, dhuhr: now, asr: now, maghrib: now, isha: now,
+            sunrise: now,
             nextPrayer: .dhuhr, countdown: "2h 15m",
             hijriDate: "1 Ramadan 1447",
             language: "ar", isConfigured: true
@@ -99,41 +101,32 @@ struct PrayerTimesProvider: TimelineProvider {
             return PrayerTimesEntry.unconfigured()
         }
 
-        let todayFajr = Date(timeIntervalSince1970: Double(todayFajrMs) / 1000.0)
-        let todayDhuhr = Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_dhuhr")) / 1000.0)
-        let todayAsr = Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_asr")) / 1000.0)
-        let todayMaghrib = Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_maghrib")) / 1000.0)
-        let todayIsha = Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_isha")) / 1000.0)
-        let todayTimes: [(PrayerName, Date)] = [
-            (.fajr, todayFajr), (.dhuhr, todayDhuhr), (.asr, todayAsr), (.maghrib, todayMaghrib), (.isha, todayIsha)
-        ]
+        func saved(_ key: String) -> Date? {
+            let ms = defaults.integer(forKey: key)
+            return ms > 0 ? Date(timeIntervalSince1970: Double(ms) / 1000.0) : nil
+        }
 
-        let nextFajrMs = defaults.integer(forKey: "widget_prayer_next_fajr")
-        let nextFajr = nextFajrMs > 0 ? Date(timeIntervalSince1970: Double(nextFajrMs) / 1000.0) : todayFajr
-        let nextDhuhr = defaults.integer(forKey: "widget_prayer_next_dhuhr") > 0
-            ? Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_next_dhuhr")) / 1000.0)
-            : todayDhuhr
-        let nextAsr = defaults.integer(forKey: "widget_prayer_next_asr") > 0
-            ? Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_next_asr")) / 1000.0)
-            : todayAsr
-        let nextMaghrib = defaults.integer(forKey: "widget_prayer_next_maghrib") > 0
-            ? Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_next_maghrib")) / 1000.0)
-            : todayMaghrib
-        let nextIsha = defaults.integer(forKey: "widget_prayer_next_isha") > 0
-            ? Date(timeIntervalSince1970: Double(defaults.integer(forKey: "widget_prayer_next_isha")) / 1000.0)
-            : todayIsha
-        let nextTimes: [(PrayerName, Date)] = [
-            (.fajr, nextFajr), (.dhuhr, nextDhuhr), (.asr, nextAsr), (.maghrib, nextMaghrib), (.isha, nextIsha)
-        ]
+        var times: [(PrayerName, Date)] = PrayerName.allCases.map {
+            ($0, saved("widget_prayer_\($0.rawValue)") ?? .distantPast)
+        }
+        var sunrise = saved("widget_prayer_sunrise")
 
-        let hasFutureToday = todayTimes.contains(where: { $0.1 > date })
-        let hasValidNext = nextFajrMs > 0
-        let (times, isNextDay): ([(PrayerName, Date)], Bool) = if hasFutureToday {
-            (todayTimes, false)
-        } else if hasValidNext {
-            (nextTimes, true)
-        } else {
-            (todayTimes, false)
+        // Today's times are used up. The "next" values mix days (they are only as fresh as
+        // the last app launch), so move them all onto one day: this one, else tomorrow.
+        if !times.contains(where: { $0.1 > date }) {
+            let source: [(PrayerName, Date)] = times.map {
+                ($0.0, saved("widget_prayer_next_\($0.0.rawValue)") ?? $0.1)
+            }
+            let sunriseSource = saved("widget_prayer_next_sunrise") ?? sunrise
+            for dayOffset in 0...1 {
+                times = source.map { ($0.0, Self.move($0.1, toDayOf: date, plus: dayOffset)) }
+                // High-latitude Isha can fall after midnight.
+                if times[4].1 < times[3].1 {
+                    times[4].1 = Self.move(source[4].1, toDayOf: date, plus: dayOffset + 1)
+                }
+                sunrise = sunriseSource.map { Self.move($0, toDayOf: date, plus: dayOffset) }
+                if times.contains(where: { $0.1 > date }) { break }
+            }
         }
 
         let fajr = times[0].1
@@ -162,10 +155,21 @@ struct PrayerTimesProvider: TimelineProvider {
         return PrayerTimesEntry(
             date: date,
             fajr: fajr, dhuhr: dhuhr, asr: asr, maghrib: maghrib, isha: isha,
+            sunrise: sunrise,
             nextPrayer: nextPrayer, countdown: countdown,
             hijriDate: hijriDate,
             language: language, isConfigured: true
         )
+    }
+
+    /// Same clock time as `time`, on the local day `days` after `day`.
+    private static func move(_ time: Date, toDayOf day: Date, plus days: Int) -> Date {
+        let calendar = Calendar.current
+        let clock = calendar.dateComponents([.hour, .minute, .second], from: time)
+        let target = calendar.date(byAdding: .day, value: days, to: day) ?? day
+        return calendar.date(
+            bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: clock.second ?? 0, of: target
+        ) ?? time
     }
 
     static func hijriDateString(language: String) -> String {

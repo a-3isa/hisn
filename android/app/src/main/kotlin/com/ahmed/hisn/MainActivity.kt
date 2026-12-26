@@ -701,6 +701,8 @@ class MainActivity: AudioServiceActivity() {
                     result.success(true)
                 }
                 "syncWidgetData" -> {
+                    // Times are already in SharedPreferences; redraw and re-arm the refresh alarms.
+                    PrayerTimesWidgetProvider.updateAllWidgets(this)
                     result.success(true)
                 }
                 else -> result.notImplemented()
