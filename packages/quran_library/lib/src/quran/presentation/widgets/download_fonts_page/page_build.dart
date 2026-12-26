@@ -81,7 +81,12 @@ class PageBuild extends StatelessWidget {
                 style: TextStyle(color: AppColors.getTextColor(isDark)),
               ),
               TextButton(
-                onPressed: () => _loadFonts(pageNumber),
+                onPressed: () {
+                  // The rebuild shows the spinner and starts the download.
+                  QuranFontsService.clearFailure(pageNumber);
+                  quranCtrl.update();
+                  quranCtrl.update(['_pageViewBuild']);
+                },
                 child: const Text('إعادة المحاولة'),
               ),
             ],

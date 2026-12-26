@@ -71,6 +71,9 @@ void main() {
     expect(QuranFontsService.hasPageFailed(1), isTrue);
     expect(cached(1).existsSync(), isFalse);
 
+    QuranFontsService.clearFailure(1);
+    expect(QuranFontsService.hasPageFailed(1), isFalse);
+
     truncate = false;
     await QuranFontsService.ensurePagesLoaded(1, radius: 0);
     expect(QuranFontsService.isPageReady(1), isTrue);
