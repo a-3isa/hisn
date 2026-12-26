@@ -81,7 +81,7 @@ flutter:
   generate: true
 
   assets:
-    - assets/images/
+    # assets/images/ is only for the icon and splash generators: not bundled.
     - assets/content/
     - assets/adhan/
 

@@ -69,7 +69,8 @@ flutter:
       # ios:
       #   pluginClass: QuranLibraryPlugin
   assets:
-    - assets/
+    # Not bundled, downloaded on demand: assets/fonts/quran_fonts_qfc4/ (served from
+    # this GitHub repo, see QuranFontsService: do not move) and assets/saadi.json.gz (TafsirCtrl).
     - assets/fonts/
     - assets/fonts/Kufam-Regular.ttf
     - assets/fonts/NotoNaskhArabic-VariableFont_wght.ttf
@@ -77,9 +78,7 @@ flutter:
     - assets/jsons/
     - assets/svg/
     - assets/images/
-    - assets/saadi.json.gz
     - assets/en.json.gz
-    - assets/fonts/quran_fonts_qfc4/
 
   fonts:
     - family: kufi

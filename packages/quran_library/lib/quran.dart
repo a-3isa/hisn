@@ -1,7 +1,7 @@
-import 'dart:async' show Completer, Timer;
+import 'dart:async' show Completer, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:developer' show log;
-import 'dart:io' show File, Platform, Directory;
+import 'dart:io' show File, Platform, Directory, gzip;
 import 'dart:math' as math show max, min;
 import 'dart:ui';
 
@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:arabic_justified_text/arabic_justified_text.dart';
 import 'package:archive/archive.dart' show GZipDecoder, ZipDecoder;
 import 'package:dio/dio.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';

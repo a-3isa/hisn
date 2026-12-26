@@ -51,6 +51,16 @@ class PageBuild extends StatelessWidget {
   final BuildContext context;
   final QuranCtrl quranCtrl;
 
+  /// الصفحة الحالية أولاً لتظهر بسرعة، ثم الصفحات المجاورة.
+  Future<void> _loadFonts(int pageNumber) async {
+    for (final radius in const [0, 10]) {
+      await QuranFontsService.ensurePagesLoaded(pageNumber, radius: radius);
+      quranCtrl.update();
+      quranCtrl.update(['_pageViewBuild']);
+    }
+    unawaited(QuranFontsService.downloadRemainingOnWifi());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!quranCtrl.isQpcLayoutEnabled) {
@@ -60,12 +70,26 @@ class PageBuild extends StatelessWidget {
     // التحميل الكسول: تأكد أن خط هذه الصفحة جاهز
     final int pageNumber = pageIndex + 1;
     if (!QuranFontsService.isPageReady(pageNumber)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        QuranFontsService.ensurePagesLoaded(pageNumber, radius: 10).then((_) {
-          quranCtrl.update();
-          quranCtrl.update(['_pageViewBuild']);
-        });
-      });
+      if (QuranFontsService.hasPageFailed(pageNumber)) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'تعذّر تحميل الصفحة. تحقق من الاتصال بالإنترنت.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.getTextColor(isDark)),
+              ),
+              TextButton(
+                onPressed: () => _loadFonts(pageNumber),
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        );
+      }
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _loadFonts(pageNumber));
       return const Center(child: CircularProgressIndicator.adaptive());
     }
 

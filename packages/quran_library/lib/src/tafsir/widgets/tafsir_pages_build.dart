@@ -29,20 +29,35 @@ class TafsirPagesBuild extends StatelessWidget {
         pageIndex: pageIndex,
       ),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.none) {
+        final isEmpty = tafsirCtrl.selectedTafsir.isTafsir
+            ? tafsirCtrl.tafseerList.isEmpty
+            : tafsirCtrl.translationList.isEmpty;
+        if (isEmpty && snapshot.connectionState != ConnectionState.done) {
           // عرض مؤشر التحميل أثناء تحميل البيانات
           // Show loading indicator while data is loading
-          return const Center(
-            child: CircularProgressIndicator(),
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'تعذّر تحميل التفسير. تحقق من الاتصال بالإنترنت.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.getTextColor(isDark)),
+                ),
+                TextButton(
+                  onPressed: () => (context as Element).markNeedsBuild(),
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ],
+            ),
           );
         }
 
         // عرض واجهة التفسير بعد تحميل البيانات
         // Show tafsir interface after data loading
-        if ((tafsirCtrl.tafseerList.isEmpty &&
-            tafsirCtrl.translationList.isEmpty)) {
-          return const SizedBox.shrink();
-        }
         return PageView.builder(
           controller: PageController(initialPage: selectedAyahIndexInFullPage),
           itemCount: pageAyahs.length,

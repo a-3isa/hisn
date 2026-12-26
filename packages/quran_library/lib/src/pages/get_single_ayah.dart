@@ -66,19 +66,11 @@ class GetSingleAyah extends StatelessWidget {
     final pageNumber = pageIndex ??
         QuranCtrl.instance
             .getPageNumberByAyahAndSurahNumber(ayahNumber, surahNumber);
-    QuranFontsService.ensurePagesLoaded(pageNumber, radius: 1).then((_) {
-      // update();
-      // update(['_pageViewBuild']);
-      // تحميل بقية الصفحات في الخلفية
-      QuranFontsService.loadRemainingInBackground(
-        startNearPage: pageNumber,
-        progress: QuranCtrl.instance.state.fontsLoadProgress,
-        ready: QuranCtrl.instance.state.fontsReady,
-      ).then((_) {
-        // update();
-        QuranCtrl.instance.update(['single_ayah_$surahNumber-$ayahNumber']);
-      });
-    });
+    if (!QuranFontsService.isPageReady(pageNumber) &&
+        !QuranFontsService.hasPageFailed(pageNumber)) {
+      QuranFontsService.ensurePagesLoaded(pageNumber, radius: 1).then((_) =>
+          QuranCtrl.instance.update(['single_ayah_$surahNumber-$ayahNumber']));
+    }
     log('surahNumber: $surahNumber, ayahNumber: $ayahNumber, pageNumber: $pageNumber');
 
     if (ayah.text.isEmpty) {

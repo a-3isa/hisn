@@ -2,12 +2,8 @@ part of '/quran.dart';
 
 /// خدمة تحميل كسول (lazy) وتسجيل خطوط QCF4 المضغوطة (tajweed).
 ///
-/// الخطوط مخزّنة كملفات `.ttf.gz` في assets. عند الحاجة يتم فك ضغطها
-/// وتسجيلها عبر [loadFontFromList]. تُحفظ النسخ المفكوكة على القرص
-/// (على المنصات غير الويب) لتسريع التشغيلات اللاحقة.
-///
-/// **التحميل الكسول**: تُحمّل فقط الصفحات القريبة من الصفحة الحالية،
-/// ثم تُكمَل بقية الصفحات في الخلفية تدريجيًا.
+/// الخطوط غير مضمّنة في التطبيق (~69 MB): تُنزَّل كل صفحة كملف `.ttf.gz` عند
+/// الحاجة وتُحفظ مضغوطة على القرص، ثم تُسجَّل عبر [loadFontFromList].
 class QuranFontsService {
   QuranFontsService._();
 
@@ -19,21 +15,37 @@ class QuranFontsService {
   /// Futures لمنع تكرار تحميل نفس الصفحة عند الاستدعاء المتزامن.
   static final Map<int, Future<void>> _pageLoadFutures = {};
 
-  /// Future واحد لتحميل الخلفية لمنع التكرار.
-  static Future<void>? _backgroundLoadFuture;
+  /// الصفحات التي فشل آخر تحميل لها (1-based).
+  static final Set<int> _failedPages = {};
 
-  /// كاش مجلد الخطوط المفكوكة (يُهيّأ مرة واحدة).
-  static Directory? _cacheDir;
-  static bool _cacheDirInitialized = false;
+  /// مجلد الخطوط المضغوطة (يُهيّأ مرة واحدة).
+  static Future<Directory?>? _cacheDirFuture;
+
+  /// التنزيلات الجارية: تمنع القراءة والتنزيل الخلفي من كتابة نفس الملف معًا.
+  static final Map<int, Future<Uint8List>> _downloads = {};
+
+  static Future<void>? _backgroundDownload;
+
+  /// The app's public GitHub repo, pinned to a commit so the files never change.
+  /// The repo must stay public and this commit must stay in its history.
+  @visibleForTesting
+  static String baseUrl =
+      'https://raw.githubusercontent.com/a-3isa/hisn/95326a870718a5bf3d98558eeea1e4bb40c2d742/packages/quran_library/assets/fonts/quran_fonts_qfc4';
+
+  static final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+    responseType: ResponseType.bytes,
+  ));
 
   /// هل الصفحة المحددة جاهزة للعرض؟ (1-based)
   static bool isPageReady(int page) => _loadedPages.contains(page);
 
+  /// هل فشل آخر تحميل للصفحة؟ (1-based)
+  static bool hasPageFailed(int page) => _failedPages.contains(page);
+
   /// عدد الصفحات المحمّلة حتى الآن.
   static int get loadedCount => _loadedPages.length;
-
-  /// هل تم تحميل جميع الصفحات؟
-  static bool get allLoaded => _loadedPages.length >= _totalPages;
 
   /// اسم عائلة الخط للصفحة المحددة (page1 .. page604).
   static String getFontFamily(int pageIndex) => 'page${pageIndex + 1}';
@@ -52,34 +64,56 @@ class QuranFontsService {
   /// اسم عائلة الخط الأحمر للخلاف (page1nr .. page604nr).
   static String getRedFontFamily(int pageIndex) => 'page${pageIndex + 1}nr';
 
-  /// مسار الـ asset المضغوط للصفحة (1-based).
-  static String _assetPath(int page) {
-    final padded = page.toString().padLeft(3, '0');
-    return 'packages/quran_library/assets/fonts/quran_fonts_qfc4/'
-        'QCF4_tajweed_$padded.ttf.gz';
-  }
+  static String _fileName(int page) =>
+      'QCF4_tajweed_${page.toString().padLeft(3, '0')}.ttf.gz';
 
   // ---------------------------------------------------------------------------
   // تهيئة مجلد الكاش
   // ---------------------------------------------------------------------------
 
-  static Future<Directory?> _ensureCacheDir() async {
-    if (_cacheDirInitialized) return _cacheDir;
-    _cacheDirInitialized = true;
+  static Future<Directory?> _ensureCacheDir() =>
+      _cacheDirFuture ??= _initCacheDir();
+
+  static Future<Directory?> _initCacheDir() async {
     if (kIsWeb) return null;
     try {
       final appDir = await getApplicationDocumentsDirectory();
-      final dir = Directory('${appDir.path}/quran_fonts_cache');
-      if (!dir.existsSync()) {
-        await dir.create(recursive: true);
+      final dir = Directory('${appDir.path}/quran_fonts_gz');
+      await dir.create(recursive: true);
+      final legacyDir = Directory('${appDir.path}/quran_fonts_cache');
+      if (legacyDir.existsSync()) {
+        try {
+          await compute(_compressLegacyCache, (legacyDir.path, dir.path));
+        } catch (e) {
+          log('QuranFontsService: legacy cache migration failed: $e',
+              name: 'QuranFontsService');
+        }
       }
-      _cacheDir = dir;
+      return dir;
     } catch (e) {
       log('QuranFontsService: failed to create cache dir: $e',
           name: 'QuranFontsService');
-      _cacheDir = null;
+      return null;
     }
-    return _cacheDir;
+  }
+
+  /// Older versions cached unpacked fonts (up to 167 MB): compress them so
+  /// pages already on the device keep working offline.
+  static void _compressLegacyCache((String, String) paths) {
+    final (from, to) = paths;
+    for (final file in Directory(from).listSync().whereType<File>()) {
+      final match = RegExp(r'page(\d+)\.ttf$').firstMatch(file.path);
+      if (match != null) {
+        final target = File('$to/${_fileName(int.parse(match[1]!))}');
+        if (!target.existsSync()) {
+          final tmp = File('${target.path}.tmp')
+            ..writeAsBytesSync(gzip.encode(file.readAsBytesSync()));
+          tmp.renameSync(target.path);
+        }
+      }
+      file.deleteSync();
+    }
+    Directory(from).deleteSync(recursive: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -110,63 +144,49 @@ class QuranFontsService {
     }
   }
 
-  /// تحميل بقية الصفحات في الخلفية بترتيب يبدأ من [startNearPage].
-  ///
-  /// تُحدّث [progress] (0.0–1.0) و[ready] عند الانتهاء الكامل.
-  /// لا تُنتظر — تعمل بشكل غير متزامن.
-  static Future<void> loadRemainingInBackground({
-    required int startNearPage,
-    required RxDouble progress,
-    required RxBool ready,
-  }) {
-    if (allLoaded) {
-      progress.value = 1.0;
-      ready.value = true;
-      return Future.value();
-    }
-    // منع التكرار
-    _backgroundLoadFuture ??= _doLoadRemaining(
-      startNearPage: startNearPage,
-      progress: progress,
-      ready: ready,
-    );
-    return _backgroundLoadFuture!;
-  }
+  // ---------------------------------------------------------------------------
+  // تنزيل بقية المصحف عبر Wi-Fi للقراءة دون إنترنت
+  // ---------------------------------------------------------------------------
 
-  static Future<void> _doLoadRemaining({
-    required int startNearPage,
-    required RxDouble progress,
-    required RxBool ready,
-  }) async {
+  /// Saves every page not on disk yet, without loading it into memory. Stops
+  /// when Wi-Fi is lost or downloads fail; the next call resumes.
+  static Future<void> downloadRemainingOnWifi() =>
+      _backgroundDownload ??= _downloadRemaining().catchError((Object e) {
+        log('QuranFontsService: background download failed: $e',
+            name: 'QuranFontsService');
+      }).whenComplete(() {
+        _backgroundDownload = null;
+      });
+
+  static Future<void> _downloadRemaining() async {
     final cacheDir = await _ensureCacheDir();
-    final loadOrder = _buildLoadOrder(startNearPage);
+    if (cacheDir == null) return;
+    final saved =
+        await cacheDir.list().map((f) => f.uri.pathSegments.last).toSet();
+    final missing = [
+      for (int p = 1; p <= _totalPages; p++)
+        if (!saved.contains(_fileName(p))) p,
+    ];
 
-    for (final page in loadOrder) {
-      if (_loadedPages.contains(page)) continue;
-      await _loadSinglePage(page, cacheDir);
-      progress.value = _loadedPages.length / _totalPages;
+    for (int i = 0; i < missing.length; i += 4) {
+      final network = await Connectivity().checkConnectivity();
+      if (!network.contains(ConnectivityResult.wifi) ||
+          network.contains(ConnectivityResult.mobile)) {
+        return;
+      }
+      final results = await Future.wait(missing.skip(i).take(4).map((page) async {
+        final file = File('${cacheDir.path}/${_fileName(page)}');
+        try {
+          if (!file.existsSync()) await _download(page, file);
+        } catch (e) {
+          log('QuranFontsService: background page $page failed: $e',
+              name: 'QuranFontsService');
+        }
+        // Also false when the disk is full, so we don't download for nothing.
+        return file.existsSync();
+      }));
+      if (!results.contains(true)) return;
     }
-
-    progress.value = 1.0;
-    ready.value = true;
-  }
-
-  /// بناء ترتيب التحميل: يبدأ من [startPage] ويتوسع للخارج.
-  ///
-  /// مثلاً لو startPage=100: 100، 101، 99، 102، 98، 103، 97 ...
-  static List<int> _buildLoadOrder(int startPage) {
-    final order = <int>[];
-    final start = startPage.clamp(1, _totalPages);
-    order.add(start);
-
-    for (int delta = 1; delta < _totalPages; delta++) {
-      final after = start + delta;
-      final before = start - delta;
-      if (after <= _totalPages) order.add(after);
-      if (before >= 1) order.add(before);
-    }
-
-    return order;
   }
 
   // ---------------------------------------------------------------------------
@@ -182,27 +202,11 @@ class QuranFontsService {
   static Future<void> _loadSinglePage(int page, Directory? cacheDir) {
     // منع التكرار عند الاستدعاء المتزامن لنفس الصفحة
     return _pageLoadFutures.putIfAbsent(page, () async {
+      final familyName = 'page$page';
+      final cachedFile =
+          cacheDir == null ? null : File('${cacheDir.path}/${_fileName(page)}');
       try {
-        Uint8List fontBytes;
-        final familyName = 'page$page';
-
-        // جرّب قراءة الكاش أولاً
-        if (cacheDir != null) {
-          final cachedFile = File('${cacheDir.path}/$familyName.ttf');
-          if (cachedFile.existsSync()) {
-            fontBytes = await cachedFile.readAsBytes();
-          } else {
-            fontBytes = await _decompressFromAsset(page);
-            try {
-              await cachedFile.writeAsBytes(fontBytes, flush: true);
-            } catch (e) {
-              log('QuranFontsService: cache write failed for page $page: $e',
-                  name: 'QuranFontsService');
-            }
-          }
-        } else {
-          fontBytes = await _decompressFromAsset(page);
-        }
+        final fontBytes = await _readOrDownload(page, cachedFile);
 
         // 1. خط فاتح أصلي
         await loadFontFromList(fontBytes, fontFamily: familyName);
@@ -236,20 +240,63 @@ class QuranFontsService {
         await loadFontFromList(nrBytes, fontFamily: '${familyName}nr');
 
         _loadedPages.add(page);
+        _failedPages.remove(page);
       } catch (e, st) {
         log('QuranFontsService: failed to load font page $page: $e',
             name: 'QuranFontsService', stackTrace: st);
+        _failedPages.add(page);
+        // Drop the future and any corrupt file so the next attempt starts over.
+        unawaited(_pageLoadFutures.remove(page));
+        try {
+          if (cachedFile != null && cachedFile.existsSync()) {
+            cachedFile.deleteSync();
+          }
+        } catch (_) {}
       }
     });
   }
 
-  /// فك ضغط ملف `.ttf.gz` من الـ assets.
-  static Future<Uint8List> _decompressFromAsset(int page) async {
-    final data = await rootBundle.load(_assetPath(page));
-    final gzBytes =
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    final decompressed = const GZipDecoder().decodeBytes(gzBytes);
-    return Uint8List.fromList(decompressed);
+  /// يقرأ خط الصفحة من القرص، أو ينزّله ويحفظه مضغوطًا.
+  static Future<Uint8List> _readOrDownload(int page, File? cachedFile) async {
+    if (cachedFile != null && cachedFile.existsSync()) {
+      return _decompress(await cachedFile.readAsBytes());
+    }
+    return _download(page, cachedFile);
+  }
+
+  static Future<Uint8List> _download(int page, File? cachedFile) =>
+      _downloads.putIfAbsent(
+        page,
+        () => _fetchAndSave(page, cachedFile).whenComplete(() {
+          _downloads.remove(page);
+        }),
+      );
+
+  static Future<Uint8List> _fetchAndSave(int page, File? cachedFile) async {
+    final response = await _dio.get<List<int>>('$baseUrl/${_fileName(page)}');
+    final gzBytes = Uint8List.fromList(response.data!);
+    final fontBytes = await compute(_decompress, gzBytes);
+    if (cachedFile != null) {
+      try {
+        final tmp = File('${cachedFile.path}.tmp');
+        await tmp.writeAsBytes(gzBytes, flush: true);
+        await tmp.rename(cachedFile.path);
+      } catch (e) {
+        log('QuranFontsService: cache write failed for page $page: $e',
+            name: 'QuranFontsService');
+      }
+    }
+    return fontBytes;
+  }
+
+  static Uint8List _decompress(Uint8List gzBytes) {
+    if (gzBytes.length < 18) throw const FormatException('Truncated font');
+    final font = Uint8List.fromList(const GZipDecoder().decodeBytes(gzBytes));
+    // The decoder accepts truncated input; gzip's last 4 bytes hold the size.
+    final expected = ByteData.sublistView(gzBytes, gzBytes.length - 4)
+        .getUint32(0, Endian.little);
+    if (font.length != expected) throw const FormatException('Truncated font');
+    return font;
   }
 
   // ---------------------------------------------------------------------------
@@ -372,7 +419,7 @@ class QuranFontsService {
     if (kIsWeb) return;
     try {
       final appDir = await getApplicationDocumentsDirectory();
-      final cacheDir = Directory('${appDir.path}/quran_fonts_cache');
+      final cacheDir = Directory('${appDir.path}/quran_fonts_gz');
       if (cacheDir.existsSync()) {
         await cacheDir.delete(recursive: true);
       }
@@ -382,8 +429,7 @@ class QuranFontsService {
     }
     _loadedPages.clear();
     _pageLoadFutures.clear();
-    _backgroundLoadFuture = null;
-    _cacheDir = null;
-    _cacheDirInitialized = false;
+    _failedPages.clear();
+    _cacheDirFuture = null;
   }
 }

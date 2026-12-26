@@ -9,7 +9,6 @@ class TafsirCtrl extends GetxController {
   RxList<TafsirTableData> tafseerList = <TafsirTableData>[].obs;
 
   static const _defaultDownloadedDbName = 'saadi.json.gz';
-  static const _defaultDownloadedTafsirName = 'saadi';
   static const _defaultDownloadedTranslationLangCode = 'en';
 
   String? selectedDBName = _defaultDownloadedDbName;
@@ -41,6 +40,7 @@ class TafsirCtrl extends GetxController {
   var isLoading = false.obs;
 
   late Directory _appDir;
+  Future<void>? _selectedDownload;
 
   static const String _customTafsirsKey = 'custom_tafsirs_v3';
 
@@ -168,6 +168,7 @@ class TafsirCtrl extends GetxController {
       return;
     }
     tafsirAndTranslationsItems.assignAll(_defaultTafsirList);
+    await _adoptBundledSaadiCache();
     await _loadPersistedCustoms().then((_) async {
       await _initializeTafsirDownloadStatus();
       await _loadSelectedDefaultTafseer();
@@ -175,6 +176,22 @@ class TafsirCtrl extends GetxController {
     });
     _isTafsirInitialized = true;
     log('TafsirCtrl initialized.', name: 'TafsirCtrl');
+  }
+
+  /// Older versions bundled Saadi and unpacked it into the JSON cache: reuse
+  /// that copy so it stays available offline after updating.
+  Future<void> _adoptBundledSaadiCache() async {
+    if (kIsWeb) return;
+    try {
+      final target = File(join(_appDir.path, _defaultDownloadedDbName));
+      final cachePath = await _gzipJsonService.diskCachePathFor(
+          'packages/quran_library/assets/$_defaultDownloadedDbName');
+      if (cachePath == null || await target.exists()) return;
+      final cached = File(cachePath);
+      if (await cached.exists()) await cached.rename(target.path);
+    } catch (e) {
+      log('Could not reuse cached Saadi tafsir: $e', name: 'TafsirCtrl');
+    }
   }
 
   Future<void> _loadSelectedDefaultTafseer() async {
@@ -220,26 +237,23 @@ class TafsirCtrl extends GetxController {
       }
       if (selectedTafsir.type == TafsirFileType.json) {
         String jsonString;
-        if (selectedTafsir.fileName == _defaultDownloadedTafsirName) {
-          jsonString = await _gzipJsonService.loadText(
-            'packages/quran_library/assets/$_defaultDownloadedTafsirName.json.gz',
-          );
+        if (kIsWeb) {
+          final url =
+              'https://github.com/alheekmahlib/Islamic_database/releases/download/tafsir_and_translate/${selectedTafsir.databaseName}';
+          jsonString = await _getRemoteText(url);
         } else {
-          if (kIsWeb) {
-            final url =
-                'https://github.com/alheekmahlib/Islamic_database/releases/download/tafsir_and_translate/${selectedTafsir.databaseName}';
-            jsonString = await _getRemoteText(url);
-          } else {
-            String filePath = join(_appDir.path, selectedTafsir.databaseName);
-            final exists = await File(filePath).exists();
-            if (!exists) {
-              log('NotExists');
-              await tafsirAndTranslationDownload(radioValue.value);
+          final filePath = join(_appDir.path, selectedTafsir.databaseName);
+          if (!await File(filePath).exists()) {
+            // Rebuilds call this again mid-download: share the same future.
+            await (_selectedDownload ??=
+                tafsirAndTranslationDownload(radioValue.value)
+                    .whenComplete(() => _selectedDownload = null));
+            if (!await File(filePath).exists()) {
+              tafseerList.clear();
               return;
-            } else {
-              jsonString = await _getLocalFileText(filePath);
             }
           }
+          jsonString = await _getLocalFileText(filePath);
         }
         final jsonData =
             List<Map<String, dynamic>>.from(json.decode(jsonString));
@@ -475,7 +489,8 @@ class TafsirCtrl extends GetxController {
 
     if (!onDownloading.value) {
       onDownloading.value = true;
-      await downloadFile(path, fileUrl).then((_) async {
+      await downloadFile(path, fileUrl).then((ok) async {
+        if (!ok) return;
         log('Download completed for $path', name: 'TafsirCtrl');
         _onDownloadSuccess(i);
         await _saveTafsirDownloadIndex(i);
@@ -527,8 +542,7 @@ class TafsirCtrl extends GetxController {
       return tafsirDownloadStatus.value;
     }
     for (int i = 0; i < tafsirAndTranslationsItems.length; i++) {
-      if (i == _defaultTafsirIndex ||
-          i == translationsStartIndex ||
+      if (i == translationsStartIndex ||
           tafsirAndTranslationsItems[i].isCustom) {
         tafsirDownloadStatus.value[i] = true;
         continue;
@@ -549,8 +563,8 @@ class TafsirCtrl extends GetxController {
   /// شرح: حفظ أرقام التفسير المحملة
   /// Explanation: Save downloaded tafsir indices
   Future<void> _saveTafsirDownloadIndex(int tafsirNumber) async {
-    List<dynamic> savedIndices = box.read('tafsirDownloadIndices') ??
-        [_defaultTafsirIndex, translationsStartIndex];
+    List<dynamic> savedIndices =
+        box.read('tafsirDownloadIndices') ?? [translationsStartIndex];
     if (!savedIndices.contains(tafsirNumber)) {
       savedIndices.add(tafsirNumber);
       await box.write('tafsirDownloadIndices', savedIndices);
@@ -563,7 +577,7 @@ class TafsirCtrl extends GetxController {
     var rawList = box.read('tafsirDownloadIndices');
     List<int> savedIndices = rawList is List
         ? rawList.map((e) => e as int).toList()
-        : [_defaultTafsirIndex, translationsStartIndex];
+        : [translationsStartIndex];
     tafsirDownloadIndexList.value = savedIndices;
   }
 
