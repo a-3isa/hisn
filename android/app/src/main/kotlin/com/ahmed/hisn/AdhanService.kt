@@ -190,6 +190,21 @@ class AdhanService : Service() {
         dismissService()
     }
 
+    /** Any non-normal mode is a ringing or active call: cellular or VoIP, audio or video. */
+    private fun isInCall(): Boolean = audioManager.mode != AudioManager.MODE_NORMAL
+
+    // Polled because mode-change callbacks only exist on API 31+; playback lasts 15s at most.
+    private val callWatcher = object : Runnable {
+        override fun run() {
+            if (isInCall()) {
+                Log.d(TAG, "Call started during adhan, dismissing")
+                dismissService()
+            } else {
+                handler.postDelayed(this, 500)
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private var wakeLock: android.os.PowerManager.WakeLock? = null
@@ -276,8 +291,8 @@ class AdhanService : Service() {
                 triggerAdhanVibration()
             }
             
-            if (muted) {
-                Log.d(TAG, "Adhan muted - showing notification only, will dismiss after delay")
+            if (muted || isInCall()) {
+                Log.d(TAG, "Adhan muted or call in progress - showing notification only, will dismiss after delay")
                 handler.postDelayed({
                     dismissService()
                 }, 1500)
@@ -296,6 +311,13 @@ class AdhanService : Service() {
     private fun playAdhan() {
         // Stop any existing playback first
         stopAudio()
+
+        if (isInCall()) {
+            Log.d(TAG, "Call in progress, skipping adhan sound")
+            dismissService()
+            return
+        }
+        handler.postDelayed(callWatcher, 500)
         
         // Check volume before playing
         val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -460,6 +482,7 @@ class AdhanService : Service() {
         try {
             playerGeneration++
             handler.removeCallbacks(stopAudioRunnable)
+            handler.removeCallbacks(callWatcher)
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
             }
